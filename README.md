@@ -7,24 +7,13 @@
 > offline ASR subtitles (**60+ languages & dialects**), 13 translation engines and LAN (SMB) playback.
 
 > **版本里程碑 / Milestones**：
-> **v1.0** 完成 VR 播放的基本功能（投影 / 立体 / 陀螺仪 / LUT 调色）·
-> **v2.0** 完成 AI 语音识别与翻译（实时字幕 / 离线 ASR / 在线翻译 / AI 美颜双引擎）·
-> **v2.1** 修复美颜引擎的问题（GPUPixel 闪退 / 覆盖范围 / 闪烁与性能），引入画质增强（MEMC 插帧 / FSR 超分）；
-> ASR 扩展至 **87 项语言与方言** 并把 **Dolphin 内置进 APK**（开箱即用），新增时间标记悬浮球与语言选择多级收纳；
-> 后期（v2.1.24x）把播放内核扩到 **四个**（EXO / IJK / MPV / 系统解码），
-> **MPV 内置进 APK** 作为 WMV·ASF·RM·RMVB 的兜底内核，并用**容器白名单**做内核自动路由；
-> **v2.2–v2.4** 引入 **AI 弹幕**（画面 / 台词驱动、上屏渲染、颜色与行距、时间抖动、外部弹幕导入）与**端侧本地大模型**（Index-Translate Omni 2B（bilibili 开源，翻译专用，含图像翻译），一次性下载后**离线**翻译与弹幕生成 —— 🚧 尚未完成）；新增 **VR 眼镜支持**（Pico / Quest，按 flavor 分包 —— 🚧 尚未完成；v2.6.22 起移除华为 VR Glass 通路），完成多轮代码审查修复（美颜双引擎 / 本地 AI / 设置面板），并在 **v2.4.58** 加入**投屏接收**（本机作为标准 DLNA 渲染器，接收手机视频 App 推送的 URL 并播放）；
-> **v2.6** 重构界面材质 —— 三档玻璃（纯色 / 玻璃 / 磨砂；「液体玻璃」于 v2.6.22 更名「玻璃」）：**玻璃档**是一圈 **2dp 折射带**（含逐通道色散），内部透出 SurfaceView **真实视频**（全分辨率 / 全帧率 / 零延迟），磨砂档恢复高斯模糊层，共用同一套 Canvas 体感层（顶部受光 / 内侧厚度 / 棱边高光）；**v2.6.22** 完成美颜链路整改（**多脸美颜**、检测采样整帧化、回读 PBO 异步化）、播放打断闭环（音频焦点 / 拔耳机暂停 / 切后台暂停）与 **Index-Translate** 免密翻译引擎接入（并设为默认）。
-> **v2.7** 加入**直播流**支持 —— HLS / DASH / RTMP / RTSP 直开，自动识别直播态（`● LIVE`、禁用拖动与快进快退、不写断点），**直播强制 EXO 内核**（顺带修掉「HLS 清单被本地缓存导致 PlaylistStuck、直播只能退回 MPV」的老 bug），并新增 **直播延迟 0~60 秒**（主动落后实时边缘，给字幕生成留时间）、流内嵌 CC 字幕自动选中，以及字幕识别的 **后台执行模式**（不显示字幕，只给 AI 弹幕供台词）。
-> **v2.8** 端侧大模型升级为 **Index-Translate Omni 2B**（GGUF / Apache-2.0）；网页直链全量补齐（会话 Cookie 透传、HLS 主清单码率探测选择、网页外挂字幕自动抓取合并）；手机盒子 / Google Cardboard 左右分屏 VR 优化（眼序对调、Yaw 偏航防倾斜归中、免触控视线凝视交互 Gaze Reticle、视口硬件裁切隔离、物理瞳距预设）；**8K 软解深度调优**（YV12 显存原生直通节省 62% 带宽，解码器级强丢帧与防爆队列）；**直播流实时 ASR 旁路抓取架构**（`LiveAudioFeed` + `TeeAudioProcessor` 无缝接入，打破 MediaExtractor 限制）；音频解码原生无装箱 Float 缓冲区杜绝 GC 内存抖动与片尾自动回卷重播。
->
-> **v1.0** delivered the core VR playback (projection / stereo / gyro / LUT) ·
-> **v2.0** delivered AI speech recognition & translation (realtime subtitles, offline ASR, online translation, dual-engine beauty) ·
-> **v2.1** fixed the beauty-engine issues (GPUPixel crash, coverage, flicker & performance) and added video enhancement (MEMC / FSR) plus a major ASR language expansion;
-> later (v2.1.24x) expanded to **four playback kernels** (EXO / IJK / MPV / system) with **MPV bundled in-APK** as the fallback for WMV/ASF/RM/RMVB, plus container-based auto-routing;
-> **v2.2–v2.4** added **AI danmaku** (frame / subtitle-line driven, on-screen rendering, colors, adaptive spacing, timestamp jitter, external import) and an **on-device local LLM** (Index-Translate Omni 2B (bilibili, translation-tuned with image translation); offline translation & danmaku generation after a one-time download — work in progress); introduced **VR glasses support** (Pico / Quest via per-flavor packaging — work in progress; Huawei VR Glass support was removed in v2.6.22) plus several rounds of code-review fixes (beauty engines / local AI / settings panels); **v2.6** reworked the interface material into three glass styles — Solid / Glass / Frosted ("Liquid glass" was renamed "Glass" in v2.6.22): the **Glass** style is a 2dp refraction rim (with per-channel chromatic aberration) around true full-resolution, full-frame-rate video passthrough, while Frosted regains its blur layer, both sharing one canvas-based body layer (top lighting / inner thickness / rim light). **v2.6.22** reworked the beauty pipeline (**multi-face beauty**, full-frame detection sampling, async PBO readback), added playback interruption handling (audio focus / headphone-unplug pause / background pause) and the **Index-Translate** keyless translation engine as the new default.
-> **v2.7** adds **live streams** — HLS / DASH / RTMP / RTSP playback with automatic live detection (`● LIVE`, no seeking or resume points), a **forced EXO engine for streams** (plus a fix for locally cached HLS manifests causing PlaylistStuck and MPV fallbacks), an adjustable **0–60 s live delay** that keeps playback behind the live edge so subtitles have time to be generated, automatic selection of embedded CC tracks, and a **background ASR mode** that feeds AI danmaku without showing subtitles.
-> **v2.8** upgrades the on-device LLM to **Index-Translate Omni 2B** (GGUF, Apache-2.0); completes web direct-link playback (session cookie forwarding, HLS master playlist parsing with quality selection, page subtitle sniffing & merging); introduces Google Cardboard / VR Box split-screen optimizations (eye swap, yaw-only recenter, hands-free gaze reticle overlay, glScissor hardware isolation, physical IPD presets); deep **8K software decoding optimizations** (native YV12 direct rendering saving 62% memory bandwidth, decoder-level framedrop and queue protection); **live stream real-time ASR audio tap architecture** (`LiveAudioFeed` + `TeeAudioProcessor` breaking MediaExtractor limitations); unboxed float buffer audio pipeline eliminating GC stutter, and automatic rewind replay on playback EOF.
+> - **v1.0**：VR 基础播放（全景/立体/陀螺仪/LUT 调色） · Core VR playback (projection / stereo / gyro / LUT)
+> - **v2.0**：离线 AI 语音字幕、多引擎在线翻译与双引擎美颜 · Offline ASR subtitles, online translation & dual-engine beauty
+> - **v2.1**：MEMC 插帧 / FSR 超分、87 语种离线 ASR 与四内核（EXO/IJK/MPV/系统）路由 · MEMC/FSR, 87-language ASR & 4-kernel auto-routing
+> - **v2.2–v2.4**：AI 视觉/台词弹幕、DLNA 投屏接收、外部弹幕导入与端侧大模型（WIP） · AI danmaku, DLNA receiver, external import & local LLM (WIP)
+> - **v2.6**：三档玻璃材质、多脸异步 PBO 美颜与音频焦点/打断闭环 · Glass UI styles, multi-face async PBO beauty & playback interruption handling
+> - **v2.7**：HLS/DASH/RTMP/RTSP 直播流支持、直播延迟调节与后台 ASR 供词 · Live stream support, adjustable live delay & background ASR
+> - **v2.8**：网页直链嗅探与分屏 VR 优化、8K 软解调优、长片流式去男声、LUT 二进制压缩（-9.5 MB）及 Seek 兜底体系 · Web sniffing, Cardboard VR, 8K SW tuning, streaming voice filter, binary LUTs & Seek fallback
 
 ![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-green) ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple) ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material3-blue) ![License](https://img.shields.io/badge/License-Apache%202.0-blue)
 
