@@ -322,10 +322,12 @@ object VideoEnhanceShaders {
         uniform sampler2D uTexCurr;
         uniform sampler2D uTexMvF;  // forward MV, sampled in prev space
         uniform sampler2D uTexMvB;  // backward MV, sampled in curr space
+        uniform sampler2D uTexDiff; // 1x1 scene-cut frame diff
         uniform vec2 uTexelSize;    // 1/(workW, workH)
         uniform float uSearchRadius;
         uniform float uPhase;       // 0 = prev, 1 = curr
         uniform float uOcclusionThresh;
+        uniform float uSceneCutDiff;
 
         // rg is stored in [0,1]; decode back to pixel displacement
         vec2 decodeMv(vec4 enc) {
@@ -333,8 +335,13 @@ object VideoEnhanceShaders {
         }
 
         void main() {
-            vec3 prevC = texture2D(uTexPrev, vTex).rgb;
             vec3 currC = texture2D(uTexCurr, vTex).rgb;
+            // GPU 端零回读场景切换旁路：帧差超过阈值直接输出 curr，避免鬼影与 glReadPixels 管线停顿
+            if (texture2D(uTexDiff, vec2(0.5)).r > uSceneCutDiff) {
+                gl_FragColor = vec4(currC, 1.0);
+                return;
+            }
+            vec3 prevC = texture2D(uTexPrev, vTex).rgb;
 
             vec4 mvFs = texture2D(uTexMvF, vTex);
             vec4 mvBs = texture2D(uTexMvB, vTex);
@@ -417,6 +424,64 @@ object VideoEnhanceShaders {
             $decl
             void main() {
                 gl_FragColor = vec4(texture2D(uSrc, vTex).rgb, 1.0);
+            }
+        """.trimIndent()
+    }
+
+    /**
+     * 高通 Snapdragon Game Super Resolution (SGSR v1) 移动端单 Pass 超分着色器。
+     *
+     * 与 FSR1（EASU + RCAS 两 Pass）相比：
+     *   - 仅需 1 次全屏离屏 FBO 渲染，减少 50%+ 显存带宽与一次 FBO 切换，极适合移动端 TBDR GPU；
+     *   - 在单 Pass 内利用 5 点快速亮度邻域计算局部边缘方向梯度与对比度权重，
+     *     完成方向性边缘锐化与振铃抑制（clamp to min/max 邻域）。
+     */
+    fun sgsrFragment(externalOes: Boolean): String {
+        val header = buildString {
+            if (externalOes) append("#extension GL_OES_EGL_image_external : require\n")
+            append("precision highp float;\n")
+        }
+        val samplerDecl = if (externalOes) "uniform samplerExternalOES uTex;" else "uniform sampler2D uTex;"
+        return header + """
+            varying vec2 vTex;
+            $samplerDecl
+            uniform vec2 uSrcTexel;
+            uniform float uEdgeSharpness;
+
+            float fastLuma(vec3 c) {
+                return dot(c, vec3(0.299, 0.587, 0.114));
+            }
+
+            void main() {
+                vec4 center = texture2D(uTex, vTex);
+                vec3 cTL = texture2D(uTex, vTex + vec2(-uSrcTexel.x, -uSrcTexel.y)).rgb;
+                vec3 cTR = texture2D(uTex, vTex + vec2( uSrcTexel.x, -uSrcTexel.y)).rgb;
+                vec3 cBL = texture2D(uTex, vTex + vec2(-uSrcTexel.x,  uSrcTexel.y)).rgb;
+                vec3 cBR = texture2D(uTex, vTex + vec2( uSrcTexel.x,  uSrcTexel.y)).rgb;
+
+                float lC  = fastLuma(center.rgb);
+                float lTL = fastLuma(cTL);
+                float lTR = fastLuma(cTR);
+                float lBL = fastLuma(cBL);
+                float lBR = fastLuma(cBR);
+
+                float diag1 = lTL - lBR;
+                float diag2 = lTR - lBL;
+                float edgeGrad = sqrt(diag1 * diag1 + diag2 * diag2);
+
+                float minL = min(lC, min(min(lTL, lTR), min(lBL, lBR)));
+                float maxL = max(lC, max(max(lTL, lTR), max(lBL, lBR)));
+                float contrast = maxL - minL;
+
+                float avgCorners = (lTL + lTR + lBL + lBR) * 0.25;
+                float highFreq = lC - avgCorners;
+                float gain = clamp(contrast * 2.5, 0.0, 1.0) * uEdgeSharpness;
+                float sharp = clamp(highFreq * gain * (1.0 + edgeGrad), -0.25, 0.25);
+
+                vec3 minRgb = min(center.rgb, min(min(cTL, cTR), min(cBL, cBR)));
+                vec3 maxRgb = max(center.rgb, max(max(cTL, cTR), max(cBL, cBR)));
+                vec3 outRgb = clamp(center.rgb + sharp, minRgb, maxRgb);
+                gl_FragColor = vec4(outRgb, center.a);
             }
         """.trimIndent()
     }

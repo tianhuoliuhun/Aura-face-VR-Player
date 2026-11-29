@@ -183,12 +183,15 @@ internal object VRGLShaders {
             return mix(lut0, lut1, frac);
         }
         
-        // Simple fast skin tone thresholding in RGB
-        bool isSkin(vec3 rgb) {
-            float r = rgb.r;
-            float g = rgb.g;
-            float b = rgb.b;
-            return (r > 0.35 && g > 0.15 && b > 0.08 && r > g && r > b && (r - g) > 0.05);
+        // YCbCr continuous soft skin probability [0..1] (smooth boundaries, shadow-tolerant)
+        float skinMask(vec3 rgb) {
+            float y  = dot(rgb, vec3(0.299, 0.587, 0.114));
+            float cb = 0.5 + dot(rgb, vec3(-0.168736, -0.331264, 0.5));
+            float cr = 0.5 + dot(rgb, vec3(0.5, -0.418688, -0.081312));
+            float cbW = smoothstep(0.28, 0.35, cb) * (1.0 - smoothstep(0.47, 0.53, cb));
+            float crW = smoothstep(0.51, 0.56, cr) * (1.0 - smoothstep(0.66, 0.72, cr));
+            float lumaW = smoothstep(0.08, 0.20, y);
+            return cbW * crW * lumaW;
         }
 
         // v2.0.159：soft-light 混合 —— 用于腮红 / 口红等妆容。
@@ -464,92 +467,50 @@ internal object VRGLShaders {
             // 注：GPU 以 2x2 quad 为单位执行分支，quad 内皮肤/非皮肤混合时两条分支都会跑
             //    （无收益但无害）；因 isSkin 在局部区域高度一致，quad 分歧概率低，收益基本保留。
             if (uBeautyStrength > 0.01) {
-                // ===== v2.0.159：磨皮改为「频域分离」 =====
-                // 把画面拆成两层：
-                //   低频 = 大半径**保边**均值 → 色块与光影（痘印 / 色斑就住在这层）
-                //   高频 = 原图 − 低频        → 毛孔、发丝、五官边缘
-                // 只平滑低频、再按 uTextureDetail 把高频叠回去 —— 于是「磨皮强度」与「纹理保留度」
-                // 解耦：既能抹平色块，又不会变成塑料脸。
-                // （旧实现是单尺度双边 + 0.90 强混合：半径不足只能靠混合硬拉，观感是"糊"不是"净"。）
-                if (isSkin(color.rgb)) {   // ← v2.0.177：纯标量比较，零采样成本
-                // v2.4.36 审查 #11：磨皮半径固定 6 纹素 → 随分辨率变化覆盖范围。
-                //   改成按画面宽度相对 1080p 等比缩放（用 1/uTexelSize.x 反推宽度，免新增 uniform），
-                //   使 4K 与 1080p 的皮肤覆盖一致。
-                float smoothRadiusScale = (1.0 / uTexelSize.x) / 1080.0;
-                vec2 stepF = uTexelSize * 6.0 * smoothRadiusScale;
+                float skin = skinMask(color.rgb);
+                if (skin > 0.005) {
+                    float smoothRadiusScale = clamp((1.0 / uTexelSize.x) / 1080.0, 0.75, 2.0);
+                    vec2 stepIn = uTexelSize * 2.2 * smoothRadiusScale;
+                    vec2 stepOut = uTexelSize * 4.5 * smoothRadiusScale;
 
-                // 8 个远邻域（±6 像素，已按分辨率缩放）
-                vec4 n1 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + stepF) : texture2D(uSamplerImage, tc + stepF);
-                vec4 n2 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - stepF) : texture2D(uSamplerImage, tc - stepF);
-                vec4 n3 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + vec2(stepF.x, 0.0)) : texture2D(uSamplerImage, tc + vec2(stepF.x, 0.0));
-                vec4 n4 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - vec2(stepF.x, 0.0)) : texture2D(uSamplerImage, tc - vec2(stepF.x, 0.0));
-                vec4 n5 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + vec2(0.0, stepF.y)) : texture2D(uSamplerImage, tc + vec2(0.0, stepF.y));
-                vec4 n6 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - vec2(0.0, stepF.y)) : texture2D(uSamplerImage, tc - vec2(0.0, stepF.y));
-                vec4 n7 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + vec2(stepF.x, -stepF.y)) : texture2D(uSamplerImage, tc + vec2(stepF.x, -stepF.y));
-                vec4 n8 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - vec2(stepF.x, -stepF.y)) : texture2D(uSamplerImage, tc - vec2(stepF.x, -stepF.y));
+                    vec4 n1 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + vec2(stepIn.x, 0.0)) : texture2D(uSamplerImage, tc + vec2(stepIn.x, 0.0));
+                    vec4 n2 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - vec2(stepIn.x, 0.0)) : texture2D(uSamplerImage, tc - vec2(stepIn.x, 0.0));
+                    vec4 n3 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + vec2(0.0, stepIn.y)) : texture2D(uSamplerImage, tc + vec2(0.0, stepIn.y));
+                    vec4 n4 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - vec2(0.0, stepIn.y)) : texture2D(uSamplerImage, tc - vec2(0.0, stepIn.y));
+                    vec4 n5 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + stepOut) : texture2D(uSamplerImage, tc + stepOut);
+                    vec4 n6 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - stepOut) : texture2D(uSamplerImage, tc - stepOut);
+                    vec4 n7 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + vec2(stepOut.x, -stepOut.y)) : texture2D(uSamplerImage, tc + vec2(stepOut.x, -stepOut.y));
+                    vec4 n8 = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - vec2(stepOut.x, -stepOut.y)) : texture2D(uSamplerImage, tc - vec2(stepOut.x, -stepOut.y));
 
-                // 保边权重：邻域色差越大权重越低。大半径下阈值放宽到 0.30 ——
-                // 否则远邻域会被整片判成"边缘"，权重全 0，低频层退化成原图、磨皮等于没做。
-                float deltaThres = 0.30;
-                float w1 = max(0.0, 1.0 - distance(color.rgb, n1.rgb) / deltaThres);
-                float w2 = max(0.0, 1.0 - distance(color.rgb, n2.rgb) / deltaThres);
-                float w3 = max(0.0, 1.0 - distance(color.rgb, n3.rgb) / deltaThres);
-                float w4 = max(0.0, 1.0 - distance(color.rgb, n4.rgb) / deltaThres);
-                float w5 = max(0.0, 1.0 - distance(color.rgb, n5.rgb) / deltaThres);
-                float w6 = max(0.0, 1.0 - distance(color.rgb, n6.rgb) / deltaThres);
-                float w7 = max(0.0, 1.0 - distance(color.rgb, n7.rgb) / deltaThres);
-                float w8 = max(0.0, 1.0 - distance(color.rgb, n8.rgb) / deltaThres);
+                    vec3 invDeltaL1 = vec3(1.0 / (0.28 * 1.65));
+                    float w1 = max(0.0, 1.0 - dot(abs(color.rgb - n1.rgb), invDeltaL1)) * 1.25;
+                    float w2 = max(0.0, 1.0 - dot(abs(color.rgb - n2.rgb), invDeltaL1)) * 1.25;
+                    float w3 = max(0.0, 1.0 - dot(abs(color.rgb - n3.rgb), invDeltaL1)) * 1.25;
+                    float w4 = max(0.0, 1.0 - dot(abs(color.rgb - n4.rgb), invDeltaL1)) * 1.25;
+                    float w5 = max(0.0, 1.0 - dot(abs(color.rgb - n5.rgb), invDeltaL1)) * 0.80;
+                    float w6 = max(0.0, 1.0 - dot(abs(color.rgb - n6.rgb), invDeltaL1)) * 0.80;
+                    float w7 = max(0.0, 1.0 - dot(abs(color.rgb - n7.rgb), invDeltaL1)) * 0.80;
+                    float w8 = max(0.0, 1.0 - dot(abs(color.rgb - n8.rgb), invDeltaL1)) * 0.80;
 
-                vec4 low = (color + n1 * w1 + n2 * w2 + n3 * w3 + n4 * w4
-                    + n5 * w5 + n6 * w6 + n7 * w7 + n8 * w8)
-                    / (1.0 + w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8);
+                    vec4 low = (color + n1 * w1 + n2 * w2 + n3 * w3 + n4 * w4
+                        + n5 * w5 + n6 * w6 + n7 * w7 + n8 * w8)
+                        / (1.0 + w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8);
 
-                // 高频层：纹理 + 边缘
-                vec3 detail = color.rgb - low.rgb;
-
-                // 低频 + 高频×保留度：uTextureDetail < 1 更平滑，> 1 相当于 USM 锐化（找回通透感）
-                vec3 smoothed = low.rgb + detail * uTextureDetail;
-
-                color.rgb = mix(color.rgb, smoothed, uBeautyStrength);
-                } else {
-                    // ===== v2.0.178 修复「美颜只显示一小块区域」 =====
-                    // v2.0.177 让非皮肤像素**完全不做**磨皮（省 8 次采样）。但 isSkin 是
-                    // RGB 阈值判定，实测一段真实视频（1920x1080，人物占中下 3/4）：
-                    //   上 1/4 的粉/紫背景 → 通过率 0%，中下人物区 → 20~93%，总通过率仅 35%。
-                    // 于是皮肤区被磨皮、背景完全没动，**看上去就是「美颜只在小块区域生效」**，
-                    // 且皮肤/背景交界处出现可见的一圈分界。
-                    //
-                    // 这里恢复「非皮肤也轻度处理」，但**只采 2 个垂直邻域**（不是旧的 8 个）：
-                    //   · 采样数 9 → 3（仅比 v2.0.177 多 2 次，远低于旧的 9 次）
-                    //   · 背景获得极轻降噪 → 分界线消失，观感统一
-                    // 权重固定 0.25（与 v2.0.176 的非皮肤分支一致），保持「背景不被过度处理」。
-                    // v2.4.34（#12）：非皮肤分支改为对称 2D 采样（上下左右 4 邻域），
-                    // 消除对水平边缘（窗框/地平线/字幕）造成的纵向拖影。
-                    vec2 stepV = vec2(0.0, uTexelSize.y * 6.0);
-                    vec2 stepH = vec2(uTexelSize.x * 6.0, 0.0);
-                    vec3 vUp = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + stepV).rgb
-                                               : texture2D(uSamplerImage, tc + stepV).rgb;
-                    vec3 vDn = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - stepV).rgb
-                                               : texture2D(uSamplerImage, tc - stepV).rgb;
-                    vec3 vL  = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc - stepH).rgb
-                                               : texture2D(uSamplerImage, tc - stepH).rgb;
-                    vec3 vR  = (uIsVideo == 1) ? texture2D(uSamplerVideo, tc + stepH).rgb
-                                               : texture2D(uSamplerImage, tc + stepH).rgb;
-                    vec3 vAvg = (color.rgb + vUp + vDn + vL + vR) / 5.0;
-                    color.rgb = mix(color.rgb, vAvg, uBeautyStrength * 0.25);
+                    vec3 detail = color.rgb - low.rgb;
+                    vec3 smoothed = clamp(low.rgb + detail * uTextureDetail, 0.0, 1.0);
+                    color.rgb = mix(color.rgb, smoothed, uBeautyStrength * skin);
                 }
             }
-            
-            // ===== v2.0.190 修复：GLSL 美白改为**全屏生效** =====
-            // 此前美白被放在下方 `if (uProjectionMode == 0 && uFaceDetected == 1)` 之内，导致：
-            //   ① 未检出人脸时**完全不生效**（用户反馈的「GLSL 美白不生效」正是此现象）；
-            //   ② VR / 全景模式（uProjectionMode != 0）下**根本不执行**。
-            // 美白只依赖肤色判定 isSkin()，**既不需要人脸位置，也不该受投影模式限制** ——
-            // 现在与 GPUPixel 引擎（磨皮/美白全屏生效、不依赖检测）的行为对齐。
-            // 开销可忽略：isSkin 是纯比较运算（无纹理采样），全屏皮肤像素只多做一次加法。
-            // 注：黑眼圈/口红/腮红/白牙等**必须**有人脸位置的妆容仍留在下方块内（逻辑不变）。
-            if (isSkin(color.rgb)) {
-                color.rgb += vec3(uWhitening * 0.14) * (1.0 - color.rgb);
+
+            // ===== 美白（全屏软肤色权重 + 高光防过曝 + 轻微去黄提亮） =====
+            if (uWhitening > 0.005) {
+                float wSkin = skinMask(color.rgb);
+                if (wSkin > 0.005) {
+                    float luma = dot(color.rgb, vec3(0.299, 0.587, 0.114));
+                    float hiProtect = smoothstep(0.96, 0.55, luma);
+                    vec3 lift = vec3(0.16, 0.13, 0.17) * uWhitening * wSkin * hiProtect;
+                    color.rgb = clamp(color.rgb + lift * (1.0 - color.rgb * 0.65), 0.0, 1.0);
+                }
             }
 
             // Apply advanced fine cosmetics
@@ -598,8 +559,11 @@ internal object VRGLShaders {
                         ellipseMask(tc, bagL, bagRadius, 0.0, 0.55),
                         ellipseMask(tc, bagR, bagRadius, 0.0, 0.55)
                     );
-                    if (bagMask > 0.001 && isSkin(color.rgb)) {
-                        color.rgb += vec3(uDarkCircles * 0.15) * (1.0 - color.rgb) * bagMask;
+                    if (bagMask > 0.001) {
+                        float bagSkin = skinMask(color.rgb);
+                        if (bagSkin > 0.01) {
+                            color.rgb += vec3(uDarkCircles * 0.15) * (1.0 - color.rgb) * bagMask * bagSkin;
+                        }
                     }
 
                     // 3. Eyebrows definitions (眉毛) darkening directly above the eyes
@@ -627,7 +591,7 @@ internal object VRGLShaders {
                     vec2 mouthRadius = (uMouthHalfWs[fi] > 0.0001)
                         ? vec2(uMouthHalfWs[fi] * 1.18, max(uMouthHalfHs[fi], uMouthHalfWs[fi] * 0.30) * 1.60)
                         : vec2(0.34 * fUnit, 0.13 * fUnit);
-                    float lipMask = ellipseMask(tc, mouthC, mouthRadius, -uMouthAngles[fi], 0.35);
+                    float lipMask = ellipseMask(tc, mouthC, mouthRadius, uMouthAngles[fi], 0.35);
                     if (lipMask > 0.001) {
                         // soft-light 上色：保留唇部原有明暗与高光（不再三通道硬拉）
                         color.rgb = mix(
@@ -645,12 +609,18 @@ internal object VRGLShaders {
                     // v2.0.159：正圆 → 椭圆（腮红是沿脸颊斜向下的大椭圆），并保留 soft-light 上色
                     vec2 blushRadius = vec2(0.46 * fUnit, 0.30 * fUnit);
                     float blushMaskL = ellipseMask(tc, blushL, blushRadius, -0.28, 0.50);
-                    if (blushMaskL > 0.001 && isSkin(color.rgb)) {
-                        color.rgb = mix(color.rgb, softLight(color.rgb, vec3(0.93, 0.62, 0.66)), blushMaskL * uBlush * 0.75);
+                    if (blushMaskL > 0.001) {
+                        float bsL = skinMask(color.rgb);
+                        if (bsL > 0.01) {
+                            color.rgb = mix(color.rgb, softLight(color.rgb, vec3(0.93, 0.62, 0.66)), blushMaskL * bsL * uBlush * 0.75);
+                        }
                     }
                     float blushMaskR = ellipseMask(tc, blushR, blushRadius, 0.28, 0.50);
-                    if (blushMaskR > 0.001 && isSkin(color.rgb)) {
-                        color.rgb = mix(color.rgb, softLight(color.rgb, vec3(0.93, 0.62, 0.66)), blushMaskR * uBlush * 0.75);
+                    if (blushMaskR > 0.001) {
+                        float bsR = skinMask(color.rgb);
+                        if (bsR > 0.01) {
+                            color.rgb = mix(color.rgb, softLight(color.rgb, vec3(0.93, 0.62, 0.66)), blushMaskR * bsR * uBlush * 0.75);
+                        }
                     }
 
                     // 6. Teeth Whitening (白牙) inside the lip cavity
@@ -659,7 +629,7 @@ internal object VRGLShaders {
                     vec2 teethRadius = (uMouthHalfWs[fi] > 0.0001)
                         ? vec2(uMouthHalfWs[fi] * 0.72, max(uMouthHalfHs[fi], uMouthHalfWs[fi] * 0.30) * 0.55)
                         : vec2(0.20 * fUnit, 0.075 * fUnit);
-                    float teethMask = ellipseMask(tc, mouthC, teethRadius, -uMouthAngles[fi], 0.40);
+                    float teethMask = ellipseMask(tc, mouthC, teethRadius, uMouthAngles[fi], 0.40);
                     if (teethMask > 0.001) {
                         float luma = dot(color.rgb, vec3(0.299, 0.587, 0.114));
                         if (luma > 0.45) {

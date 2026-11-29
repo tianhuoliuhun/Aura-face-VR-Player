@@ -38,6 +38,22 @@ internal class VRGLHalfPassBeauty(
     private var pDownProgram = 0
     private var pBlurProgram = 0
     private var pBlendProgram = 0
+
+    // Cached GL locations per program (populated in ensurePrograms, cleared in releasePrograms)
+    private data class QuadLocs(
+        val aPos: Int,
+        val aTex: Int,
+        val uTex: Int,
+        val uFullTex: Int,
+        val uTexelSize: Int,
+        val uLowTex: Int,
+        val uBeautyStrength: Int,
+        val uTextureDetail: Int
+    )
+
+    private var downLocs: QuadLocs? = null
+    private var blurLocs: QuadLocs? = null
+    private var blendLocs: QuadLocs? = null
     private var downTexId = 0        // 主渲染结果的**全分辨率**拷贝
     var downFboId = 0
         private set
@@ -70,6 +86,9 @@ internal class VRGLHalfPassBeauty(
         if (pDownProgram != 0) { GLES20.glDeleteProgram(pDownProgram); pDownProgram = 0 }
         if (pBlurProgram != 0) { GLES20.glDeleteProgram(pBlurProgram); pBlurProgram = 0 }
         if (pBlendProgram != 0) { GLES20.glDeleteProgram(pBlendProgram); pBlendProgram = 0 }
+        downLocs = null
+        blurLocs = null
+        blendLocs = null
         halfPassReady = false
     }
 
@@ -100,28 +119,28 @@ internal class VRGLHalfPassBeauty(
         uniform vec2 uTexelSize;
         void main() {
             vec4 color = texture2D(uTex, vTex);
-            // v2.4.36 审查 #11：半分辨率 pass 的磨皮半径同样按源宽度相对 1080p 缩放，
-            //   与上面主 shader 的语义对齐（uTexelSize 此处是半分辨率纹理的纹素尺寸，
-            //   反推出的宽度是半分辨率宽度，缩放后落在源像素上仍与全分辨率路径一致）。
-            float smoothRadiusScale = (1.0 / uTexelSize.x) / 1080.0;
-            vec2 stepF = uTexelSize * 6.0 * smoothRadiusScale;
-            vec4 n1 = texture2D(uTex, vTex + stepF);
-            vec4 n2 = texture2D(uTex, vTex - stepF);
-            vec4 n3 = texture2D(uTex, vTex + vec2(stepF.x, 0.0));
-            vec4 n4 = texture2D(uTex, vTex - vec2(stepF.x, 0.0));
-            vec4 n5 = texture2D(uTex, vTex + vec2(0.0, stepF.y));
-            vec4 n6 = texture2D(uTex, vTex - vec2(0.0, stepF.y));
-            vec4 n7 = texture2D(uTex, vTex + vec2(stepF.x, -stepF.y));
-            vec4 n8 = texture2D(uTex, vTex - vec2(stepF.x, -stepF.y));
-            float deltaThres = 0.30;
-            float w1 = max(0.0, 1.0 - distance(color.rgb, n1.rgb) / deltaThres);
-            float w2 = max(0.0, 1.0 - distance(color.rgb, n2.rgb) / deltaThres);
-            float w3 = max(0.0, 1.0 - distance(color.rgb, n3.rgb) / deltaThres);
-            float w4 = max(0.0, 1.0 - distance(color.rgb, n4.rgb) / deltaThres);
-            float w5 = max(0.0, 1.0 - distance(color.rgb, n5.rgb) / deltaThres);
-            float w6 = max(0.0, 1.0 - distance(color.rgb, n6.rgb) / deltaThres);
-            float w7 = max(0.0, 1.0 - distance(color.rgb, n7.rgb) / deltaThres);
-            float w8 = max(0.0, 1.0 - distance(color.rgb, n8.rgb) / deltaThres);
+            // 限制缩放上限为 2.0，避免 4K/8K 视频半径过大产生重影；
+            // 改用双环（内环轴向 2.2px + 外环对角 4.5px）8 邻域采样，兼顾平滑连续性与去噪能力
+            float smoothRadiusScale = clamp((1.0 / uTexelSize.x) / 1080.0, 0.75, 2.0);
+            vec2 stepIn = uTexelSize * 2.2 * smoothRadiusScale;
+            vec2 stepOut = uTexelSize * 4.5 * smoothRadiusScale;
+            vec4 n1 = texture2D(uTex, vTex + vec2(stepIn.x, 0.0));
+            vec4 n2 = texture2D(uTex, vTex - vec2(stepIn.x, 0.0));
+            vec4 n3 = texture2D(uTex, vTex + vec2(0.0, stepIn.y));
+            vec4 n4 = texture2D(uTex, vTex - vec2(0.0, stepIn.y));
+            vec4 n5 = texture2D(uTex, vTex + stepOut);
+            vec4 n6 = texture2D(uTex, vTex - stepOut);
+            vec4 n7 = texture2D(uTex, vTex + vec2(stepOut.x, -stepOut.y));
+            vec4 n8 = texture2D(uTex, vTex - vec2(stepOut.x, -stepOut.y));
+            vec3 invDeltaL1 = vec3(1.0 / (0.28 * 1.65));
+            float w1 = max(0.0, 1.0 - dot(abs(color.rgb - n1.rgb), invDeltaL1)) * 1.25;
+            float w2 = max(0.0, 1.0 - dot(abs(color.rgb - n2.rgb), invDeltaL1)) * 1.25;
+            float w3 = max(0.0, 1.0 - dot(abs(color.rgb - n3.rgb), invDeltaL1)) * 1.25;
+            float w4 = max(0.0, 1.0 - dot(abs(color.rgb - n4.rgb), invDeltaL1)) * 1.25;
+            float w5 = max(0.0, 1.0 - dot(abs(color.rgb - n5.rgb), invDeltaL1)) * 0.80;
+            float w6 = max(0.0, 1.0 - dot(abs(color.rgb - n6.rgb), invDeltaL1)) * 0.80;
+            float w7 = max(0.0, 1.0 - dot(abs(color.rgb - n7.rgb), invDeltaL1)) * 0.80;
+            float w8 = max(0.0, 1.0 - dot(abs(color.rgb - n8.rgb), invDeltaL1)) * 0.80;
             gl_FragColor = (color + n1 * w1 + n2 * w2 + n3 * w3 + n4 * w4
                 + n5 * w5 + n6 * w6 + n7 * w7 + n8 * w8)
                 / (1.0 + w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8);
@@ -145,11 +164,14 @@ internal class VRGLHalfPassBeauty(
         uniform sampler2D uLowTex;    // 半分辨率低频层
         uniform float uBeautyStrength;
         uniform float uTextureDetail;
-        bool isSkin(vec3 rgb) {
-            float r = rgb.r;
-            float g = rgb.g;
-            float b = rgb.b;
-            return (r > 0.35 && g > 0.15 && b > 0.08 && r > g && r > b && (r - g) > 0.05);
+        float skinMask(vec3 rgb) {
+            float y  = dot(rgb, vec3(0.299, 0.587, 0.114));
+            float cb = 0.5 + dot(rgb, vec3(-0.168736, -0.331264, 0.5));
+            float cr = 0.5 + dot(rgb, vec3(0.5, -0.418688, -0.081312));
+            float cbW = smoothstep(0.28, 0.35, cb) * (1.0 - smoothstep(0.47, 0.53, cb));
+            float crW = smoothstep(0.51, 0.56, cr) * (1.0 - smoothstep(0.66, 0.72, cr));
+            float lumaW = smoothstep(0.08, 0.20, y);
+            return cbW * crW * lumaW;
         }
         void main() {
             vec4 full = texture2D(uFullTex, vTex);
@@ -157,18 +179,15 @@ internal class VRGLHalfPassBeauty(
                 gl_FragColor = full;
                 return;
             }
+            float skin = skinMask(full.rgb);
+            if (skin <= 0.005) {
+                gl_FragColor = full;
+                return;
+            }
             vec3 low = texture2D(uLowTex, vTex).rgb;
             vec3 detail = full.rgb - low;
-            vec3 smoothed = low + detail * uTextureDetail;
-            if (isSkin(full.rgb)) {
-                gl_FragColor = vec4(mix(full.rgb, smoothed, uBeautyStrength), full.a);
-            } else {
-                // v2.0.178 修复：与主 shader 一致 —— 非皮肤像素不再「完全跳过」。
-                // 实测真实视频 isSkin 总通过率仅 35%（粉/紫背景 0%），若背景完全不动，
-                // 皮肤与背景之间会出现可见的一圈分界，观感即「美颜只在一小块生效」。
-                // 这里用半分辨率低频层也做一次 0.25 权重的轻度混合（零额外采样）。
-                gl_FragColor = vec4(mix(full.rgb, smoothed, uBeautyStrength * 0.25), full.a);
-            }
+            vec3 smoothed = clamp(low + detail * uTextureDetail, 0.0, 1.0);
+            gl_FragColor = vec4(mix(full.rgb, smoothed, uBeautyStrength * skin), full.a);
         }
     """.trimIndent()
 
@@ -195,10 +214,37 @@ internal class VRGLHalfPassBeauty(
         }
     }
 
+    private fun cacheLocs(prog: Int): QuadLocs = QuadLocs(
+        aPos = GLES20.glGetAttribLocation(prog, "aPos"),
+        aTex = GLES20.glGetAttribLocation(prog, "aTex"),
+        uTex = GLES20.glGetUniformLocation(prog, "uTex"),
+        uFullTex = GLES20.glGetUniformLocation(prog, "uFullTex"),
+        uTexelSize = GLES20.glGetUniformLocation(prog, "uTexelSize"),
+        uLowTex = GLES20.glGetUniformLocation(prog, "uLowTex"),
+        uBeautyStrength = GLES20.glGetUniformLocation(prog, "uBeautyStrength"),
+        uTextureDetail = GLES20.glGetUniformLocation(prog, "uTextureDetail")
+    )
+
+    private fun locsFor(prog: Int): QuadLocs? = when (prog) {
+        pDownProgram -> downLocs
+        pBlurProgram -> blurLocs
+        pBlendProgram -> blendLocs
+        else -> null
+    }
+
     fun ensurePrograms() {
-        if (pDownProgram == 0) pDownProgram = buildQuadProgram(halfDownFs)
-        if (pBlurProgram == 0) pBlurProgram = buildQuadProgram(halfBlurFs)
-        if (pBlendProgram == 0) pBlendProgram = buildQuadProgram(halfBlendFs)
+        if (pDownProgram == 0) {
+            pDownProgram = buildQuadProgram(halfDownFs)
+            if (pDownProgram != 0) downLocs = cacheLocs(pDownProgram)
+        }
+        if (pBlurProgram == 0) {
+            pBlurProgram = buildQuadProgram(halfBlurFs)
+            if (pBlurProgram != 0) blurLocs = cacheLocs(pBlurProgram)
+        }
+        if (pBlendProgram == 0) {
+            pBlendProgram = buildQuadProgram(halfBlendFs)
+            if (pBlendProgram != 0) blendLocs = cacheLocs(pBlendProgram)
+        }
     }
 
     fun ensureFbos(w: Int, h: Int) {
@@ -251,20 +297,21 @@ internal class VRGLHalfPassBeauty(
      * [texUnit0] / [texUnit1] 为 -1 表示不绑定该单元。
      */
     private fun drawHalfQuad(prog: Int, texUnit0: Int, texUnit1: Int, texelW: Float, texelH: Float) {
-        val posLoc = GLES20.glGetAttribLocation(prog, "aPos")
-        val texLoc = GLES20.glGetAttribLocation(prog, "aTex")
+        val locs = locsFor(prog) ?: return
+        val posLoc = locs.aPos
+        val texLoc = locs.aTex
         GLES20.glUseProgram(prog)
         if (texUnit0 != -1) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texUnit0)
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uTex"), 0)
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uFullTex"), 0)
-            GLES20.glUniform2f(GLES20.glGetUniformLocation(prog, "uTexelSize"), texelW, texelH)
+            if (locs.uTex >= 0) GLES20.glUniform1i(locs.uTex, 0)
+            if (locs.uFullTex >= 0) GLES20.glUniform1i(locs.uFullTex, 0)
+            if (locs.uTexelSize >= 0) GLES20.glUniform2f(locs.uTexelSize, texelW, texelH)
         }
         if (texUnit1 != -1) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texUnit1)
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uLowTex"), 1)
+            if (locs.uLowTex >= 0) GLES20.glUniform1i(locs.uLowTex, 1)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         }
         halfQuad.position(0)
@@ -315,13 +362,14 @@ internal class VRGLHalfPassBeauty(
      */
     fun blendToScreen() {
         if (!halfPassReady || pBlendProgram == 0 || downTexId == 0 || halfLowTexId == 0) return
+        val locs = blendLocs ?: return
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, displayWidth, displayHeight)
         GLES20.glDisable(GLES20.GL_BLEND)
         val prog = pBlendProgram
         GLES20.glUseProgram(prog)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(prog, "uBeautyStrength"), beautyLevel)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(prog, "uTextureDetail"), beautyTextureDetail)
+        if (locs.uBeautyStrength >= 0) GLES20.glUniform1f(locs.uBeautyStrength, beautyLevel)
+        if (locs.uTextureDetail >= 0) GLES20.glUniform1f(locs.uTextureDetail, beautyTextureDetail)
         drawHalfQuad(prog, downTexId, halfLowTexId, 0f, 0f)
     }
 

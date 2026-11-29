@@ -545,6 +545,11 @@ fun VRPlayerScreen(
             if (isMemoryModeEnabled) prefs.getBoolean("fsr_enabled", false) else false
         )
     }
+    var isSgsrEnabled by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) prefs.getBoolean("sgsr_enabled", false) else false
+        )
+    }
     var fsrRuleMode by remember {
         mutableStateOf(
             if (isMemoryModeEnabled) FsrRuleMode.fromId(prefs.getString("fsr_rule_mode", null))
@@ -1287,6 +1292,7 @@ fun VRPlayerScreen(
         isMemcEnabled,
         memcTargetFps,
         isFsrEnabled,
+        isSgsrEnabled,
         fsrRuleMode,
         fsrCustomTarget,
         isSoftwareDecoding,
@@ -1408,6 +1414,7 @@ fun VRPlayerScreen(
                 putBoolean("memc_enabled", isMemcEnabled)
                 putInt("memc_target_fps", memcTargetFps)
                 putBoolean("fsr_enabled", isFsrEnabled)
+                putBoolean("sgsr_enabled", isSgsrEnabled)
                 // 枚举一律存 id 字符串，绝不存 ordinal（增删枚举会错位）
                 putString("fsr_rule_mode", fsrRuleMode.id)
                 putString("fsr_target_resolution", fsrCustomTarget.id)
@@ -2183,7 +2190,7 @@ fun VRPlayerScreen(
     //    例如源是 1440p 时判定为「目标不高于源 → 不启用」，此时 fsrEnabled 写 false，
     //    即便用户把总开关打开了也不会白跑一遍超分。
     LaunchedEffect(
-        isMemcEnabled, memcTargetFps, isFsrEnabled, fsrRuleMode, fsrCustomTarget,
+        isMemcEnabled, memcTargetFps, isFsrEnabled, isSgsrEnabled, fsrRuleMode, fsrCustomTarget,
         videoSourceWidth, videoSourceHeight, currentGlSurfaceView
     ) {
         val r = currentGlSurfaceView?.renderer ?: return@LaunchedEffect
@@ -2192,10 +2199,12 @@ fun VRPlayerScreen(
         val decision = VideoEnhanceRules.resolveFsr(
             videoSourceWidth, videoSourceHeight, fsrRuleMode, fsrCustomTarget
         )
-        val active = isFsrEnabled && decision.enabled
-        r.fsrEnabled = active
-        r.fsrTargetWidth = if (active) decision.targetWidth else 0
-        r.fsrTargetHeight = if (active) decision.targetHeight else 0
+        val activeFsr = isFsrEnabled && !isSgsrEnabled && decision.enabled
+        val activeSgsr = isSgsrEnabled && decision.enabled
+        r.fsrEnabled = activeFsr
+        r.sgsrEnabled = activeSgsr
+        r.fsrTargetWidth = if (activeFsr || activeSgsr) decision.targetWidth else 0
+        r.fsrTargetHeight = if (activeFsr || activeSgsr) decision.targetHeight else 0
     }
     var showResolutionTip by remember { mutableStateOf(false) }
     var resolutionTipText by remember { mutableStateOf("") }
@@ -4240,7 +4249,15 @@ fun VRPlayerScreen(
                     memcTargetFps = memcTargetFps,
                     onMemcTargetFpsChange = { memcTargetFps = it },
                     isFsrEnabled = isFsrEnabled,
-                    onFsrEnabledChange = { isFsrEnabled = it },
+                    onFsrEnabledChange = {
+                        isFsrEnabled = it
+                        if (it) isSgsrEnabled = false
+                    },
+                    isSgsrEnabled = isSgsrEnabled,
+                    onSgsrEnabledChange = {
+                        isSgsrEnabled = it
+                        if (it) isFsrEnabled = false
+                    },
                     fsrRuleMode = fsrRuleMode,
                     onFsrRuleModeChange = { fsrRuleMode = it },
                     fsrCustomTarget = fsrCustomTarget,

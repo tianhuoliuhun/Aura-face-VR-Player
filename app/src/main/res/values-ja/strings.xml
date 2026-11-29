@@ -706,6 +706,7 @@
     <string name="memc_target_fps">目標フレームレート</string>
     <string name="memc_desc">動き補償によるフレーム補間：隣接フレーム間に中間フレームを生成し、動きを滑らかにします（動画再生時のみ有効）</string>
     <string name="fsr_enabled">FSR 超解像</string>
+    <string name="sgsr_enabled">Qualcomm SGSR（シングルパス）</string>
     <string name="fsr_rule_mode">超解像ルール</string>
     <string name="fsr_rule_default">デフォルト</string>
     <string name="fsr_rule_custom">カスタム</string>

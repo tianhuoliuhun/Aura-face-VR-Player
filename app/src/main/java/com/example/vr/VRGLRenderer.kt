@@ -93,6 +93,9 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     /** FSR 超分总开关 */
     @Volatile var fsrEnabled = false
 
+    /** 高通 SGSR 单 Pass 超分开关（与 FSR 并列互斥） */
+    @Volatile var sgsrEnabled = false
+
     /** FSR 超分目标宽（0 = 无有效目标，等同于关闭）。由 VideoEnhanceRules.resolveFsr 给出 */
     @Volatile var fsrTargetWidth = 0
 
@@ -228,7 +231,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     // 只剩 ~25px，MediaPipe 检出率骤降（那是"改完反而更差"的陷阱）。
     // 取 512：人脸占画面 1/10 时仍有 ~51px，与旧的"中央块"方案精度相当；
     // 而回读字节数反而更少（1920×1080 → 512×288 = 590KB，旧的 512×512 = 1MB）。
-    internal val faceSampleSize = 512
+    internal val faceSampleSize = 640
 
     // 历史：faceReadSize（中央块边长 512）已随 v2.6.22 的整帧采样一并废弃，
     // 保留此说明避免后来者再去"恢复"中央块裁剪 —— 那会重新引入「脸不在中心就采不到」。
@@ -2553,6 +2556,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         videoEnhance.memcEnabled = memcEnabled
         videoEnhance.memcTargetFps = memcTargetFps
         videoEnhance.fsrEnabled = fsrEnabled
+        videoEnhance.sgsrEnabled = sgsrEnabled
         videoEnhance.fsrTargetWidth = fsrTargetWidth
         videoEnhance.fsrTargetHeight = fsrTargetHeight
         videoEnhance.isVideoActive = isVideoActive

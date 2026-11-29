@@ -739,6 +739,7 @@
     <string name="memc_target_fps">目标帧率</string>
     <string name="memc_desc">运动补偿插帧：在相邻两帧之间生成中间帧，让运动更顺滑（仅视频播放时生效）</string>
     <string name="fsr_enabled">FSR 超分</string>
+    <string name="sgsr_enabled">高通 SGSR 超分（单 Pass）</string>
     <string name="fsr_rule_mode">超分规则</string>
     <string name="fsr_rule_default">默认规则</string>
     <string name="fsr_rule_custom">自定义</string>

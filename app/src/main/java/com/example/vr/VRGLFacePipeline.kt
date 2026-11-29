@@ -412,10 +412,9 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
                             gpCachedLandmarks = GpuPixelBeauty.anchorsFromLandmarks(lm)
                         } else {
                             gpDetectMissStreak++
-                            // v2.0.186 防抖：连续 3 次拿不到脸才清空缓存。
-                            // 单次失败（遮挡/侧脸/运动模糊）不再瞬间把美型归零 ——
-                            // 这既是稳定性提升，也避免了「形变忽有忽无」的抖动。
-                            if (gpDetectMissStreak >= 3) gpCachedLandmarks = null
+                            // 防抖：连续 8 次（~16 帧 ≈ 0.26s）拿不到脸才清空缓存，
+                            // 避免 Mars-Face 偶发 0/1 张跳变导致瘦脸/大眼闪烁。
+                            if (gpDetectMissStreak >= 8) gpCachedLandmarks = null
                         }
                     } catch (e: Throwable) {
                         Log.e(TAG, "GPUPixel background detect failed", e)
@@ -446,6 +445,10 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
 
                     val useTexChannel =
                         GpuPixelBeauty.useTextureSink && !gpTextureFallbackRequested
+                    val gpSharpen = if (beautyLevel > 0.01f) {
+                        (beautyLevel * 0.22f + (beautyTextureDetail - 0.5f).coerceAtLeast(0f) * 0.25f)
+                            .coerceIn(0f, 0.40f)
+                    } else 0f
                     if (useTexChannel) {
                         // ---- 全零拷贝通道 ----
                         // 输入：直接吃 gpFbo 的纹理（免去每帧 8.29 MB 的 glTexImage2D 上传）
@@ -455,7 +458,7 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
                             pipeline.processFrameFromTexture(
                                 inTex, pendingInputTexW, pendingInputTexH,
                                 beautyLevel, beautyWhitening, beautyFaceSlimming, beautyBigEyes,
-                                gpCachedLandmarks
+                                gpCachedLandmarks, gpSharpen
                             )
                         } else {
                             // 罕见：本帧没有可用的输入纹理（启动瞬间 / 尺寸未就绪）
@@ -463,7 +466,7 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
                             pipeline.processFrameTexture(
                                 rgbaData, fw, fh, stride,
                                 beautyLevel, beautyWhitening, beautyFaceSlimming, beautyBigEyes,
-                                gpCachedLandmarks
+                                gpCachedLandmarks, gpSharpen
                             )
                         }
                         if (ok) {
@@ -474,7 +477,7 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
                         val out = pipeline.processFrame(
                             rgbaData, fw, fh, stride,
                             beautyLevel, beautyWhitening, beautyFaceSlimming, beautyBigEyes,
-                            gpCachedLandmarks
+                            gpCachedLandmarks, gpSharpen
                         )
                         if (out != null) {
                             // v2.0.186（P0-A）：直接移交所有权，**不再 arraycopy**。
@@ -620,9 +623,9 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
                         // v2.6.23：按检出脸数动态降频 —— landmark 回归是逐脸做的，
                         // 3 张脸的成本约是 1 张的 2 倍多（实测 100ms+ vs 40~60ms）。
                         faceSampleInterval = when {
-                            n >= 3 -> 12
-                            n == 2 -> 10
-                            else -> 8
+                            n >= 3 -> 10
+                            n == 2 -> 8
+                            else -> 6
                         }
                         // v2.6.22（多脸）：低频诊断 —— 每 60 次成功检测打一行，
                         // 用来确认「到底检出了几张脸」（多脸效果的唯一可观测指标）。
@@ -638,28 +641,25 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
                         for (i in 0 until n) {
                             val f = faces[i]
                             val o = i * 2
-                            // 每张脸各自做低通（0.75/0.25），抑制检测抖动。
-                            // ⚠️ 跨帧是按**索引**对应的 —— 返回顺序已按面积降序稳定化，
-                            //   但两人大小接近时仍可能交换，表现为两张脸的妆容短暂互换位置。
-                            //   这是「无 ID 跟踪」的固有局限（换检测器也一样），实测可接受。
-                            faceCentersXY[o] = faceCentersXY[o] * 0.75f + mpX(f.centerX) * 0.25f
-                            faceCentersXY[o + 1] = faceCentersXY[o + 1] * 0.75f + mpY(f.centerY) * 0.25f
-                            eyeDistancesArr[i] = eyeDistancesArr[i] * 0.75f + mpLenX(f.eyeDistance) * 0.25f
+                            // 每张脸各自做低通（0.55/0.45），兼顾防抖与快速跟手
+                            faceCentersXY[o] = faceCentersXY[o] * 0.55f + mpX(f.centerX) * 0.45f
+                            faceCentersXY[o + 1] = faceCentersXY[o + 1] * 0.55f + mpY(f.centerY) * 0.45f
+                            eyeDistancesArr[i] = eyeDistancesArr[i] * 0.55f + mpLenX(f.eyeDistance) * 0.45f
 
                             if (f.hasDetailedLandmarks) {
                                 hasDetailedsArr[i] = 1
-                                eyeLeftsXY[o] = eyeLeftsXY[o] * 0.75f + mpX(f.eyeLeftX) * 0.25f
-                                eyeLeftsXY[o + 1] = eyeLeftsXY[o + 1] * 0.75f + mpY(f.eyeLeftY) * 0.25f
-                                eyeRightsXY[o] = eyeRightsXY[o] * 0.75f + mpX(f.eyeRightX) * 0.25f
-                                eyeRightsXY[o + 1] = eyeRightsXY[o + 1] * 0.75f + mpY(f.eyeRightY) * 0.25f
-                                mouthPossXY[o] = mouthPossXY[o] * 0.75f + mpX(f.mouthX) * 0.25f
-                                mouthPossXY[o + 1] = mouthPossXY[o + 1] * 0.75f + mpY(f.mouthY) * 0.25f
-                                chinsXY[o] = chinsXY[o] * 0.75f + mpX(f.chinX) * 0.25f
-                                chinsXY[o + 1] = chinsXY[o + 1] * 0.75f + mpY(f.chinY) * 0.25f
-                                mouthHalfWsArr[i] = mouthHalfWsArr[i] * 0.75f +
-                                    mpLenX(f.mouthHalfWidth) * 0.25f
-                                mouthHalfHsArr[i] = mouthHalfHsArr[i] * 0.75f +
-                                    ((f.mouthHalfHeight / lbH) * faceCropScaleY) * 0.25f
+                                eyeLeftsXY[o] = eyeLeftsXY[o] * 0.55f + mpX(f.eyeLeftX) * 0.45f
+                                eyeLeftsXY[o + 1] = eyeLeftsXY[o + 1] * 0.55f + mpY(f.eyeLeftY) * 0.45f
+                                eyeRightsXY[o] = eyeRightsXY[o] * 0.55f + mpX(f.eyeRightX) * 0.45f
+                                eyeRightsXY[o + 1] = eyeRightsXY[o + 1] * 0.55f + mpY(f.eyeRightY) * 0.45f
+                                mouthPossXY[o] = mouthPossXY[o] * 0.55f + mpX(f.mouthX) * 0.45f
+                                mouthPossXY[o + 1] = mouthPossXY[o + 1] * 0.55f + mpY(f.mouthY) * 0.45f
+                                chinsXY[o] = chinsXY[o] * 0.55f + mpX(f.chinX) * 0.45f
+                                chinsXY[o + 1] = chinsXY[o + 1] * 0.55f + mpY(f.chinY) * 0.45f
+                                mouthHalfWsArr[i] = mouthHalfWsArr[i] * 0.55f +
+                                    mpLenX(f.mouthHalfWidth) * 0.45f
+                                mouthHalfHsArr[i] = mouthHalfHsArr[i] * 0.55f +
+                                    ((f.mouthHalfHeight / lbH) * faceCropScaleY) * 0.45f
                                 // v2.6.23：图已翻正 → 嘴角连线的 y 方向与「倒立图」相反，
                                 // 角度取负还原（shader 里用的是 -uMouthAngles[fi]，符号错会让口红椭圆拧反）
                                 mouthAnglesArr[i] = -f.mouthAngle

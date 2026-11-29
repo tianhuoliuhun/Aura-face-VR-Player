@@ -284,6 +284,8 @@ internal fun PlayerSettingsEnhanceSection(
     onMemcTargetFpsChange: (Int) -> Unit,
     isFsrEnabled: Boolean,
     onFsrEnabledChange: (Boolean) -> Unit,
+    isSgsrEnabled: Boolean,
+    onSgsrEnabledChange: (Boolean) -> Unit,
     fsrRuleMode: FsrRuleMode,
     onFsrRuleModeChange: (FsrRuleMode) -> Unit,
     fsrCustomTarget: FsrTargetResolution,
@@ -407,7 +409,39 @@ Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             modifier = Modifier.scale(0.8f)
         )
     }
-    if (isFsrEnabled) {
+    // ===== 高通 SGSR 单 Pass 超分（与 FSR 并列开关，互斥切换）=====
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White.copy(alpha = 0.05f), shape = RoundedCornerShape(10.dp))
+            .clickable { onSgsrEnabledChange(!isSgsrEnabled); onKeepUiAlight() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.sgsr_enabled), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val baseReason = stringResource(fsrDecision.reason.labelRes)
+            val reasonLine = if (fsrDecision.enabled) {
+                "$baseReason · ${fsrDecision.targetWidth}×${fsrDecision.targetHeight}"
+            } else baseReason
+            Text(reasonLine, color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        AuraSwitch(
+            checked = isSgsrEnabled,
+            onCheckedChange = { onSgsrEnabledChange(it); onKeepUiAlight() },
+            accentColor = accentColor,
+            accentOnColor = accentOnColor,
+            modifier = Modifier.scale(0.8f)
+        )
+    }
+    if (isFsrEnabled || isSgsrEnabled) {
         // 规则模式：默认规则 / 自定义（自定义一旦选中即完全接管）
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.fsr_rule_mode), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)

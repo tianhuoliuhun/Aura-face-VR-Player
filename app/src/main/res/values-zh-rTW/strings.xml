@@ -749,6 +749,7 @@
     <string name="memc_target_fps">目標幀率</string>
     <string name="memc_desc">運動補償補幀：在相鄰兩幀之間生成中間幀，讓運動更順暢（僅影片播放時生效）</string>
     <string name="fsr_enabled">FSR 超解析</string>
+    <string name="sgsr_enabled">高通 SGSR 超解析（單 Pass）</string>
     <string name="fsr_rule_mode">超解析規則</string>
     <string name="fsr_rule_default">預設規則</string>
     <string name="fsr_rule_custom">自訂</string>

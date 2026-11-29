@@ -739,6 +739,7 @@
     <string name="memc_target_fps">Target frame rate</string>
     <string name="memc_desc">Motion-compensated interpolation: synthesises in-between frames so motion looks smoother (video playback only)</string>
     <string name="fsr_enabled">FSR upscaling</string>
+    <string name="sgsr_enabled">Qualcomm SGSR (Single-Pass)</string>
     <string name="fsr_rule_mode">Upscaling rule</string>
     <string name="fsr_rule_default">Default</string>
     <string name="fsr_rule_custom">Custom</string>

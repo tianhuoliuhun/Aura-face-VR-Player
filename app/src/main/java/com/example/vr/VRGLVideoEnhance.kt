@@ -19,6 +19,7 @@ internal class VRGLVideoEnhance(
     @Volatile var memcEnabled = false
     @Volatile var memcTargetFps = VideoEnhanceRules.MEMC_TARGET_FPS_DEFAULT
     @Volatile var fsrEnabled = false
+    @Volatile var sgsrEnabled = false
     @Volatile var fsrTargetWidth = 0
     @Volatile var fsrTargetHeight = 0
 
@@ -37,6 +38,8 @@ internal class VRGLVideoEnhance(
     private var pFsrEasuOes = 0      // EASU，输入为 ExternalOES（视频源）
     private var pFsrEasu2d = 0       // EASU，输入为普通 2D（图片源，或 MEMC 的输出）
     private var pFsrRcas = 0
+    private var pSgsrOes = 0         // SGSR 单 Pass，输入为 ExternalOES
+    private var pSgsr2d = 0          // SGSR 单 Pass，输入为普通 2D
     private var fsrTexA = 0
     private var fsrFboA = 0
     private var fsrTexB = 0
@@ -102,6 +105,20 @@ internal class VRGLVideoEnhance(
     /** 缓存 GL_MAX_TEXTURE_SIZE（进程内不变，查一次即可） */
     private var cachedMaxTexSize = 0
 
+    /** 缓存各 program 的 uniform / attribute location，避免热路径每帧字符串哈希查找 */
+    private val uniformLocCache = HashMap<Int, HashMap<String, Int>>()
+    private val attribLocCache = HashMap<Int, HashMap<String, Int>>()
+
+    private fun cachedUniformLoc(prog: Int, name: String): Int {
+        val map = uniformLocCache.getOrPut(prog) { HashMap() }
+        return map.getOrPut(name) { GLES20.glGetUniformLocation(prog, name) }
+    }
+
+    private fun cachedAttribLoc(prog: Int, name: String): Int {
+        val map = attribLocCache.getOrPut(prog) { HashMap() }
+        return map.getOrPut(name) { GLES20.glGetAttribLocation(prog, name) }
+    }
+
     /** 上一帧输出的增强纹理，用于「目标帧率节流」时复用 */
     private var lastEnhanceTexId = 0
 
@@ -114,9 +131,10 @@ internal class VRGLVideoEnhance(
     private val memcOcclusionThresh = 0.12f
     private val memcSceneCutDiff = 0.12f
     private val fsrRcasSharpness = 0.2f
+    private val sgsrEdgeSharpness = 1.6f
 
     /** 是否请求了画质增强（任一开关打开即可能生效） */
-    fun isEnhanceRequested(): Boolean = memcEnabled || fsrEnabled
+    fun isEnhanceRequested(): Boolean = memcEnabled || fsrEnabled || sgsrEnabled
 
     /**
      * 查询 GL_MAX_TEXTURE_SIZE。
@@ -139,26 +157,26 @@ internal class VRGLVideoEnhance(
         if (texId == 0) return
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-        val loc = GLES20.glGetUniformLocation(prog, uniformName)
+        val loc = cachedUniformLoc(prog, uniformName)
         if (loc != -1) GLES20.glUniform1i(loc, unit)
     }
 
     /** 设置一个 float uniform（location 为 -1 时静默跳过） */
     private fun setEnhanceFloat(prog: Int, name: String, v: Float) {
-        val loc = GLES20.glGetUniformLocation(prog, name)
+        val loc = cachedUniformLoc(prog, name)
         if (loc != -1) GLES20.glUniform1f(loc, v)
     }
 
     /** 设置一个 vec2 uniform */
     private fun setEnhanceVec2(prog: Int, name: String, x: Float, y: Float) {
-        val loc = GLES20.glGetUniformLocation(prog, name)
+        val loc = cachedUniformLoc(prog, name)
         if (loc != -1) GLES20.glUniform2f(loc, x, y)
     }
 
     /** 绘制全屏 quad（复用磨皮 pass 的 halfQuad，顶点布局一致） */
     private fun drawEnhanceQuad(prog: Int) {
-        val posLoc = GLES20.glGetAttribLocation(prog, "aPos")
-        val texLoc = GLES20.glGetAttribLocation(prog, "aTex")
+        val posLoc = cachedAttribLoc(prog, "aPos")
+        val texLoc = cachedAttribLoc(prog, "aTex")
         halfQuad.position(0)
         GLES20.glVertexAttribPointer(posLoc, 2, GLES20.GL_FLOAT, false, 16, halfQuad)
         GLES20.glEnableVertexAttribArray(posLoc)
@@ -187,6 +205,12 @@ internal class VRGLVideoEnhance(
         if (pFsrEasuOes == 0) pFsrEasuOes = buildEnhanceProgram(VideoEnhanceShaders.fsrEasuFragment(true))
         if (pFsrEasu2d == 0) pFsrEasu2d = buildEnhanceProgram(VideoEnhanceShaders.fsrEasuFragment(false))
         if (pFsrRcas == 0) pFsrRcas = buildEnhanceProgram(VideoEnhanceShaders.FSR_RCAS_FS)
+    }
+
+    /** 懒加载高通 SGSR 单 Pass program */
+    private fun ensureSgsrPrograms() {
+        if (pSgsrOes == 0) pSgsrOes = buildEnhanceProgram(VideoEnhanceShaders.sgsrFragment(true))
+        if (pSgsr2d == 0) pSgsr2d = buildEnhanceProgram(VideoEnhanceShaders.sgsrFragment(false))
     }
 
     /** 重建 MEMC 的 FBO 组（工作尺寸或块尺寸变化时调用） */
@@ -287,7 +311,7 @@ internal class VRGLVideoEnhance(
 
         // 状态变化时打一行 —— 这是「开关有没有真的传到渲染层」最直接的证据。
         // 若用户拨了开关但这里没打印，说明 LaunchedEffect 没触发（例如 videoSource 未更新）。
-        val stateKey = "MEMC=$memcEnabled@${memcTargetFps}fps FSR=$fsrEnabled@${fsrTargetWidth}x${fsrTargetHeight}"
+        val stateKey = "MEMC=$memcEnabled@${memcTargetFps}fps FSR=$fsrEnabled SGSR=$sgsrEnabled@${fsrTargetWidth}x${fsrTargetHeight}"
         if (stateKey != lastEnhanceStateKey) {
             lastEnhanceStateKey = stateKey
             Log.i(TAG, "画质增强状态变更: $stateKey")
@@ -300,9 +324,13 @@ internal class VRGLVideoEnhance(
             tex = runMemc(newVideoFrame)
         }
 
-        // ---------- 第二段：FSR ----------
-        if (fsrEnabled && fsrTargetWidth > 0 && fsrTargetHeight > 0) {
-            val out = runFsr(tex)
+        // ---------- 第二段：超分（SGSR 单 Pass / FSR 两 Pass）----------
+        if (fsrTargetWidth > 0 && fsrTargetHeight > 0) {
+            val out = when {
+                sgsrEnabled -> runSgsr(tex)
+                fsrEnabled -> runFsr(tex)
+                else -> 0
+            }
             if (out != 0) tex = out
         }
 
@@ -333,9 +361,19 @@ internal class VRGLVideoEnhance(
         ensureMemcPrograms()
         if (pMemcCopyOes == 0 || pMemcMe == 0 || pMemcMc == 0) return 0
 
-        val workW = if (videoWidth > 0) videoWidth else displayWidth
-        val workH = if (videoHeight > 0) videoHeight else displayHeight
-        if (workW <= 0 || workH <= 0) return 0
+        val rawW = if (videoWidth > 0) videoWidth else displayWidth
+        val rawH = if (videoHeight > 0) videoHeight else displayHeight
+        if (rawW <= 0 || rawH <= 0) return 0
+        // 优化④：限制 MEMC 工作分辨率上限（4K/8K 源防 GPU 过载；开启 FSR 时交给下游超分回目标尺寸）
+        val maxLongSide = if (fsrEnabled || sgsrEnabled) 1280 else 1920
+        val longSide = maxOf(rawW, rawH)
+        val (workW, workH) = if (longSide > maxLongSide) {
+            val scale = maxLongSide.toFloat() / longSide.toFloat()
+            ((rawW * scale).toInt() and 0x7FFFFFFE).coerceAtLeast(2) to
+                ((rawH * scale).toInt() and 0x7FFFFFFE).coerceAtLeast(2)
+        } else {
+            rawW to rawH
+        }
         ensureMemcFbos(workW, workH)
         if (memcPrevTex == 0 || memcOutTex == 0) return 0
 
@@ -363,7 +401,7 @@ internal class VRGLVideoEnhance(
             GLES20.glUseProgram(pMemcCopyOes)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTextureId)
-            val copyLoc = GLES20.glGetUniformLocation(pMemcCopyOes, "uSrc")
+            val copyLoc = cachedUniformLoc(pMemcCopyOes, "uSrc")
             if (copyLoc != -1) GLES20.glUniform1i(copyLoc, 0)
             drawEnhanceQuad(pMemcCopyOes)
             // ⚠️ 必须在此更新 curr 的时间戳：相位 = (now - prevTime) / (currTime - prevTime)，
@@ -380,40 +418,34 @@ internal class VRGLVideoEnhance(
                 memcHasPrev = true
             }
 
-            // 场景切换检测：只在新帧时做一次（prev/curr 只在这时变化）
-            memcSceneCut = detectSceneCut()
-            if (memcSceneCut) memcSceneCutCount++
+            // 优化②：1x1 场景切换帧差仅写入纹理，不触发 glReadPixels 同步停顿（MC shader 端直接采样判断）
+            renderSceneDiff()
+            // 优化①：双向 ME 仅在新视频帧到达时计算一次，插值帧直接复用 memcMvFTex / memcMvBTex
+            runMemcMe(memcPrevTex, memcCurrTex, memcMvFFbo)
+            runMemcMe(memcCurrTex, memcPrevTex, memcMvBFbo)
         }
 
-        // ---- 相位 ----
-        // ⚠️ 必须用「显示时刻 = now − 一个源帧间隔」来算，**不能直接用 now**。
-        //    判例（v2.0.206 装机实测，2026-10-01）：此前写的是
-        //        phase = (now - prevTime) / (currTime - prevTime)
-        //    而 currTime 就是「本帧刚取到的 now」（新帧分支里 memcCurrTimeMs = now），
-        //    于是新帧到达那一帧恒得 1.0；渲染循环帧率 ≥ 源帧率时每一帧都踩中该分支
-        //    → **相位永远钉在 1，插帧从头到尾没发生过**
-        //    （logcat 连续 15 次打印 `phase=1.00` 证实）。
-        //    减去一个源帧间隔后，相位才会真正在 [0,1] 之间推进：
-        //        新帧刚到达      → phase = 0（显示 prev）
-        //        下一帧到来之前  → phase → 1（显示 curr）
-        //        中间时刻        → phase ∈ (0,1)  ← 插帧真正发生的地方
-        //    代价是输出延迟一个源帧间隔（MEMC 的固有代价；30fps 源约 33ms，肉眼不可察）。
         val span = memcCurrTimeMs - memcPrevTimeMs
-        var phase = if (span <= 0L) {
-            // 首帧 / 时间戳未推进（还没攒够两帧）→ 直接显示 curr
+        val phase = if (span <= 0L) {
             1f
         } else {
             ((now - span - memcPrevTimeMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
         }
-        // 场景切换 → 不插帧，直接显示 curr（否则会插出两个场景叠加的鬼影）
-        if (memcSceneCut) phase = 1f
         memcLastPhase = phase
-        // 相位落在中间区间才算「插帧真的发生了」—— 比 phase 的瞬时值更硬的证据
         if (phase > 0.05f && phase < 0.95f) memcInterpCount++
 
-        // ---- ME 两次（前向 / 反向）----
-        runMemcMe(memcPrevTex, memcCurrTex, memcMvFFbo)
-        runMemcMe(memcCurrTex, memcPrevTex, memcMvBFbo)
+        memcFrameCount++
+        if (memcFrameCount == 1L || memcFrameCount % 120L == 0L) {
+            Log.i(
+                TAG,
+                "MEMC 运行中 #$memcFrameCount phase=${"%.2f".format(memcLastPhase)} " +
+                    "插帧帧数=$memcInterpCount 工作=${memcW}x${memcH} MV=${memcMvW}x${memcMvH}"
+            )
+        }
+
+        // 优化③：边界相位直接旁路返回 prev/curr，跳过整帧 MC pass
+        if (phase <= 0.04f) return memcPrevTex
+        if (phase >= 0.96f) return memcCurrTex
 
         // ---- MC 插帧 ----
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, memcOutFbo)
@@ -424,26 +456,14 @@ internal class VRGLVideoEnhance(
         bindEnhanceTex(pMemcMc, 1, memcCurrTex, "uTexCurr")
         bindEnhanceTex(pMemcMc, 2, memcMvFTex, "uTexMvF")
         bindEnhanceTex(pMemcMc, 3, memcMvBTex, "uTexMvB")
+        bindEnhanceTex(pMemcMc, 4, memcDiffTex, "uTexDiff")
         setEnhanceVec2(pMemcMc, "uTexelSize", 1.0f / memcW, 1.0f / memcH)
         setEnhanceFloat(pMemcMc, "uSearchRadius", memcSearchRadius)
         setEnhanceFloat(pMemcMc, "uPhase", phase)
         setEnhanceFloat(pMemcMc, "uOcclusionThresh", memcOcclusionThresh)
+        setEnhanceFloat(pMemcMc, "uSceneCutDiff", memcSceneCutDiff)
         drawEnhanceQuad(pMemcMc)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-
-        // 每 120 帧一行统计。
-        // ⚠️ 判读要点：phase 必须**在 0~1 之间变化**；若恒为 1.00，说明插帧没有生效
-        //    （最常见原因：currTime 没更新 → span 恒负 → 被 clamp 成 1）。
-        //    「场景切换累计」在正常播放时应缓慢增长；若疯长说明阈值偏低、频繁误判。
-        memcFrameCount++
-        if (memcFrameCount == 1L || memcFrameCount % 120L == 0L) {
-            Log.i(
-                TAG,
-                "MEMC 运行中 #$memcFrameCount phase=${"%.2f".format(memcLastPhase)} " +
-                    "插帧帧数=$memcInterpCount 场景切换累计=$memcSceneCutCount " +
-                    "工作=${memcW}x${memcH} MV=${memcMvW}x${memcMvH}"
-            )
-        }
 
         return memcOutTex
     }
@@ -464,14 +484,9 @@ internal class VRGLVideoEnhance(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
     }
 
-    /**
-     * 场景切换检测：跑一次 1x1 的帧差 pass 并回读单个像素。
-     *
-     * ⚠️ 这是整条增强链里**唯一**的回读。1 个像素 4 字节，代价可忽略；
-     *    但必须读 —— 场景切换时任何 MV 都是噪声，不跳过插帧就会出鬼影。
-     */
-    private fun detectSceneCut(): Boolean {
-        if (pMemcDiff == 0 || memcDiffFbo == 0) return false
+    /** 渲染 1x1 场景切换帧差到 memcDiffTex（零 glReadPixels 回读） */
+    private fun renderSceneDiff() {
+        if (pMemcDiff == 0 || memcDiffFbo == 0) return
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, memcDiffFbo)
         GLES20.glViewport(0, 0, 1, 1)
         GLES20.glDisable(GLES20.GL_BLEND)
@@ -479,12 +494,7 @@ internal class VRGLVideoEnhance(
         bindEnhanceTex(pMemcDiff, 0, memcPrevTex, "uTexPrev")
         bindEnhanceTex(pMemcDiff, 1, memcCurrTex, "uTexCurr")
         drawEnhanceQuad(pMemcDiff)
-        val buf = java.nio.ByteBuffer.allocateDirect(4).order(java.nio.ByteOrder.nativeOrder())
-        GLES20.glReadPixels(0, 0, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        buf.position(0)
-        val diff = (buf.get(0).toInt() and 0xFF) / 255f
-        return diff > memcSceneCutDiff
     }
 
     /**
@@ -564,6 +574,64 @@ internal class VRGLVideoEnhance(
         return fsrTexB
     }
 
+    /**
+     * 高通 SGSR 单 Pass 超分：仅用 1 张目标分辨率 FBO（fsrFboA）完成方向性上采样与边缘锐化。
+     */
+    private fun runSgsr(srcTex: Int): Int {
+        ensureSgsrPrograms()
+        if (!ensureFsrFbos(fsrTargetWidth, fsrTargetHeight)) return 0
+        if (fsrTexA == 0) return 0
+
+        val fromMemcOrImage = srcTex != 0 || !isVideoActive
+        val sgsrProg = if (fromMemcOrImage) pSgsr2d else pSgsrOes
+        if (sgsrProg == 0) return 0
+
+        val inputTex = when {
+            srcTex != 0 -> srcTex
+            isVideoActive -> videoTextureId
+            else -> imageTextureId
+        }
+        if (inputTex == 0) return 0
+
+        val srcW = when {
+            srcTex != 0 -> memcW
+            isVideoActive -> if (videoWidth > 0) videoWidth else displayWidth
+            else -> if (imageWidth > 0) imageWidth else displayWidth
+        }
+        val srcH = when {
+            srcTex != 0 -> memcH
+            isVideoActive -> if (videoHeight > 0) videoHeight else displayHeight
+            else -> if (imageHeight > 0) imageHeight else displayHeight
+        }
+        if (srcW <= 0 || srcH <= 0) return 0
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fsrFboA)
+        GLES20.glViewport(0, 0, fsrW, fsrH)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glUseProgram(sgsrProg)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        val isOesInput = (srcTex == 0 && isVideoActive)
+        if (isOesInput) {
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, inputTex)
+        } else {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, inputTex)
+        }
+        val texLoc = cachedUniformLoc(sgsrProg, "uTex")
+        if (texLoc != -1) GLES20.glUniform1i(texLoc, 0)
+        setEnhanceVec2(sgsrProg, "uSrcTexel", 1.0f / srcW, 1.0f / srcH)
+        setEnhanceFloat(sgsrProg, "uEdgeSharpness", sgsrEdgeSharpness)
+        drawEnhanceQuad(sgsrProg)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+
+        fsrSrcW = srcW
+        fsrSrcH = srcH
+        fsrFrameCount++
+        if (fsrFrameCount == 1L || fsrFrameCount % 120L == 0L) {
+            Log.i(TAG, "SGSR 单Pass 运行中 #$fsrFrameCount ${srcW}x${srcH} -> ${fsrW}x${fsrH}")
+        }
+        return fsrTexA
+    }
+
     /** 释放画质增强的全部 GL 资源 */
     fun release() {
         try {
@@ -577,6 +645,10 @@ internal class VRGLVideoEnhance(
             if (pFsrEasuOes != 0) { GLES20.glDeleteProgram(pFsrEasuOes); pFsrEasuOes = 0 }
             if (pFsrEasu2d != 0) { GLES20.glDeleteProgram(pFsrEasu2d); pFsrEasu2d = 0 }
             if (pFsrRcas != 0) { GLES20.glDeleteProgram(pFsrRcas); pFsrRcas = 0 }
+            if (pSgsrOes != 0) { GLES20.glDeleteProgram(pSgsrOes); pSgsrOes = 0 }
+            if (pSgsr2d != 0) { GLES20.glDeleteProgram(pSgsr2d); pSgsr2d = 0 }
+            uniformLocCache.clear()
+            attribLocCache.clear()
             lastEnhanceTexId = 0
         } catch (e: Throwable) {
             Log.w(TAG, "releaseVideoEnhance 失败", e)

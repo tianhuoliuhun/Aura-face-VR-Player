@@ -706,6 +706,7 @@
     <string name="memc_target_fps">목표 프레임레이트</string>
     <string name="memc_desc">움직임 보상 보간: 인접 프레임 사이에 중간 프레임을 생성해 움직임을 부드럽게 합니다(동영상 재생 시에만 적용)</string>
     <string name="fsr_enabled">FSR 업스케일링</string>
+    <string name="sgsr_enabled">Qualcomm SGSR (단일 패스)</string>
     <string name="fsr_rule_mode">업스케일 규칙</string>
     <string name="fsr_rule_default">기본 규칙</string>
     <string name="fsr_rule_custom">사용자 지정</string>

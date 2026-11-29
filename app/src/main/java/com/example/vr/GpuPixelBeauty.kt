@@ -285,6 +285,7 @@ object GpuPixelBeauty {
         // 而这些值只在用户拖动滑条时才变 —— 稳态下 100% 是重复劳动。
         private var lastSmooth = Float.NaN
         private var lastWhite = Float.NaN
+        private var lastSharpen = Float.NaN
         private var lastSlim = Float.NaN
         private var lastEye = Float.NaN
         private var lastHasFace: Boolean? = null
@@ -298,6 +299,7 @@ object GpuPixelBeauty {
         private val smVel = FloatArray(1024)
         private var smCount = 0
         private var smInit = false
+        private var detectMissStreak = 0
 
         @Synchronized
         private fun ensure() {
@@ -407,7 +409,8 @@ object GpuPixelBeauty {
             white: Float,
             slim: Float,
             eyeZoom: Float,
-            landmarks: FloatArray?
+            landmarks: FloatArray?,
+            sharpen: Float = 0.25f
         ) {
             // v2.0.186（P2-E2）：值变了才设 —— 稳态下（滑条不动）这几行全部跳过
             val b = beauty
@@ -416,6 +419,9 @@ object GpuPixelBeauty {
             }
             if (white != lastWhite) {
                 b?.SetProperty("whiteness", white); lastWhite = white
+            }
+            if (sharpen != lastSharpen) {
+                b?.SetProperty("sharpen", sharpen); lastSharpen = sharpen
             }
             // 美型：landmark 引用未变则不重复下发（检测降频时会连续几帧同引用）
             val hasFace = landmarks != null && landmarks.isNotEmpty()
@@ -462,14 +468,15 @@ object GpuPixelBeauty {
             white: Float,
             slim: Float,
             eyeZoom: Float,
-            landmarks: FloatArray?
+            landmarks: FloatArray?,
+            sharpen: Float = 0.25f
         ): Boolean {
             if (!GpuPixelBeauty.available) return false
             return try {
                 ensure()
                 val st = sinkTexture ?: return false
                 synchronized(glLock) {
-                    applyParamsLocked(smooth, white, slim, eyeZoom, landmarks)
+                    applyParamsLocked(smooth, white, slim, eyeZoom, landmarks, sharpen)
                     source?.ProcessData(
                         rgba, w, h, stride,
                         GPUPixelSourceRawData.FRAME_TYPE_RGBA
@@ -508,7 +515,8 @@ object GpuPixelBeauty {
             white: Float,
             slim: Float,
             eyeZoom: Float,
-            landmarks: FloatArray?
+            landmarks: FloatArray?,
+            sharpen: Float = 0.25f
         ): Boolean {
             if (!GpuPixelBeauty.available) return false
             return try {
@@ -516,7 +524,7 @@ object GpuPixelBeauty {
                 val srcTex = sourceTexture ?: return false
                 val st = sinkTexture ?: return false
                 synchronized(glLock) {
-                    applyParamsLocked(smooth, white, slim, eyeZoom, landmarks)
+                    applyParamsLocked(smooth, white, slim, eyeZoom, landmarks, sharpen)
                     if (!srcTex.PushTexture(inputTexture, w, h)) {
                         return false
                     }
@@ -567,10 +575,14 @@ object GpuPixelBeauty {
                     )
                 }
                 if (raw == null || raw.isEmpty()) {
-                    // 丢失 → 复位平滑器，避免再次出现时用旧速度"拽"一下
-                    smInit = false
+                    // 连续丢失 6 次才复位平滑器，避免单次漏检导致下次出现时冷启动跳变
+                    detectMissStreak++
+                    if (detectMissStreak >= 6) {
+                        smInit = false
+                    }
                     null
                 } else {
+                    detectMissStreak = 0
                     val faces = normalizeFaces(raw)
                     // 🔴 v2.6.23：**y 轴取反**。Mars 是在「已翻正」的图上给坐标（y=0 是图顶），
                     //   而下游 `FaceReshapeFilter` 采样的是**未翻转**的原始纹理 —— 在它眼里
@@ -675,14 +687,15 @@ object GpuPixelBeauty {
             white: Float,
             slim: Float,
             eyeZoom: Float,
-            landmarks: FloatArray?
+            landmarks: FloatArray?,
+            sharpen: Float = 0.25f
         ): ByteArray? {
             if (!GpuPixelBeauty.available) return null
             return try {
                 ensure()
                 synchronized(glLock) {
                     // 参数下发与 texture 通道共用（避免两处实现漂移）
-                    applyParamsLocked(smooth, white, slim, eyeZoom, landmarks)
+                    applyParamsLocked(smooth, white, slim, eyeZoom, landmarks, sharpen)
                     source?.ProcessData(
                         rgba, w, h, stride,
                         GPUPixelSourceRawData.FRAME_TYPE_RGBA
@@ -742,10 +755,10 @@ object GpuPixelBeauty {
                 detector = null
             }
             // v2.0.186：清空属性/平滑缓存，避免下次创建时沿用旧值导致「跳过首次下发」
-            lastSmooth = Float.NaN; lastWhite = Float.NaN
+            lastSmooth = Float.NaN; lastWhite = Float.NaN; lastSharpen = Float.NaN
             lastSlim = Float.NaN; lastEye = Float.NaN
             lastHasFace = null; lastLandmarks = null
-            smInit = false; smCount = 0
+            smInit = false; smCount = 0; detectMissStreak = 0
         }
     }
 }
