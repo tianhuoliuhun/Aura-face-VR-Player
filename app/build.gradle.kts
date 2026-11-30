@@ -32,7 +32,7 @@ val abiSuffix: String = when (targetAbi) {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
     applicationId = "com.aistudio.vrplayer.vrmjpy"
@@ -42,8 +42,8 @@ android {
     // 代价：不再支持 Android 7.x（7.0/7.1）。已与用户确认。
     minSdk = 26
     targetSdk = 36
-    versionCode = 354
-    versionName = "2.8.9"
+    versionCode = 355
+    versionName = "2.8.10"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -526,14 +526,14 @@ dependencies {
   implementation(libs.jetty.client)
   implementation(libs.slf4j.api)
   implementation(libs.slf4j.jdk14)
-  implementation("androidx.media3:media3-exoplayer:1.7.1")
-  implementation("androidx.media3:media3-common:1.7.1")
-  implementation("androidx.media3:media3-transformer:1.7.1")
-  implementation("androidx.media3:media3-effect:1.7.1")
+  implementation("androidx.media3:media3-exoplayer:1.11.1")
+  implementation("androidx.media3:media3-common:1.11.1")
+  implementation("androidx.media3:media3-transformer:1.11.1")
+  implementation("androidx.media3:media3-effect:1.11.1")
   // v2.0.142：SimpleCache 需要 media3-database 提供 StandaloneDatabaseProvider
   // （CacheDataSource / SimpleCache / LeastRecentlyUsedCacheEvictor 本身在 media3-datasource，
   //  已由 media3-exoplayer 传递引入，无需再显式声明）
-  implementation("androidx.media3:media3-database:1.7.1")
+  implementation("androidx.media3:media3-database:1.11.1")
 
   // ==========================================================================
   // v2.1.237：ExoPlayer **流媒体协议扩展**（第一批）
@@ -551,16 +551,16 @@ dependencies {
   //    要真正播 rtmp:// 需要在 DataSource.Factory 里显式挂 RtmpDataSource.Factory。
   //    这里先引入（体积很小），实际启用见 `VRPlayerScreen` 的 DataSource 链。
   // ==========================================================================
-  implementation("androidx.media3:media3-exoplayer-hls:1.7.1")
-  implementation("androidx.media3:media3-exoplayer-dash:1.7.1")
-  implementation("androidx.media3:media3-exoplayer-rtsp:1.7.1")
-  implementation("androidx.media3:media3-exoplayer-smoothstreaming:1.7.1")
-  implementation("androidx.media3:media3-datasource-rtmp:1.7.1")
+  implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
+  implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
+  implementation("androidx.media3:media3-exoplayer-rtsp:1.11.1")
+  implementation("androidx.media3:media3-exoplayer-smoothstreaming:1.11.1")
+  implementation("androidx.media3:media3-datasource-rtmp:1.11.1")
   // v2.6.18：替代上述依赖里传递引入的 io.antmedia:rtmp-client:3.2.0（已被
   // configurations.exclude 排掉）。内容等同原版，仅把 librtmp-jni.so 的段
   // 重排为 16 KB 对齐 —— 解决 Android 15+ "不符合 16 KB 对齐要求"。
   implementation(files("libs/rtmp-client-3.2.0-patched.aar"))
-  implementation("androidx.media3:media3-datasource-okhttp:1.7.1")
+  implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
 
   // ========================================================================
   // v2.4.14：**改进版 AVI extractor** —— `com.github.dburckh:Media3Avi:2.7.1`
