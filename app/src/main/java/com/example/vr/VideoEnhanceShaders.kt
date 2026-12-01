@@ -486,5 +486,61 @@ object VideoEnhanceShaders {
         """.trimIndent()
     }
 
+    /**
+     * 高通 SGSR2 适配视频播放器的第 2 Pass：时域累积 + 邻域色彩钳位（防鬼影）+ 微锐化。
+     *
+     * 第 1 Pass 复用 [sgsrFragment] 生成当前帧的空域超分结果，本 Pass 在目标分辨率下
+     * 与上一帧历史输出融合，抑制视频压缩噪点与边缘闪烁，并通过 5 邻域 Color-Box Clamping
+     * 消除无 Depth/MV 时的运动鬼影。
+     */
+    const val SGSR2_TEMPORAL_FS = """
+        precision highp float;
+        varying vec2 vTex;
+        uniform sampler2D uCurrTex;
+        uniform sampler2D uHistTex;
+        uniform sampler2D uMvTex;
+        uniform vec2 uDstTexel;
+        uniform vec2 uMvUvScale;
+        uniform float uHistValid;
+        uniform float uHasMv;
+        uniform float uSearchRadius;
+        uniform float uEdgeSharpness;
+
+        void main() {
+            vec4 currSample = texture2D(uCurrTex, vTex);
+            vec3 curr = currSample.rgb;
+            vec3 cL = texture2D(uCurrTex, vTex - vec2(uDstTexel.x, 0.0)).rgb;
+            vec3 cR = texture2D(uCurrTex, vTex + vec2(uDstTexel.x, 0.0)).rgb;
+            vec3 cU = texture2D(uCurrTex, vTex - vec2(0.0, uDstTexel.y)).rgb;
+            vec3 cD = texture2D(uCurrTex, vTex + vec2(0.0, uDstTexel.y)).rgb;
+
+            vec3 cMin = min(curr, min(min(cL, cR), min(cU, cD)));
+            vec3 cMax = max(curr, max(max(cL, cR), max(cU, cD)));
+
+            vec3 temporal = curr;
+            if (uHistValid > 0.5) {
+                vec2 histUv = vTex;
+                float mvConf = 1.0;
+                if (uHasMv > 0.5) {
+                    vec4 mvSample = texture2D(uMvTex, vTex);
+                    vec2 mv = (mvSample.rg * 2.0 - 1.0) * uSearchRadius;
+                    histUv = clamp(vTex - mv * uMvUvScale, vec2(0.0), vec2(1.0));
+                    mvConf = mvSample.a;
+                }
+                vec3 histRaw = texture2D(uHistTex, histUv).rgb;
+                vec3 margin = (cMax - cMin) * 0.10;
+                vec3 histClamped = clamp(histRaw, cMin - margin, cMax + margin);
+                float motionDiff = dot(abs(curr - histRaw), vec3(0.3333));
+                float histWeight = mix(0.32, 0.04, clamp(motionDiff * 8.0, 0.0, 1.0)) * mix(0.4, 1.0, mvConf);
+                temporal = mix(curr, histClamped, histWeight);
+            }
+
+            vec3 avg4 = (cL + cR + cU + cD) * 0.25;
+            vec3 highFreq = curr - avg4;
+            vec3 outRgb = clamp(temporal + highFreq * (uEdgeSharpness * 0.35), cMin, cMax);
+            gl_FragColor = vec4(outRgb, currSample.a);
+        }
+    """
+
     // endregion
 }

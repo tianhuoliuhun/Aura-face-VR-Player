@@ -93,8 +93,11 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     /** FSR 超分总开关 */
     @Volatile var fsrEnabled = false
 
-    /** 高通 SGSR 单 Pass 超分开关（与 FSR 并列互斥） */
+    /** 高通 SGSR 单 Pass 超分开关（与 FSR / SGSR2 并列互斥） */
     @Volatile var sgsrEnabled = false
+
+    /** 高通 SGSR2 时域+空域双 Pass 超分开关（与 FSR / SGSR1 并列互斥） */
+    @Volatile var sgsr2Enabled = false
 
     /** FSR 超分目标宽（0 = 无有效目标，等同于关闭）。由 VideoEnhanceRules.resolveFsr 给出 */
     @Volatile var fsrTargetWidth = 0
@@ -2557,6 +2560,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         videoEnhance.memcTargetFps = memcTargetFps
         videoEnhance.fsrEnabled = fsrEnabled
         videoEnhance.sgsrEnabled = sgsrEnabled
+        videoEnhance.sgsr2Enabled = sgsr2Enabled
         videoEnhance.fsrTargetWidth = fsrTargetWidth
         videoEnhance.fsrTargetHeight = fsrTargetHeight
         videoEnhance.isVideoActive = isVideoActive

@@ -20,6 +20,7 @@ internal class VRGLVideoEnhance(
     @Volatile var memcTargetFps = VideoEnhanceRules.MEMC_TARGET_FPS_DEFAULT
     @Volatile var fsrEnabled = false
     @Volatile var sgsrEnabled = false
+    @Volatile var sgsr2Enabled = false
     @Volatile var fsrTargetWidth = 0
     @Volatile var fsrTargetHeight = 0
 
@@ -40,10 +41,16 @@ internal class VRGLVideoEnhance(
     private var pFsrRcas = 0
     private var pSgsrOes = 0         // SGSR 单 Pass，输入为 ExternalOES
     private var pSgsr2d = 0          // SGSR 单 Pass，输入为普通 2D
+    private var pSgsr2Temporal = 0   // SGSR2 第 2 Pass：时域累积 + 邻域钳位
     private var fsrTexA = 0
     private var fsrFboA = 0
     private var fsrTexB = 0
     private var fsrFboB = 0
+    private var sgsr2HistTex = 0
+    private var sgsr2HistFbo = 0
+    private var sgsr2HistValid = false
+    private var sgsr2PingPong = false
+    private var sgsr2LastPhase = 0f
     private var fsrW = 0
     private var fsrH = 0
 
@@ -134,7 +141,7 @@ internal class VRGLVideoEnhance(
     private val sgsrEdgeSharpness = 1.6f
 
     /** 是否请求了画质增强（任一开关打开即可能生效） */
-    fun isEnhanceRequested(): Boolean = memcEnabled || fsrEnabled || sgsrEnabled
+    fun isEnhanceRequested(): Boolean = memcEnabled || fsrEnabled || sgsrEnabled || sgsr2Enabled
 
     /**
      * 查询 GL_MAX_TEXTURE_SIZE。
@@ -213,6 +220,25 @@ internal class VRGLVideoEnhance(
         if (pSgsr2d == 0) pSgsr2d = buildEnhanceProgram(VideoEnhanceShaders.sgsrFragment(false))
     }
 
+    /** 懒加载高通 SGSR2 时域 Pass program */
+    private fun ensureSgsr2Programs() {
+        ensureSgsrPrograms()
+        if (pSgsr2Temporal == 0) {
+            pSgsr2Temporal = buildEnhanceProgram(VideoEnhanceShaders.SGSR2_TEMPORAL_FS)
+        }
+    }
+
+    private fun ensureSgsr2HistFbo(w: Int, h: Int): Boolean {
+        if (sgsr2HistTex != 0 && fsrW == w && fsrH == h) return true
+        if (sgsr2HistTex != 0) GLES20.glDeleteTextures(1, intArrayOf(sgsr2HistTex), 0)
+        if (sgsr2HistFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(sgsr2HistFbo), 0)
+        sgsr2HistTex = VRGLShaders.createFboTexture(w, h)
+        sgsr2HistFbo = VRGLShaders.createFboFor(sgsr2HistTex)
+        sgsr2HistValid = false
+        sgsr2PingPong = false
+        return sgsr2HistTex != 0 && sgsr2HistFbo != 0
+    }
+
     /** 重建 MEMC 的 FBO 组（工作尺寸或块尺寸变化时调用） */
     private fun releaseMemcFbos() {
         for (t in intArrayOf(memcPrevTex, memcCurrTex, memcOutTex, memcMvFTex, memcMvBTex, memcDiffTex)) {
@@ -254,7 +280,11 @@ internal class VRGLVideoEnhance(
         if (fsrFboA != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(fsrFboA), 0)
         if (fsrTexB != 0) GLES20.glDeleteTextures(1, intArrayOf(fsrTexB), 0)
         if (fsrFboB != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(fsrFboB), 0)
+        if (sgsr2HistTex != 0) GLES20.glDeleteTextures(1, intArrayOf(sgsr2HistTex), 0)
+        if (sgsr2HistFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(sgsr2HistFbo), 0)
         fsrTexA = 0; fsrFboA = 0; fsrTexB = 0; fsrFboB = 0
+        sgsr2HistTex = 0; sgsr2HistFbo = 0
+        sgsr2HistValid = false; sgsr2PingPong = false
         fsrW = 0; fsrH = 0
     }
 
@@ -288,6 +318,7 @@ internal class VRGLVideoEnhance(
         if (!isEnhanceRequested()) {
             // 关掉开关时清一次跨帧状态，避免下次打开时拿到陈旧的 prev
             if (memcHasPrev) memcHasPrev = false
+            if (sgsr2HistValid) sgsr2HistValid = false
             lastEnhanceTexId = 0
             return 0
         }
@@ -311,9 +342,10 @@ internal class VRGLVideoEnhance(
 
         // 状态变化时打一行 —— 这是「开关有没有真的传到渲染层」最直接的证据。
         // 若用户拨了开关但这里没打印，说明 LaunchedEffect 没触发（例如 videoSource 未更新）。
-        val stateKey = "MEMC=$memcEnabled@${memcTargetFps}fps FSR=$fsrEnabled SGSR=$sgsrEnabled@${fsrTargetWidth}x${fsrTargetHeight}"
+        val stateKey = "MEMC=$memcEnabled@${memcTargetFps}fps FSR=$fsrEnabled SGSR=$sgsrEnabled SGSR2=$sgsr2Enabled@${fsrTargetWidth}x${fsrTargetHeight}"
         if (stateKey != lastEnhanceStateKey) {
             lastEnhanceStateKey = stateKey
+            sgsr2HistValid = false
             Log.i(TAG, "画质增强状态变更: $stateKey")
         }
 
@@ -324,9 +356,10 @@ internal class VRGLVideoEnhance(
             tex = runMemc(newVideoFrame)
         }
 
-        // ---------- 第二段：超分（SGSR 单 Pass / FSR 两 Pass）----------
+        // ---------- 第二段：超分（SGSR2 时域 / SGSR1 单 Pass / FSR 两 Pass）----------
         if (fsrTargetWidth > 0 && fsrTargetHeight > 0) {
             val out = when {
+                sgsr2Enabled -> runSgsr2(tex)
                 sgsrEnabled -> runSgsr(tex)
                 fsrEnabled -> runFsr(tex)
                 else -> 0
@@ -365,7 +398,7 @@ internal class VRGLVideoEnhance(
         val rawH = if (videoHeight > 0) videoHeight else displayHeight
         if (rawW <= 0 || rawH <= 0) return 0
         // 优化④：限制 MEMC 工作分辨率上限（4K/8K 源防 GPU 过载；开启 FSR 时交给下游超分回目标尺寸）
-        val maxLongSide = if (fsrEnabled || sgsrEnabled) 1280 else 1920
+        val maxLongSide = if (fsrEnabled || sgsrEnabled || sgsr2Enabled) 1280 else 1920
         val longSide = maxOf(rawW, rawH)
         val (workW, workH) = if (longSide > maxLongSide) {
             val scale = maxLongSide.toFloat() / longSide.toFloat()
@@ -632,6 +665,121 @@ internal class VRGLVideoEnhance(
         return fsrTexA
     }
 
+    /**
+     * 高通 SGSR2 适配视频的双 Pass 时域+空域超分：
+     *   - Pass 1：复用 SGSR 空域超分写入 fsrFboA (fsrTexA)
+     *   - Pass 2：与历史帧 ping-pong 融合（邻域 Color-Box 钳位防鬼影 + 微锐化），写入 fsrFboB / sgsr2HistFbo
+     */
+    private fun runSgsr2(srcTex: Int): Int {
+        ensureSgsr2Programs()
+        if (!ensureFsrFbos(fsrTargetWidth, fsrTargetHeight)) return 0
+        if (!ensureSgsr2HistFbo(fsrW, fsrH)) return 0
+        if (fsrTexA == 0 || fsrTexB == 0 || sgsr2HistTex == 0 || pSgsr2Temporal == 0) return 0
+
+        val fromMemcOrImage = srcTex != 0 || !isVideoActive
+        val sgsrProg = if (fromMemcOrImage) pSgsr2d else pSgsrOes
+        if (sgsrProg == 0) return 0
+
+        val inputTex = when {
+            srcTex != 0 -> srcTex
+            isVideoActive -> videoTextureId
+            else -> imageTextureId
+        }
+        if (inputTex == 0) return 0
+
+        val srcW = when {
+            srcTex != 0 -> memcW
+            isVideoActive -> if (videoWidth > 0) videoWidth else displayWidth
+            else -> if (imageWidth > 0) imageWidth else displayWidth
+        }
+        val srcH = when {
+            srcTex != 0 -> memcH
+            isVideoActive -> if (videoHeight > 0) videoHeight else displayHeight
+            else -> if (imageHeight > 0) imageHeight else displayHeight
+        }
+        if (srcW <= 0 || srcH <= 0) return 0
+
+        // 分辨率切换时清历史，防止错误重投影
+        if (fsrSrcW != srcW || fsrSrcH != srcH) {
+            sgsr2HistValid = false
+        }
+
+        // ---- Pass 1: 空域超分 -> fsrFboA ----
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fsrFboA)
+        GLES20.glViewport(0, 0, fsrW, fsrH)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glUseProgram(sgsrProg)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        val isOesInput = (srcTex == 0 && isVideoActive)
+        if (isOesInput) {
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, inputTex)
+        } else {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, inputTex)
+        }
+        val texLoc = cachedUniformLoc(sgsrProg, "uTex")
+        if (texLoc != -1) GLES20.glUniform1i(texLoc, 0)
+        setEnhanceVec2(sgsrProg, "uSrcTexel", 1.0f / srcW, 1.0f / srcH)
+        setEnhanceFloat(sgsrProg, "uEdgeSharpness", sgsrEdgeSharpness * 0.75f)
+        drawEnhanceQuad(sgsrProg)
+
+        // ---- Pass 2: 时域累积 + 邻域钳位 -> outFbo (ping-pong) ----
+        val outFbo = if (sgsr2PingPong) sgsr2HistFbo else fsrFboB
+        val outTex = if (sgsr2PingPong) sgsr2HistTex else fsrTexB
+        val histTex = if (sgsr2PingPong) fsrTexB else sgsr2HistTex
+
+        val hasMv = memcEnabled && isVideoActive && memcHasPrev && memcMvFTex != 0 && memcW > 0 && memcH > 0
+        val deltaPhase = if (!sgsr2HistValid || !hasMv) {
+            0f
+        } else {
+            val dp = if (memcLastPhase >= sgsr2LastPhase) {
+                memcLastPhase - sgsr2LastPhase
+            } else {
+                (1f - sgsr2LastPhase + memcLastPhase)
+            }
+            dp.coerceIn(0f, 1.5f)
+        }
+        sgsr2LastPhase = memcLastPhase
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, outFbo)
+        GLES20.glViewport(0, 0, fsrW, fsrH)
+        GLES20.glUseProgram(pSgsr2Temporal)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fsrTexA)
+        val currLoc = cachedUniformLoc(pSgsr2Temporal, "uCurrTex")
+        if (currLoc != -1) GLES20.glUniform1i(currLoc, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, histTex)
+        val histLoc = cachedUniformLoc(pSgsr2Temporal, "uHistTex")
+        if (histLoc != -1) GLES20.glUniform1i(histLoc, 1)
+        if (hasMv) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, memcMvFTex)
+            val mvLoc = cachedUniformLoc(pSgsr2Temporal, "uMvTex")
+            if (mvLoc != -1) GLES20.glUniform1i(mvLoc, 2)
+            setEnhanceVec2(pSgsr2Temporal, "uMvUvScale", deltaPhase / memcW, deltaPhase / memcH)
+            setEnhanceFloat(pSgsr2Temporal, "uSearchRadius", memcSearchRadius)
+            setEnhanceFloat(pSgsr2Temporal, "uHasMv", 1.0f)
+        } else {
+            setEnhanceFloat(pSgsr2Temporal, "uHasMv", 0.0f)
+        }
+        setEnhanceVec2(pSgsr2Temporal, "uDstTexel", 1.0f / fsrW, 1.0f / fsrH)
+        setEnhanceFloat(pSgsr2Temporal, "uHistValid", if (sgsr2HistValid) 1.0f else 0.0f)
+        setEnhanceFloat(pSgsr2Temporal, "uEdgeSharpness", sgsrEdgeSharpness)
+        drawEnhanceQuad(pSgsr2Temporal)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+
+        sgsr2HistValid = true
+        sgsr2PingPong = !sgsr2PingPong
+
+        fsrSrcW = srcW
+        fsrSrcH = srcH
+        fsrFrameCount++
+        if (fsrFrameCount == 1L || fsrFrameCount % 120L == 0L) {
+            Log.i(TAG, "SGSR2 时域超分运行中 #$fsrFrameCount ${srcW}x${srcH} -> ${fsrW}x${fsrH}")
+        }
+        return outTex
+    }
+
     /** 释放画质增强的全部 GL 资源 */
     fun release() {
         try {
@@ -647,6 +795,7 @@ internal class VRGLVideoEnhance(
             if (pFsrRcas != 0) { GLES20.glDeleteProgram(pFsrRcas); pFsrRcas = 0 }
             if (pSgsrOes != 0) { GLES20.glDeleteProgram(pSgsrOes); pSgsrOes = 0 }
             if (pSgsr2d != 0) { GLES20.glDeleteProgram(pSgsr2d); pSgsr2d = 0 }
+            if (pSgsr2Temporal != 0) { GLES20.glDeleteProgram(pSgsr2Temporal); pSgsr2Temporal = 0 }
             uniformLocCache.clear()
             attribLocCache.clear()
             lastEnhanceTexId = 0

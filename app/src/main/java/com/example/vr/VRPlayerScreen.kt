@@ -550,6 +550,11 @@ fun VRPlayerScreen(
             if (isMemoryModeEnabled) prefs.getBoolean("sgsr_enabled", false) else false
         )
     }
+    var isSgsr2Enabled by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) prefs.getBoolean("sgsr2_enabled", false) else false
+        )
+    }
     var fsrRuleMode by remember {
         mutableStateOf(
             if (isMemoryModeEnabled) FsrRuleMode.fromId(prefs.getString("fsr_rule_mode", null))
@@ -1293,6 +1298,7 @@ fun VRPlayerScreen(
         memcTargetFps,
         isFsrEnabled,
         isSgsrEnabled,
+        isSgsr2Enabled,
         fsrRuleMode,
         fsrCustomTarget,
         isSoftwareDecoding,
@@ -1415,6 +1421,7 @@ fun VRPlayerScreen(
                 putInt("memc_target_fps", memcTargetFps)
                 putBoolean("fsr_enabled", isFsrEnabled)
                 putBoolean("sgsr_enabled", isSgsrEnabled)
+                putBoolean("sgsr2_enabled", isSgsr2Enabled)
                 // 枚举一律存 id 字符串，绝不存 ordinal（增删枚举会错位）
                 putString("fsr_rule_mode", fsrRuleMode.id)
                 putString("fsr_target_resolution", fsrCustomTarget.id)
@@ -2190,7 +2197,7 @@ fun VRPlayerScreen(
     //    例如源是 1440p 时判定为「目标不高于源 → 不启用」，此时 fsrEnabled 写 false，
     //    即便用户把总开关打开了也不会白跑一遍超分。
     LaunchedEffect(
-        isMemcEnabled, memcTargetFps, isFsrEnabled, isSgsrEnabled, fsrRuleMode, fsrCustomTarget,
+        isMemcEnabled, memcTargetFps, isFsrEnabled, isSgsrEnabled, isSgsr2Enabled, fsrRuleMode, fsrCustomTarget,
         videoSourceWidth, videoSourceHeight, currentGlSurfaceView
     ) {
         val r = currentGlSurfaceView?.renderer ?: return@LaunchedEffect
@@ -2199,12 +2206,14 @@ fun VRPlayerScreen(
         val decision = VideoEnhanceRules.resolveFsr(
             videoSourceWidth, videoSourceHeight, fsrRuleMode, fsrCustomTarget
         )
-        val activeFsr = isFsrEnabled && !isSgsrEnabled && decision.enabled
-        val activeSgsr = isSgsrEnabled && decision.enabled
+        val activeSgsr2 = isSgsr2Enabled && decision.enabled
+        val activeSgsr = isSgsrEnabled && !isSgsr2Enabled && decision.enabled
+        val activeFsr = isFsrEnabled && !isSgsrEnabled && !isSgsr2Enabled && decision.enabled
         r.fsrEnabled = activeFsr
         r.sgsrEnabled = activeSgsr
-        r.fsrTargetWidth = if (activeFsr || activeSgsr) decision.targetWidth else 0
-        r.fsrTargetHeight = if (activeFsr || activeSgsr) decision.targetHeight else 0
+        r.sgsr2Enabled = activeSgsr2
+        r.fsrTargetWidth = if (activeFsr || activeSgsr || activeSgsr2) decision.targetWidth else 0
+        r.fsrTargetHeight = if (activeFsr || activeSgsr || activeSgsr2) decision.targetHeight else 0
     }
     var showResolutionTip by remember { mutableStateOf(false) }
     var resolutionTipText by remember { mutableStateOf("") }
@@ -4251,12 +4260,26 @@ fun VRPlayerScreen(
                     isFsrEnabled = isFsrEnabled,
                     onFsrEnabledChange = {
                         isFsrEnabled = it
-                        if (it) isSgsrEnabled = false
+                        if (it) {
+                            isSgsrEnabled = false
+                            isSgsr2Enabled = false
+                        }
                     },
                     isSgsrEnabled = isSgsrEnabled,
                     onSgsrEnabledChange = {
                         isSgsrEnabled = it
-                        if (it) isFsrEnabled = false
+                        if (it) {
+                            isFsrEnabled = false
+                            isSgsr2Enabled = false
+                        }
+                    },
+                    isSgsr2Enabled = isSgsr2Enabled,
+                    onSgsr2EnabledChange = {
+                        isSgsr2Enabled = it
+                        if (it) {
+                            isFsrEnabled = false
+                            isSgsrEnabled = false
+                        }
                     },
                     fsrRuleMode = fsrRuleMode,
                     onFsrRuleModeChange = { fsrRuleMode = it },
