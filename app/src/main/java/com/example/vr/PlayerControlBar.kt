@@ -16,6 +16,9 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ScreenLockLandscape
+import androidx.compose.material.icons.filled.ScreenLockPortrait
+import androidx.compose.material.icons.filled.ScreenLockRotation
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
@@ -55,7 +58,7 @@ fun PlayerControlButtons(
     onToggleGyro: () -> Unit,
     isViewLocked: Boolean,
     onToggleViewLock: () -> Unit,
-    isLandscape: Boolean,
+    orientationMode: ScreenOrientationMode,
     onToggleOrientation: () -> Unit,
     isSplitScreenVR: Boolean,
     onToggleSplitScreen: () -> Unit,
@@ -92,12 +95,24 @@ fun PlayerControlButtons(
                     icon = if (isViewLocked) Icons.Default.Lock else Icons.Default.LockOpen,
                     isActive = isViewLocked
                 )
-                // 屏幕旋转
+                // 屏幕旋转（五态：横屏1 / 横屏2 / 竖屏 / 自动旋转 / 锁定当前方向）
                 TooltipIconButton(
-                    tooltip = if (!isLandscape) stringResource(R.string.cd_portrait_locked) else stringResource(R.string.cd_lock_portrait),
+                    tooltip = when (orientationMode) {
+                        ScreenOrientationMode.LANDSCAPE -> stringResource(R.string.cd_landscape_locked)
+                        ScreenOrientationMode.REVERSE_LANDSCAPE -> stringResource(R.string.cd_reverse_landscape_locked)
+                        ScreenOrientationMode.PORTRAIT -> stringResource(R.string.cd_portrait_locked)
+                        ScreenOrientationMode.AUTO -> stringResource(R.string.cd_orientation_auto)
+                        ScreenOrientationMode.LOCKED -> stringResource(R.string.cd_orientation_locked)
+                    },
                     onClick = { onToggleOrientation(); onUserInteraction() },
-                    icon = Icons.Default.ScreenRotation,
-                    isActive = !isLandscape
+                    icon = when (orientationMode) {
+                        ScreenOrientationMode.LANDSCAPE,
+                        ScreenOrientationMode.REVERSE_LANDSCAPE -> Icons.Default.ScreenLockLandscape
+                        ScreenOrientationMode.PORTRAIT -> Icons.Default.ScreenLockPortrait
+                        ScreenOrientationMode.AUTO -> Icons.Default.ScreenRotation
+                        ScreenOrientationMode.LOCKED -> Icons.Default.ScreenLockRotation
+                    },
+                    isActive = orientationMode != ScreenOrientationMode.AUTO
                 )
             }
         }

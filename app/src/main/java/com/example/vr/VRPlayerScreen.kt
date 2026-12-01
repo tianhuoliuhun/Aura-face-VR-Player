@@ -125,8 +125,18 @@ fun VRPlayerScreen(
         mutableStateOf(if (isMemoryModeEnabled) prefs.getBoolean("cast_receiver_enabled", false) else false)
     }
 
-    // Screen Layout orientation states (Lock to Landscape manually as requested)
-    var isLandscape by remember { mutableStateOf(true) }
+    // Screen orientation state (3-state: LANDSCAPE -> PORTRAIT -> AUTO)
+    var orientationMode by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) {
+                ScreenOrientationMode.fromId(prefs.getString("screen_orientation_mode", null))
+            } else {
+                ScreenOrientationMode.LANDSCAPE
+            }
+        )
+    }
+    var hasManualOrientationOverride by remember { mutableStateOf(false) }
+    var preSplitOrientationMode by remember { mutableStateOf<ScreenOrientationMode?>(null) }
     var isUserTouching by remember { mutableStateOf(false) }
 
     // Media and projection states
@@ -1300,6 +1310,7 @@ fun VRPlayerScreen(
         isSgsrEnabled,
         isSgsr2Enabled,
         fsrRuleMode,
+        orientationMode,
         fsrCustomTarget,
         isSoftwareDecoding,
         decoderEngine,
@@ -1422,6 +1433,7 @@ fun VRPlayerScreen(
                 putBoolean("fsr_enabled", isFsrEnabled)
                 putBoolean("sgsr_enabled", isSgsrEnabled)
                 putBoolean("sgsr2_enabled", isSgsr2Enabled)
+                putString("screen_orientation_mode", orientationMode.id)
                 // 枚举一律存 id 字符串，绝不存 ordinal（增删枚举会错位）
                 putString("fsr_rule_mode", fsrRuleMode.id)
                 putString("fsr_target_resolution", fsrCustomTarget.id)
@@ -1652,18 +1664,33 @@ fun VRPlayerScreen(
         }
     }
 
-    // Lock orientation programmatically and allow ONLY manual switches
-    val activity = context as? android.app.Activity
-    LaunchedEffect(isLandscape) {
-        activity?.requestedOrientation = if (isLandscape) {
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        } else {
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+    // 切换媒体时重置手动方向覆盖标记，使 AUTO 模式能按新片源宽高比自适应
+    LaunchedEffect(selectedMediaItem.uri) {
+        hasManualOrientationOverride = false
     }
 
-    // Automatically hide status bar and navigation bar (the white bar) for immersive playback
-    LaunchedEffect(activity) {
+    val activity = context as? android.app.Activity
+    val isLargeScreenSw600 = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val isInMultiWindow = activity?.isInMultiWindowMode == true
+    val effectiveOrientationMode = ScreenOrientationPolicy.resolveEffectiveMode(
+        userMode = orientationMode,
+        isSplitScreenVR = isSplitScreenVR,
+        projectionMode = projectionMode,
+        mediaWidth = videoSourceWidth,
+        mediaHeight = videoSourceHeight,
+        hasManualOverride = hasManualOrientationOverride
+    )
+
+    LaunchedEffect(effectiveOrientationMode, isInMultiWindow, isLargeScreenSw600) {
+        activity?.requestedOrientation = ScreenOrientationPolicy.resolveRequestedOrientation(
+            effectiveMode = effectiveOrientationMode,
+            isInMultiWindow = isInMultiWindow,
+            isLargeScreenSw600 = isLargeScreenSw600
+        )
+    }
+
+    // Automatically hide status bar and navigation bar (re-apply after orientation changes on Chinese ROMs)
+    LaunchedEffect(activity, effectiveOrientationMode) {
         val window = activity?.window
         if (window != null) {
             val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -3829,11 +3856,33 @@ fun VRPlayerScreen(
                                 onToggleGyro = { isGyroEnabled = !isGyroEnabled },
                                 isViewLocked = isViewLocked,
                                 onToggleViewLock = { isViewLocked = !isViewLocked },
-                                isLandscape = isLandscape,
-                                onToggleOrientation = { isLandscape = !isLandscape },
+                                orientationMode = effectiveOrientationMode,
+                                onToggleOrientation = {
+                                    val next = orientationMode.next()
+                                    orientationMode = next
+                                    hasManualOrientationOverride = true
+                                    val msgRes = when (next) {
+                                        ScreenOrientationMode.LANDSCAPE -> R.string.cd_landscape_locked
+                                        ScreenOrientationMode.REVERSE_LANDSCAPE -> R.string.cd_reverse_landscape_locked
+                                        ScreenOrientationMode.PORTRAIT -> R.string.cd_portrait_locked
+                                        ScreenOrientationMode.AUTO -> R.string.cd_orientation_auto
+                                        ScreenOrientationMode.LOCKED -> R.string.cd_orientation_locked
+                                    }
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        context.getString(msgRes),
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                },
                                 isSplitScreenVR = isSplitScreenVR,
                                 onToggleSplitScreen = {
                                     val nextSplit = !isSplitScreenVR
+                                    if (nextSplit) {
+                                        preSplitOrientationMode = orientationMode
+                                    } else {
+                                        preSplitOrientationMode?.let { orientationMode = it }
+                                        preSplitOrientationMode = null
+                                    }
                                     isSplitScreenVR = nextSplit
                                     if (nextSplit && stereoMode == StereoMode.MONO) {
                                         val curTitle = selectedMediaItem.title ?: selectedMediaItem.uri ?: ""

@@ -409,6 +409,10 @@
     <string name="cd_view_locked">시점 고정</string>
     <string name="cd_view_free">시점 자유</string>
     <string name="cd_portrait_locked">세로 화면 고정됨</string>
+    <string name="cd_landscape_locked">가로 화면 1 고정됨</string>
+    <string name="cd_reverse_landscape_locked">가로 화면 2 고정됨</string>
+    <string name="cd_orientation_auto">자동 회전</string>
+    <string name="cd_orientation_locked">현재 방향 고정됨</string>
     <string name="cd_lock_portrait">세로 화면 고정</string>
     <string name="cd_prev">이전</string>
     <string name="cd_next">다음</string>

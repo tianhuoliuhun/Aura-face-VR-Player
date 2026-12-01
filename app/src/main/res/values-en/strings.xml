@@ -434,6 +434,10 @@
     <string name="cd_view_locked">View locked</string>
     <string name="cd_view_free">View free</string>
     <string name="cd_portrait_locked">Portrait locked</string>
+    <string name="cd_landscape_locked">Landscape 1 locked</string>
+    <string name="cd_reverse_landscape_locked">Landscape 2 locked</string>
+    <string name="cd_orientation_auto">Auto rotate</string>
+    <string name="cd_orientation_locked">Current orientation locked</string>
     <string name="cd_lock_portrait">Lock portrait</string>
     <string name="cd_prev">Previous</string>
     <string name="cd_next">Next</string>

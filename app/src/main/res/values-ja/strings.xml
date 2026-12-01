@@ -409,6 +409,10 @@
     <string name="cd_view_locked">視点を固定</string>
     <string name="cd_view_free">視点を自由に</string>
     <string name="cd_portrait_locked">縦画面で固定中</string>
+    <string name="cd_landscape_locked">横画面 1 で固定中</string>
+    <string name="cd_reverse_landscape_locked">横画面 2 で固定中</string>
+    <string name="cd_orientation_auto">自動回転</string>
+    <string name="cd_orientation_locked">現在の向きで固定中</string>
     <string name="cd_lock_portrait">縦画面で固定</string>
     <string name="cd_prev">前へ</string>
     <string name="cd_next">次へ</string>

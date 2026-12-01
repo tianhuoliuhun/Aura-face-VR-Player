@@ -444,6 +444,10 @@
     <string name="cd_view_locked">視角已鎖定</string>
     <string name="cd_view_free">視角自由</string>
     <string name="cd_portrait_locked">已鎖定豎屏</string>
+    <string name="cd_landscape_locked">已鎖定橫屏 1</string>
+    <string name="cd_reverse_landscape_locked">已鎖定橫屏 2</string>
+    <string name="cd_orientation_auto">自動旋轉</string>
+    <string name="cd_orientation_locked">已鎖定目前方向</string>
     <string name="cd_lock_portrait">點擊鎖定豎屏</string>
     <string name="cd_prev">上一首</string>
     <string name="cd_next">下一首</string>

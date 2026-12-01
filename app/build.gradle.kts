@@ -41,9 +41,9 @@ android {
     // with Android O"），core library desugaring 也覆盖不到该 API。
     // 代价：不再支持 Android 7.x（7.0/7.1）。已与用户确认。
     minSdk = 26
-    targetSdk = 36
-    versionCode = 356
-    versionName = "2.8.11"
+    targetSdk = 37
+    versionCode = 357
+    versionName = "2.8.12"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -11,7 +11,7 @@
 
 ## 环境要求 / Requirements
 - JDK 17+（本机实测 JDK 21）
-- Android SDK（compileSdk 36, minSdk 24, targetSdk 36）
+- Android SDK（compileSdk 37, minSdk 26, targetSdk 37）
 - Gradle 9.6.1
 
 > ⚠️ **本仓库不包含 Gradle Wrapper**（没有 `gradlew` / `gradlew.bat`）。

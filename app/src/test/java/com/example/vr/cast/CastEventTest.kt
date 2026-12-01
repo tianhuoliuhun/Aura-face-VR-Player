@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * v2.4.59：**GENA / LastChange 事件推送**的行为测试。
@@ -20,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
  * 这里直接挂监听器捕获推送值，验证「事件确实发出且内容正确」。
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class CastEventTest {
 
     @Test
