@@ -97,6 +97,7 @@ internal class KernelSetupHost(
     val setForceVideoType: (Int) -> Unit,
     val getMpvVoMode: () -> MpvVoMode,
     val setMpvVoMode: (MpvVoMode) -> Unit,
+    val setVideoPlaybackReadyForEnhance: (Boolean) -> Unit,
 ) {
     var decoderEngine: DecoderEngine
         get() = getDecoderEngine()
@@ -201,6 +202,7 @@ internal object VRPlayerKernelSetup {
     try {
         playerInstance?.release()
         isVideoPlaying = false
+        setVideoPlaybackReadyForEnhance(false)
 
         val decodedUri = Uri.parse(videoUriStr)
         // v2.1.234：记录下来供「视频信息」面板显示（见 currentVideoUri 的声明处）
@@ -704,6 +706,7 @@ internal object VRPlayerKernelSetup {
                     override fun onFirstFrame() {
                         isVideoPlaying = true
                         playbackEnded = false
+                        setVideoPlaybackReadyForEnhance(true)
                     }
                 }
             )
@@ -834,6 +837,7 @@ internal object VRPlayerKernelSetup {
                     override fun onFirstFrame() {
                         isVideoPlaying = true
                         playbackEnded = false
+                        setVideoPlaybackReadyForEnhance(true)
                     }
                 }
             )
@@ -925,6 +929,7 @@ internal object VRPlayerKernelSetup {
                     override fun onFirstFrame() {
                         isVideoPlaying = true
                         playbackEnded = false
+                        setVideoPlaybackReadyForEnhance(true)
                     }
                 }
             )
@@ -1121,6 +1126,10 @@ internal object VRPlayerKernelSetup {
                             if (isLiveStream) videoDurationText = "\u25CF LIVE"
                         }
                     }
+                }
+
+                override fun onRenderedFirstFrame() {
+                    setVideoPlaybackReadyForEnhance(true)
                 }
 
                 // v119 修复(#7) 补充：位置恢复改在 onEvents 中执行 —— 该回调会把 player

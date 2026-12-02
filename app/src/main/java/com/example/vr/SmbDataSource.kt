@@ -8,6 +8,7 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -166,7 +167,7 @@ class SchemeRoutingDataSource(private val context: Context) : BaseDataSource(/* 
                     "SchemeRouting",
                     "HTTP open: ua=$ua, referer=${HttpPlaybackHeaders.referer ?: "<null>"}"
                 )
-                val httpSource = httpFactory.createDataSource()
+                val httpSource = ChunkedRangeHttpDataSource(httpFactory)
                 // v2.6.5：**网页/URL 播放不走 CacheDataSource**。
                 // 实测该 CDN 对 Range 请求按 5 MiB 分块返回，缓存层的 Tee 写入与 Content-Length
                 // 校验会打架，表现为 `EOFException @ Mp4Extractor.readSample`（拿到数据但比声称的短）。
@@ -203,5 +204,127 @@ class SchemeRoutingDataSource(private val context: Context) : BaseDataSource(/* 
         } catch (_: Exception) {
         }
         delegate = null
+    }
+}
+
+/**
+ * 206 分块透明续传包装：
+ * 部分 CDN 对 `Range: bytes=0-` 仅返回固定大小分块（如 5 MiB，`Content-Range: bytes 0-5242879/总长`）。
+ * Media3 1.11.1 的 `Mp4Extractor` 读到分块末尾未满 atom 时会抛 `EOFException`。
+ * 本包装在 `open()` 时解析 `Content-Range` 返回真实总长，并在 `read()` 碰到单块 EOF 且未达总长时
+ * 透明续发下一个 `Range` 请求无缝拼接。
+ */
+internal class ChunkedRangeHttpDataSource(
+    private val httpFactory: HttpDataSource.Factory
+) : BaseDataSource(/* isNetwork = */ true) {
+
+    private var delegate: HttpDataSource? = null
+    private var initialSpec: DataSpec? = null
+    private var currentPos: Long = 0L
+    private var remainingRequested: Long = C.LENGTH_UNSET.toLong()
+    private var totalResourceLength: Long = C.LENGTH_UNSET.toLong()
+    private var segmentContentLength: Long = C.LENGTH_UNSET.toLong()
+    private var bytesReadInSegment: Long = 0L
+    private var consecutiveEmptyReopens: Int = 0
+
+    override fun open(dataSpec: DataSpec): Long {
+        closeQuietly()
+        initialSpec = dataSpec
+        currentPos = dataSpec.position
+        remainingRequested = dataSpec.length
+        totalResourceLength = C.LENGTH_UNSET.toLong()
+        consecutiveEmptyReopens = 0
+
+        val ds = httpFactory.createDataSource()
+        delegate = ds
+        val openLen = ds.open(dataSpec)
+        segmentContentLength = openLen
+        bytesReadInSegment = 0L
+        parseTotalFromHeaders(ds.responseHeaders)
+
+        return if (dataSpec.length == C.LENGTH_UNSET.toLong() &&
+            totalResourceLength != C.LENGTH_UNSET.toLong() &&
+            totalResourceLength > currentPos
+        ) {
+            totalResourceLength - currentPos
+        } else {
+            openLen
+        }
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        if (remainingRequested == 0L) return C.RESULT_END_OF_INPUT
+
+        while (true) {
+            val toRead = if (remainingRequested != C.LENGTH_UNSET.toLong()) {
+                minOf(length.toLong(), remainingRequested).toInt()
+            } else {
+                length
+            }
+            if (toRead <= 0) return C.RESULT_END_OF_INPUT
+
+            val n = delegate?.read(buffer, offset, toRead) ?: C.RESULT_END_OF_INPUT
+            if (n > 0) {
+                currentPos += n
+                bytesReadInSegment += n
+                if (remainingRequested != C.LENGTH_UNSET.toLong()) {
+                    remainingRequested -= n
+                }
+                consecutiveEmptyReopens = 0
+                return n
+            }
+
+            // 单块 EOF 检查：若服务器只返回了部分分块且未达总长，自动续发下一段 Range
+            val moreWanted = remainingRequested == C.LENGTH_UNSET.toLong() || remainingRequested > 0L
+            val moreInFile = totalResourceLength != C.LENGTH_UNSET.toLong() && currentPos < totalResourceLength
+            val chunkDone = segmentContentLength > 0L && bytesReadInSegment >= segmentContentLength
+            if (moreWanted && moreInFile && chunkDone && consecutiveEmptyReopens < 3) {
+                consecutiveEmptyReopens++
+                reopenNextChunk()
+                continue
+            }
+            return C.RESULT_END_OF_INPUT
+        }
+    }
+
+    private fun reopenNextChunk() {
+        closeQuietly()
+        val base = initialSpec ?: return
+        val nextSpec = base.buildUpon()
+            .setPosition(currentPos)
+            .setLength(remainingRequested)
+            .build()
+        val ds = httpFactory.createDataSource()
+        delegate = ds
+        segmentContentLength = ds.open(nextSpec)
+        bytesReadInSegment = 0L
+    }
+
+    private fun parseTotalFromHeaders(headers: Map<String, List<String>>) {
+        val raw = headers.entries.firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }
+            ?.value?.firstOrNull() ?: return
+        val match = CONTENT_RANGE_REGEX.find(raw) ?: return
+        val total = match.groupValues[1].toLongOrNull() ?: return
+        if (total > 0L) totalResourceLength = total
+    }
+
+    override fun getUri(): Uri? = delegate?.uri
+
+    override fun close() {
+        closeQuietly()
+        initialSpec = null
+    }
+
+    private fun closeQuietly() {
+        try {
+            delegate?.close()
+        } catch (_: Exception) {
+        }
+        delegate = null
+    }
+
+    companion object {
+        private val CONTENT_RANGE_REGEX = Regex("""bytes\s+\d+-\d+/(\d+|\*)""", RegexOption.IGNORE_CASE)
     }
 }

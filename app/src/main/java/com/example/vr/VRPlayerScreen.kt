@@ -350,6 +350,8 @@ fun VRPlayerScreen(
      * 任何一次真正的开播（播放按钮 / 新播放器就绪 / 换片）都要把它清掉。
      */
     var playbackEnded by remember { mutableStateOf(false) }
+    /** 视频首帧渲染成功后才允许加载画质增强（避免起播前或失败流提前分配离屏 FBO/编译增强着色器） */
+    var videoPlaybackReadyForEnhance by remember { mutableStateOf(false) }
     var videoPlaybackProgress by remember { mutableFloatStateOf(0f) }
     var videoDurationText by remember { mutableStateOf("00:00 / 00:00") }
 
@@ -2225,9 +2227,20 @@ fun VRPlayerScreen(
     //    即便用户把总开关打开了也不会白跑一遍超分。
     LaunchedEffect(
         isMemcEnabled, memcTargetFps, isFsrEnabled, isSgsrEnabled, isSgsr2Enabled, fsrRuleMode, fsrCustomTarget,
-        videoSourceWidth, videoSourceHeight, currentGlSurfaceView
+        videoSourceWidth, videoSourceHeight, currentGlSurfaceView,
+        selectedMediaItem.isVideo, videoPlaybackReadyForEnhance
     ) {
         val r = currentGlSurfaceView?.renderer ?: return@LaunchedEffect
+        val enhanceAllowed = !selectedMediaItem.isVideo || videoPlaybackReadyForEnhance
+        if (!enhanceAllowed) {
+            r.memcEnabled = false
+            r.fsrEnabled = false
+            r.sgsrEnabled = false
+            r.sgsr2Enabled = false
+            r.fsrTargetWidth = 0
+            r.fsrTargetHeight = 0
+            return@LaunchedEffect
+        }
         r.memcEnabled = isMemcEnabled
         r.memcTargetFps = memcTargetFps
         val decision = VideoEnhanceRules.resolveFsr(
@@ -2581,6 +2594,7 @@ fun VRPlayerScreen(
             setForceVideoType = { forceVideoType = it },
             getMpvVoMode = { mpvVoMode },
             setMpvVoMode = { mpvVoMode = it },
+            setVideoPlaybackReadyForEnhance = { videoPlaybackReadyForEnhance = it },
         )
         VRPlayerKernelSetup.setupVideoPlayer(host, surfaceTexture, videoUriStr)
     }
@@ -2655,6 +2669,7 @@ fun VRPlayerScreen(
     // 已开启的陀螺仪都会被无声重置。现在绑定与视角初始化彻底分离。
     suspend fun rebindCurrentMediaToRenderer() {
         val view = currentGlSurfaceView ?: return
+        videoPlaybackReadyForEnhance = false
         if (selectedMediaItem.isVideo) {
             // Video active
             view.renderer.isVideoActive = true
@@ -2707,6 +2722,7 @@ fun VRPlayerScreen(
     // Effect A：只在“换媒体”时触发 —— 应用一次打开视频的默认视角，再绑定新媒体。
     LaunchedEffect(selectedMediaItem) {
         keepUiAlight()
+        videoPlaybackReadyForEnhance = false
         // v2.6.24（直播 P1/P3）：换媒体必须复位直播态。
         // 否则上一场的 LIVE 判定、强制 EXO 标记、提示计数会被带到下一部片：
         // 典型后果是「从直播切回点播」后进度条仍显示 LIVE（要等 3 次采样才恢复）。
@@ -2970,8 +2986,14 @@ fun VRPlayerScreen(
                 try {
                     val current = mp.currentPosition
                     val duration = mp.duration
-                    // v2.6.24（直播 P0）：直播判定（连续 3 次采样确认，见 state 注释）
-                    if (mp.isLive || duration <= 0) {
+                    // v2.6.24（直播 P0）：直播判定（连续 3 次采样确认，EXO 只认 mp.isLive，点播后缀不被 duration<=0 误判）
+                    if (MediaFormats.shouldTreatAsLive(
+                            isExo = mp.engine == DecoderEngine.EXO,
+                            mpIsLive = mp.isLive,
+                            durationMs = duration,
+                            uriString = selectedMediaItem.uri
+                        )
+                    ) {
                         liveStreak[0]++
                         if (liveStreak[0] >= 3) {
                             if (!isLiveStream) {

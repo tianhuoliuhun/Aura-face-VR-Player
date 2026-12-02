@@ -197,28 +197,18 @@ fun InfoFloatingBall(
 
     var pressed by remember { mutableStateOf(false) }
 
-    // 位置用**比例**（0..1）持有，而不是像素 —— 与其它悬浮球的差别就在这里，且是有意的：
-    // 其它球把像素 offset 在首次布局时定下来，之后不再换算；一旦容器尺寸再变（横竖屏、
-    // 分屏、页面切换导致 maxX/maxY 与首次不同），球在视觉上就会偏离当初拖到的相对位置。
-    // 用比例持有后 `offset = 比例 × 当前 maxX/maxY`，尺寸怎么变都保持相对位置。
-    // 存档单位（FloatingBallPositions 存的就是 0~1 比例）也因此完全一致，无需来回换算。
-    // NaN = 尚未初始化（此时不绘制偏移，等 LaunchedEffect 读到尺寸再定）。
-    var xRatio by remember { mutableFloatStateOf(Float.NaN) }
-    var yRatio by remember { mutableFloatStateOf(Float.NaN) }
+    // 位置用像素持有：横竖屏切换时保持固定像素坐标，仅在超出新屏幕边界时钳位
+    var offsetX by remember { mutableFloatStateOf(Float.NaN) }
+    var offsetY by remember { mutableFloatStateOf(Float.NaN) }
 
     LaunchedEffect(maxX, maxY) {
-        // 只初始化一次；比例与尺寸无关，所以首帧 maxX 偏小也不会把位置定歪
-        if (xRatio.isNaN() && maxX > 0f && maxY > 0f) {
+        if (offsetX.isNaN() && maxX > 0f && maxY > 0f) {
             val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId) else Float.NaN
             val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId) else Float.NaN
-            if (!sx.isNaN() && !sy.isNaN()) {
-                // 有存档 → 恢复用户上次拖到的比例
-                xRatio = sx.coerceIn(0f, 1f)
-                yRatio = sy.coerceIn(0f, 1f)
-            } else {
-                xRatio = initialXRatio.coerceIn(0f, 1f)
-                yRatio = initialYRatio.coerceIn(0f, 1f)
-            }
+            val rx = if (!sx.isNaN() && !sy.isNaN()) sx else initialXRatio
+            val ry = if (!sx.isNaN() && !sy.isNaN()) sy else initialYRatio
+            offsetX = rx.coerceIn(0f, 1f) * maxX
+            offsetY = ry.coerceIn(0f, 1f) * maxY
         }
     }
 
@@ -301,10 +291,9 @@ fun InfoFloatingBall(
     Box(
         modifier = modifier
             .offset {
-                // 比例 × 当前可用范围；maxX/maxY 变化（横竖屏、分屏、页面切换）时自动贴合
                 IntOffset(
-                    x = InfoBallGeometry.pixel(xRatio, maxX).roundToInt(),
-                    y = InfoBallGeometry.pixel(yRatio, maxY).roundToInt(),
+                    x = if (offsetX.isNaN()) 0 else offsetX.coerceIn(0f, maxX.coerceAtLeast(0f)).roundToInt(),
+                    y = if (offsetY.isNaN()) 0 else offsetY.coerceIn(0f, maxY.coerceAtLeast(0f)).roundToInt(),
                 )
             }
             .size(ballDp)
@@ -343,19 +332,13 @@ fun InfoFloatingBall(
             .floatingBallGesture(
                 maxX = maxX,
                 maxY = maxY,
-                // 手势层按**像素**工作，这里把比例换算成像素喂给它
-                offsetX = { InfoBallGeometry.pixel(xRatio, maxX) },
-                offsetY = { InfoBallGeometry.pixel(yRatio, maxY) },
-                // 回写时换算回比例；maxX/maxY 为 0 时保持不变（避免除零把位置打回原点）
-                onOffset = { x, y ->
-                    if (maxX > 0f) xRatio = InfoBallGeometry.ratio(x, maxX)
-                    if (maxY > 0f) yRatio = InfoBallGeometry.ratio(y, maxY)
-                },
+                offsetX = { if (offsetX.isNaN()) 0f else offsetX.coerceIn(0f, maxX.coerceAtLeast(0f)) },
+                offsetY = { if (offsetY.isNaN()) 0f else offsetY.coerceIn(0f, maxY.coerceAtLeast(0f)) },
+                onOffset = { x, y -> offsetX = x; offsetY = y },
                 onPressed = { pressed = it },
                 onDragEnd = {
-                    // 抬手即存 —— 存档单位就是比例，不需要再换算
-                    if (persistPosition && !xRatio.isNaN() && !yRatio.isNaN()) {
-                        FloatingBallPositions.save(prefs!!, ballId, xRatio, yRatio)
+                    if (persistPosition && !offsetX.isNaN() && !offsetY.isNaN() && maxX > 0f && maxY > 0f) {
+                        FloatingBallPositions.save(prefs!!, ballId, offsetX / maxX, offsetY / maxY)
                     }
                 },
                 onSingleTap = {

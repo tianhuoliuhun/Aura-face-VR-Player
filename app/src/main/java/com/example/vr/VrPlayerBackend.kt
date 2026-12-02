@@ -104,10 +104,10 @@ class ExoBackend(override val exo: ExoPlayer, uri: android.net.Uri? = null) : Vr
                 tl.getWindow(idx, w)
                 windowLive = w.isLive
             }
-            val live = windowLive || exo.isCurrentMediaItemLive || exo.duration <= 0
+            val live = windowLive || exo.isCurrentMediaItemLive
             live
         } catch (_: Throwable) {
-            exo.duration <= 0
+            false
         }
     override val isPlaying: Boolean get() = exo.isPlaying
     override fun play() = exo.play()

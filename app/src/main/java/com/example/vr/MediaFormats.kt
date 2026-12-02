@@ -349,6 +349,28 @@ object MediaFormats {
     private val STREAM_SCHEMES = setOf("http", "https", "rtmp", "rtsp", "rtp", "udp", "srt")
     private val REALTIME_SCHEMES = setOf("rtmp", "rtsp", "rtp", "udp", "srt")
     private val LIVE_EXTENSIONS = setOf("m3u8", "m3u", "mpd", "flv", "ts")
+    private val VOD_EXTENSIONS = setOf(
+        "mp4", "m4v", "mkv", "avi", "mov", "wmv", "asf", "rmvb", "rm", "webm", "3gp", "vob", "mpg", "mpeg", "iso"
+    )
+
+    /**
+     * 运行时直播判定（防误判）：
+     * - EXO 内核以 [mpIsLive]（Timeline.Window.isLive）为唯一权威，不因缓冲期 `durationMs <= 0` 误判为直播；
+     * - 非 EXO 内核无 Window.isLive，仅在 `durationMs <= 0` 且非已知点播扩展名（`.mp4`/`.mkv` 等）时按直播处理。
+     */
+    fun shouldTreatAsLive(
+        isExo: Boolean,
+        mpIsLive: Boolean,
+        durationMs: Long,
+        uriString: String?
+    ): Boolean {
+        if (mpIsLive) return true
+        if (isExo) return false
+        if (durationMs > 0L) return false
+        val uri = uriString?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (extensionOf(uri) in VOD_EXTENSIONS) return false
+        return true
+    }
 
     /**
      * v2.6.24：是否是**流媒体清单**（`m3u8` / `m3u` / `mpd`）。

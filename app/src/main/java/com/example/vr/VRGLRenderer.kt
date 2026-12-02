@@ -2552,32 +2552,37 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     // ⚠️ 【一律不在此链路里做截图/回读】，只有 scene-cut 那一处 1x1 回读是必需的。
     //    全屏 glReadPixels 的教训见项目记忆（v2.0.182/183 的错位事故）。
 
-    private val videoEnhance: VRGLVideoEnhance by lazy {
-        VRGLVideoEnhance(halfQuad) { fs -> buildHalfPassProgram(fs) }
-    }
-    private fun syncVideoEnhanceState() {
-        videoEnhance.memcEnabled = memcEnabled
-        videoEnhance.memcTargetFps = memcTargetFps
-        videoEnhance.fsrEnabled = fsrEnabled
-        videoEnhance.sgsrEnabled = sgsrEnabled
-        videoEnhance.sgsr2Enabled = sgsr2Enabled
-        videoEnhance.fsrTargetWidth = fsrTargetWidth
-        videoEnhance.fsrTargetHeight = fsrTargetHeight
-        videoEnhance.isVideoActive = isVideoActive
-        videoEnhance.videoTextureId = videoTextureId
-        videoEnhance.imageTextureId = imageTextureId
-        videoEnhance.videoWidth = videoWidth
-        videoEnhance.videoHeight = videoHeight
-        videoEnhance.imageWidth = imageWidth
-        videoEnhance.imageHeight = imageHeight
-        videoEnhance.displayWidth = displayWidth
-        videoEnhance.displayHeight = displayHeight
+    private var videoEnhance: VRGLVideoEnhance? = null
+    private fun syncVideoEnhanceState(enhance: VRGLVideoEnhance) {
+        enhance.memcEnabled = memcEnabled
+        enhance.memcTargetFps = memcTargetFps
+        enhance.fsrEnabled = fsrEnabled
+        enhance.sgsrEnabled = sgsrEnabled
+        enhance.sgsr2Enabled = sgsr2Enabled
+        enhance.fsrTargetWidth = fsrTargetWidth
+        enhance.fsrTargetHeight = fsrTargetHeight
+        enhance.isVideoActive = isVideoActive
+        enhance.videoTextureId = videoTextureId
+        enhance.imageTextureId = imageTextureId
+        enhance.videoWidth = videoWidth
+        enhance.videoHeight = videoHeight
+        enhance.imageWidth = imageWidth
+        enhance.imageHeight = imageHeight
+        enhance.displayWidth = displayWidth
+        enhance.displayHeight = displayHeight
     }
     private fun runVideoEnhance(newVideoFrame: Boolean): Int {
-        syncVideoEnhanceState()
-        return videoEnhance.run(newVideoFrame)
+        val requested = memcEnabled || fsrEnabled || sgsrEnabled || sgsr2Enabled
+        if (!requested && videoEnhance == null) return 0
+        val enhance = videoEnhance ?: VRGLVideoEnhance(halfQuad) { fs -> buildHalfPassProgram(fs) }.also {
+            videoEnhance = it
+        }
+        syncVideoEnhanceState(enhance)
+        return enhance.run(newVideoFrame)
     }
-    private fun releaseVideoEnhance() = videoEnhance.release()
+    private fun releaseVideoEnhance() {
+        videoEnhance?.release()
+    }
 
     /**
      * 把 GPUPixel 结果 FBO 整帧上屏。
