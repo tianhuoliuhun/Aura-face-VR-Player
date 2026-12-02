@@ -294,7 +294,7 @@ fun AudioGenderSection(
             // MDX 分离模型（应用时才需要，所以放在这里提示）
             if (!mdxReady) {
                 Text(
-                    text = stringResource(R.string.audio_gender_need_mdx, AudioGenderModels.MDX.approxMb),
+                    text = stringResource(R.string.audio_gender_need_mdx, AudioGenderModels.MDX_NCNN.approxMb),
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 10.sp,
                 )
@@ -306,7 +306,8 @@ fun AudioGenderSection(
                     scope.launch {
                         downloading = true
                         downloadPct = 0
-                        val ok = AudioGenderModels.download(context, AudioGenderModels.MDX) { downloadPct = it }
+                        val ok = AudioGenderModels.download(context, AudioGenderModels.MDX_NCNN) { downloadPct = it } ||
+                            AudioGenderModels.download(context, AudioGenderModels.MDX) { downloadPct = it }
                         downloading = false
                         refreshKey++
                         if (!ok) resultText = textDownloadFailed

@@ -42,8 +42,8 @@ android {
     // 代价：不再支持 Android 7.x（7.0/7.1）。已与用户确认。
     minSdk = 26
     targetSdk = 37
-    versionCode = 358
-    versionName = "2.8.13"
+    versionCode = 359
+    versionName = "2.8.14"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

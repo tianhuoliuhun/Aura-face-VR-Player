@@ -231,6 +231,20 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     #    （lld 16+ 支持，NDK 30 的 lld 满足）。实测不加就链接失败。
     target_link_options(auravr PRIVATE -Wl,--undefined-version)
     message(STATUS "已链接 FFmpeg prebuilt（${ANDROID_ABI}，Lavf63 = FFmpeg 7.1）")
+
+    # --------------------------------------------------------------------------
+    # v2.8.14：NCNN + Vulkan 独立库（libmdx_ncnn.so，专用于 MDX-Net 人声分离加速）
+    # --------------------------------------------------------------------------
+    set(AURA_NCNN_CMAKE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/ncnn/${ANDROID_ABI}/lib/cmake/ncnn")
+    if(EXISTS "${AURA_NCNN_CMAKE_DIR}/ncnnConfig.cmake")
+        set(ncnn_DIR "${AURA_NCNN_CMAKE_DIR}")
+        find_package(ncnn REQUIRED)
+        add_library(mdx_ncnn SHARED mdx_ncnn_jni.cpp)
+        target_link_libraries(mdx_ncnn PRIVATE ncnn android log)
+        message(STATUS "已启用 NCNN + Vulkan 推理库 libmdx_ncnn.so（${ANDROID_ABI}）")
+    else()
+        message(STATUS "未找到 NCNN 预编译库 ${AURA_NCNN_CMAKE_DIR} → 跳过 libmdx_ncnn.so")
+    endif()
 else()
     message(STATUS "ABI ${ANDROID_ABI} 无自建 llama 库 → 本地 LLM 功能在该 ABI 上不可用")
 endif()

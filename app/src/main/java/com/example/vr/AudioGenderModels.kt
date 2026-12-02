@@ -11,6 +11,7 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
 
 /**
  * v2.4.64：**音频性别过滤（离线分析）的模型管理**。
@@ -147,6 +148,23 @@ object AudioGenderModels {
         minBytes = 20_000_000L,
     )
 
+    const val MDX_NCNN_PARAM_NAME = "UVR_MDXNET_9482.ncnn.param"
+    const val MDX_NCNN_BIN_NAME = "UVR_MDXNET_9482.ncnn.bin"
+
+    /**
+     * NCNN + Vulkan 加速版 UVR MDX-Net 9482（FP16 权重，约 14MB）。
+     * 由 `UVR_MDXNET_9482.onnx` 离线经 PNNX 转换，运行时与 ORT `.onnx` 互为兜底。
+     */
+    val MDX_NCNN = ModelSpec(
+        id = "mdx_ncnn",
+        displayName = "UVR MDX-Net 9482（NCNN Vulkan）",
+        url = "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/mdx-ncnn-v1/UVR_MDXNET_9482_ncnn.zip",
+        archive = true,
+        fileName = MDX_NCNN_BIN_NAME,
+        approxMb = 14,
+        minBytes = 10_000_000L,
+    )
+
     val ALL: List<ModelSpec> = listOf(VAD, SEGMENTATION, EMBEDDING, GENDER)
 
     // ------------------------------------------------------------------ 路径
@@ -155,8 +173,18 @@ object AudioGenderModels {
 
     fun fileOf(context: Context, spec: ModelSpec): File = File(dir(context), spec.fileName)
 
+    fun mdxNcnnFiles(context: Context): Pair<File, File>? {
+        val d = dir(context)
+        val param = File(d, MDX_NCNN_PARAM_NAME)
+        val bin = File(d, MDX_NCNN_BIN_NAME)
+        val ok = param.isFile && param.length() >= 4_000L && param.canRead() &&
+            bin.isFile && bin.length() >= MDX_NCNN.minBytes && bin.canRead()
+        return if (ok) param to bin else null
+    }
+
     fun isReady(context: Context, spec: ModelSpec): Boolean =
-        fileOf(context, spec).let { it.isFile && it.length() > 0L }
+        if (spec.id == MDX_NCNN.id) mdxNcnnFiles(context) != null
+        else fileOf(context, spec).let { it.isFile && it.length() > 0L }
 
     /**
      * 文件是否**可用**（存在、足够大、可读）—— 比 [isReady] 更严格。
@@ -166,6 +194,7 @@ object AudioGenderModels {
      * 「文件不可读」这几种情况。
      */
     fun isUsable(context: Context, spec: ModelSpec): Boolean {
+        if (spec.id == MDX_NCNN.id) return mdxNcnnFiles(context) != null
         val f = fileOf(context, spec)
         return f.isFile && f.length() >= spec.minBytes && f.canRead()
     }
@@ -231,12 +260,13 @@ object AudioGenderModels {
                     }
                 }
                 if (spec.archive) {
-                    // tar.bz2：解压并把其中的 .onnx 落到目标文件名
-                    if (!extractOnnxFromTarBz2(tmp, target)) {
-                        tmp.delete()
-                        return@withContext false
+                    val okExtract = if (spec.url.lowercase().endsWith(".zip")) {
+                        extractZipToDir(tmp, dir(context))
+                    } else {
+                        extractOnnxFromTarBz2(tmp, target)
                     }
                     tmp.delete()
+                    if (!okExtract) return@withContext false
                 } else {
                     if (!tmp.renameTo(target)) {
                         tmp.copyTo(target, overwrite = true)
@@ -293,6 +323,41 @@ object AudioGenderModels {
             false
         } catch (t: Throwable) {
             Log.e(TAG, "解压失败 ${archive.name}: ${t.message}", t)
+            false
+        }
+    }
+
+    /** 解压 .zip 模型包内所有普通文件到 [targetDir]（防止路径穿越）。 */
+    private fun extractZipToDir(archive: File, targetDir: File): Boolean {
+        return try {
+            val canonicalDir = targetDir.canonicalPath + File.separator
+            var count = 0
+            ZipInputStream(archive.inputStream().buffered()).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        val name = File(entry.name).name
+                        val outFile = File(targetDir, name)
+                        if (outFile.canonicalPath.startsWith(canonicalDir)) {
+                            outFile.outputStream().use { out ->
+                                val buf = ByteArray(1 shl 16)
+                                while (true) {
+                                    val n = zis.read(buf)
+                                    if (n <= 0) break
+                                    out.write(buf, 0, n)
+                                }
+                            }
+                            count++
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+            Log.i(TAG, "解压 zip 完成（$count 个文件）: ${archive.name}")
+            count > 0
+        } catch (t: Throwable) {
+            Log.e(TAG, "解压 zip 失败 ${archive.name}: ${t.message}", t)
             false
         }
     }

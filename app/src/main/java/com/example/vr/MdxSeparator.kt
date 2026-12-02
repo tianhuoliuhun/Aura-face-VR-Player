@@ -91,6 +91,8 @@ object MdxSeparator {
     fun safeInlineSeconds(): Int = safeInlineSeconds(Runtime.getRuntime().maxMemory())
 
     private val lock = Any()
+    private var ncnnBackend: MdxNcnnBackend? = null
+    private var ncnnFailed = false
     private var env: OrtEnvironment? = null
     private var session: OrtSession? = null
     private var inputName: String? = null
@@ -98,13 +100,33 @@ object MdxSeparator {
     private var initFailed = false
 
     fun isModelReady(context: Context): Boolean =
-        AudioGenderModels.isUsable(context, AudioGenderModels.MDX)
+        AudioGenderModels.isUsable(context, AudioGenderModels.MDX_NCNN) ||
+            AudioGenderModels.isUsable(context, AudioGenderModels.MDX)
+
+    private fun ensureNcnn(context: Context): MdxNcnnBackend? = synchronized(lock) {
+        ncnnBackend?.let { return it }
+        if (ncnnFailed) return null
+        val files = AudioGenderModels.mdxNcnnFiles(context) ?: return null
+        val backend = MdxNcnnBackend.open(
+            paramPath = files.first.absolutePath,
+            binPath = files.second.absolutePath,
+            useVulkan = true,
+        )
+        if (backend != null) {
+            ncnnBackend = backend
+            Log.i(TAG, "MDX 推理后端: NCNN (vulkan=${backend.isVulkanActive})")
+        } else {
+            ncnnFailed = true
+            Log.w(TAG, "MDX NCNN 打开失败，将回退 ORT CPU")
+        }
+        backend
+    }
 
     private fun ensureSession(context: Context): OrtSession? = synchronized(lock) {
         session?.let { return it }
         if (initFailed) return null
-        if (!isModelReady(context)) {
-            Log.w(TAG, "MDX 模型不可用（未下载或不合格）")
+        if (!AudioGenderModels.isUsable(context, AudioGenderModels.MDX)) {
+            Log.w(TAG, "MDX ONNX 模型不可用（未下载或不合格）")
             return null
         }
         return try {
@@ -115,14 +137,17 @@ object MdxSeparator {
             session = s
             inputName = s.inputNames.firstOrNull()
             outputName = s.outputNames.firstOrNull()
-            Log.i(TAG, "session OK: in=$inputName out=$outputName")
+            Log.i(TAG, "ORT session OK: in=$inputName out=$outputName")
             s
         } catch (t: Throwable) {
-            Log.e(TAG, "创建 session 失败: ${t.javaClass.simpleName}: ${t.message}", t)
+            Log.e(TAG, "创建 ORT session 失败: ${t.javaClass.simpleName}: ${t.message}", t)
             initFailed = true
             null
         }
     }
+
+    private fun ensureAnyBackend(context: Context): Boolean =
+        ensureNcnn(context) != null || ensureSession(context) != null
 
     /**
      * 分离整个人声轨（内存内整段）。
@@ -151,7 +176,7 @@ object MdxSeparator {
             Log.w(TAG, "输入 ${n / MdxDsp.SAMPLE_RATE}s 超过内存内上限 ${MAX_INLINE_SECONDS}s，拒绝（需流式版本）")
             return null
         }
-        val s = ensureSession(context) ?: return null
+        if (!ensureAnyBackend(context)) return null
 
         val outL = FloatArray(n)
         val outR = FloatArray(n)
@@ -163,7 +188,7 @@ object MdxSeparator {
                 val end = min(pos + OUTER_CHUNK, n)
                 val isFirst = pos == 0
                 val isLast = end >= n
-                processOuterChunk(s, left, right, pos, end, isFirst, isLast, outL, outR)
+                processOuterChunk(context, left, right, pos, end, isFirst, isLast, outL, outR)
                 chunkIdx++
                 onProgress((chunkIdx * 100 / totalChunks).coerceIn(0, 100))
                 if (isLast) break
@@ -191,10 +216,10 @@ object MdxSeparator {
         outVocalL: FloatArray,
         outVocalR: FloatArray,
     ): IntRange? {
-        val s = ensureSession(context) ?: return null
+        if (!ensureAnyBackend(context)) return null
         if (length <= 0 || length > OUTER_CHUNK) return null
         return try {
-            processOuterChunk(s, winL, winR, 0, length, isFirst, isLast, outVocalL, outVocalR, outBaseOffset = 0)
+            processOuterChunk(context, winL, winR, 0, length, isFirst, isLast, outVocalL, outVocalR, outBaseOffset = 0)
         } catch (t: Throwable) {
             Log.e(TAG, "流式分窗分离失败: ${t.javaClass.simpleName}: ${t.message}", t)
             null
@@ -203,7 +228,7 @@ object MdxSeparator {
 
     /** 处理一个外层块（15s），把结果写进 [outL]/[outR] 的对应区间，返回相对块起点的有效区间 `[from, to)`。 */
     private fun processOuterChunk(
-        s: OrtSession,
+        context: Context,
         left: FloatArray,
         right: FloatArray,
         start: Int,
@@ -245,9 +270,8 @@ object MdxSeparator {
         val segL = FloatArray(chunkSize)
         val segR = FloatArray(chunkSize)
         val tensorBuf = FloatArray(4 * MdxDsp.DIM_F * MdxDsp.DIM_T)
-        val inName = inputName!!
-        // OrtEnvironment 是可空字段，这里取一次非空引用（会话已建成 ⇒ 必然非空）
-        val ortEnv = env ?: return IntRange.EMPTY
+        val ncnnOutBuf = FloatArray(4 * MdxDsp.DIM_F * MdxDsp.DIM_T)
+        val plane = MdxDsp.DIM_F * MdxDsp.DIM_T
 
         for (seg in 0 until numSeg) {
             val base = seg * genSize
@@ -263,22 +287,45 @@ object MdxSeparator {
             System.arraycopy(reR, 0, tensorBuf, 2 * reL.size, reR.size)
             System.arraycopy(imR, 0, tensorBuf, 3 * reL.size, imR.size)
 
-            OnnxTensor.createTensor(
-                ortEnv,
-                FloatBuffer.wrap(tensorBuf),
-                longArrayOf(1, 4, MdxDsp.DIM_F.toLong(), MdxDsp.DIM_T.toLong()),
-            ).use { tensor ->
-                // 单输入单输出：**按索引取**（输出名虽为 "output"，但索引访问跨 ORT 版本更稳）
-                s.run(mapOf(inName to tensor)).use { result ->
-                    @Suppress("UNCHECKED_CAST")
-                    val t = result[0] as OnnxTensor
-                    val fb = t.floatBuffer
-                    // 输出布局 [1][4][2048][256]，顺序与输入一致
-                    val plane = MdxDsp.DIM_F * MdxDsp.DIM_T
-                    fb.get(reL, 0, plane)                            // vocals ch0 real
-                    fb.get(imL, 0, plane)                            // vocals ch0 imag
-                    fb.get(reR, 0, plane)                            // vocals ch1 real
-                    fb.get(imR, 0, plane)                            // vocals ch1 imag
+            val ncnn = ensureNcnn(context)
+            var inferred = false
+            if (ncnn != null) {
+                if (ncnn.infer(tensorBuf, ncnnOutBuf)) {
+                    System.arraycopy(ncnnOutBuf, 0, reL, 0, plane)
+                    System.arraycopy(ncnnOutBuf, plane, imL, 0, plane)
+                    System.arraycopy(ncnnOutBuf, 2 * plane, reR, 0, plane)
+                    System.arraycopy(ncnnOutBuf, 3 * plane, imR, 0, plane)
+                    inferred = true
+                } else {
+                    Log.w(TAG, "NCNN 推理失败，关闭并回退 ORT CPU")
+                    synchronized(lock) {
+                        runCatching { ncnnBackend?.close() }
+                        ncnnBackend = null
+                        ncnnFailed = true
+                    }
+                }
+            }
+            if (!inferred) {
+                val s = ensureSession(context)
+                    ?: throw IllegalStateException("MDX 推理后端均不可用（NCNN/ORT）")
+                val inName = inputName!!
+                val ortEnv = env ?: return IntRange.EMPTY
+                OnnxTensor.createTensor(
+                    ortEnv,
+                    FloatBuffer.wrap(tensorBuf),
+                    longArrayOf(1, 4, MdxDsp.DIM_F.toLong(), MdxDsp.DIM_T.toLong()),
+                ).use { tensor ->
+                    // 单输入单输出：**按索引取**（输出名虽为 "output"，但索引访问跨 ORT 版本更稳）
+                    s.run(mapOf(inName to tensor)).use { result ->
+                        @Suppress("UNCHECKED_CAST")
+                        val t = result[0] as OnnxTensor
+                        val fb = t.floatBuffer
+                        // 输出布局 [1][4][2048][256]，顺序与输入一致
+                        fb.get(reL, 0, plane)                            // vocals ch0 real
+                        fb.get(imL, 0, plane)                            // vocals ch0 imag
+                        fb.get(reR, 0, plane)                            // vocals ch1 real
+                        fb.get(imR, 0, plane)                            // vocals ch1 imag
+                    }
                 }
             }
 
@@ -301,6 +348,8 @@ object MdxSeparator {
 
     fun release() {
         synchronized(lock) {
+            runCatching { ncnnBackend?.close() }
+            ncnnBackend = null
             runCatching { session?.close() }
             session = null
         }
