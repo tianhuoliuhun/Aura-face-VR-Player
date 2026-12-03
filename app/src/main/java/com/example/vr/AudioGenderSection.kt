@@ -218,25 +218,19 @@ fun AudioGenderSection(
                 segments = emptyList()
                 selected = emptySet()
                 try {
-                    stage = textStageExtract
-                    when (val ex = AudioPcmExtractor.extract(context, Uri.parse(mediaUri)) { progress = it / 2 }) {
-                        is AudioPcmExtractor.ExtractResult.Fail -> {
-                            resultText = ex.reason.ifBlank { textExtractFailed }
+                    stage = textStageSeparate
+                    when (val res = AudioGenderAnalyzer.analyzeStream(context, Uri.parse(mediaUri)) { progress = it }) {
+                        is AudioGenderAnalyzer.StreamAnalyzeResult.Fail -> {
+                            resultText = res.reason.ifBlank { textAnalyzeFailed }
                         }
-                        is AudioPcmExtractor.ExtractResult.Ok -> {
-                            stage = textStageSeparate
-                            val result = AudioGenderAnalyzer.analyze(context, ex.samples) { progress = 50 + it / 2 }
-                            if (result == null) {
-                                resultText = textAnalyzeFailed
-                            } else {
-                                // v2.4.68：把说话人**逐个列出**（每人一个开关），男声默认勾选
-                                val list = MdxReprocessor.speakerRows(result)
-                                rows = list
-                                segments = result.segments
-                                selected = list.filter { it.defaultSelected() }.map { it.id }.toSet()
-                                val head = if (ex.truncated) textTruncated + "\n" else ""
-                                resultText = head + result.summary()
-                            }
+                        is AudioGenderAnalyzer.StreamAnalyzeResult.Ok -> {
+                            val result = res.result
+                            // v2.4.68：把说话人**逐个列出**（每人一个开关），男声默认勾选
+                            val list = MdxReprocessor.speakerRows(result)
+                            rows = list
+                            segments = result.segments
+                            selected = list.filter { it.defaultSelected() }.map { it.id }.toSet()
+                            resultText = result.summary()
                         }
                     }
                 } finally {

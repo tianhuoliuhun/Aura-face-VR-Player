@@ -1,11 +1,13 @@
 package com.example.vr
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarization
 import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarizationConfig
 import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationModelConfig
 import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationPyannoteModelConfig
+import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -233,46 +235,9 @@ object AudioGenderAnalyzer {
                 if (raw.isNotEmpty()) onProgress(65 + (idx * 25 / raw.size))
             }
 
-            // ---- 按说话人聚合（用「语音时长加权」的中位数，避免长段被短段稀释）----
-            val mlUsed = segs.any { it.mlMale >= 0f }
-            val speakers = segs.groupBy { it.speakerId }.map { (id, list) ->
-                val weightedF0 = weightedMedianF0(list)
-                // v2.4.67：说话人级优先用**时长加权的 ML 概率均值**（比段级更稳）；
-                //    完全没有 ML 结果时才回退到 F0 中位数。
-                val avgMl = weightedAvgMl(list)
-                val g = if (avgMl != null) {
-                    GenderClassifier.genderOf(avgMl).let { if (it == Gender.UNKNOWN) genderOf(weightedF0) else it }
-                } else {
-                    genderOf(weightedF0)
-                }
-                SpeakerInfo(
-                    id = id,
-                    gender = g,
-                    f0MedianHz = weightedF0,
-                    speechMs = list.sumOf { it.endMs - it.startMs },
-                    segmentCount = list.size,
-                )
-            }.sortedBy { it.id }
-
-            // 段的性别以「所属说话人」为准（段级 F0 噪声大，说话人级更稳）
-            val speakerGender = speakers.associate { it.id to it.gender }
-            val finalSegs = segs.map { it.copy(gender = speakerGender[it.speakerId] ?: it.gender) }
-
-            val maleMs = finalSegs.filter { it.gender == Gender.MALE }.sumOf { it.endMs - it.startMs }
-            val femaleMs = finalSegs.filter { it.gender == Gender.FEMALE }.sumOf { it.endMs - it.startMs }
-            val unknownMs = finalSegs.filter { it.gender == Gender.UNKNOWN }.sumOf { it.endMs - it.startMs }
-
+            val finalResult = summarizeSegments(segs, useRate, totalMs)
             onProgress(100)
-            Result(
-                sampleRate = useRate,
-                totalMs = totalMs,
-                speakers = speakers,
-                segments = finalSegs,
-                maleMs = maleMs,
-                femaleMs = femaleMs,
-                unknownMs = unknownMs,
-                genderSource = if (mlUsed) "ML 模型（ECAPA-TDNN）" else "F0 回退",
-            )
+            finalResult
         } catch (t: Throwable) {
             // 与项目既有 AI 模块一致：失败**如实带回原因**，不静默吞
             Log.e(TAG, "音频性别分析失败: ${t.javaClass.simpleName}: ${t.message}", t)
@@ -280,6 +245,254 @@ object AudioGenderAnalyzer {
         } finally {
             runCatching { diarization?.release() }
         }
+    }
+
+    sealed class StreamAnalyzeResult {
+        data class Ok(val result: Result) : StreamAnalyzeResult()
+        data class Fail(val reason: String) : StreamAnalyzeResult()
+    }
+
+    /**
+     * 跨窗说话人 ID 对齐器：用 WeSpeaker 嵌入余弦相似度将各 5 分钟窗内的局部 speakerId
+     * 映射到全局一致的 speakerId，避免长片跨窗时男/女说话人编号跳变。
+     */
+    internal class CrossWindowSpeakerMatcher(
+        private val similarityThreshold: Float = 0.58f,
+    ) {
+        private val centroids = ArrayList<FloatArray>()
+        private val genders = ArrayList<Gender>()
+
+        fun assign(embedding: FloatArray?, gender: Gender): Int {
+            val norm = embedding?.let(::normalizeUnit)
+            if (norm != null) {
+                var bestIdx = -1
+                var bestSim = -1f
+                for (i in centroids.indices) {
+                    val c = centroids[i]
+                    if (c.isEmpty() || c.size != norm.size) continue
+                    val sim = cosineSim(norm, c)
+                    if (sim > bestSim) {
+                        bestSim = sim
+                        bestIdx = i
+                    }
+                }
+                if (bestIdx >= 0 && bestSim >= similarityThreshold) {
+                    val merged = FloatArray(norm.size) { k -> centroids[bestIdx][k] * 0.7f + norm[k] * 0.3f }
+                    centroids[bestIdx] = normalizeUnit(merged) ?: centroids[bestIdx]
+                    if (genders[bestIdx] == Gender.UNKNOWN && gender != Gender.UNKNOWN) {
+                        genders[bestIdx] = gender
+                    }
+                    return bestIdx
+                }
+                centroids.add(norm)
+                genders.add(gender)
+                return centroids.lastIndex
+            }
+            if (gender != Gender.UNKNOWN) {
+                val existing = genders.indexOfFirst { it == gender }
+                if (existing >= 0) return existing
+            }
+            centroids.add(FloatArray(0))
+            genders.add(gender)
+            return centroids.lastIndex
+        }
+
+        private fun normalizeUnit(v: FloatArray): FloatArray? {
+            if (v.isEmpty()) return null
+            var sumSq = 0.0
+            for (x in v) sumSq += x * x
+            if (sumSq <= 1e-12) return null
+            val inv = (1.0 / sqrt(sumSq)).toFloat()
+            return FloatArray(v.size) { i -> v[i] * inv }
+        }
+
+        private fun cosineSim(a: FloatArray, b: FloatArray): Float {
+            var dot = 0f
+            for (i in a.indices) dot += a[i] * b[i]
+            return dot
+        }
+    }
+
+    /**
+     * 长片流式音频性别分析（按 5 分钟窗分块解码 + 说话人分离 + 跨窗声纹合并，**无 15 分钟时长上限**）。
+     */
+    suspend fun analyzeStream(
+        context: Context,
+        uri: Uri,
+        onProgress: (Int) -> Unit = {},
+    ): StreamAnalyzeResult = withContext(Dispatchers.Default) {
+        if (!AudioGenderModels.allReady(context)) {
+            return@withContext StreamAnalyzeResult.Fail("离线分析模型未就绪")
+        }
+        val bad = AudioGenderModels.ALL.filterNot { AudioGenderModels.isUsable(context, it) }
+        if (bad.isNotEmpty()) {
+            return@withContext StreamAnalyzeResult.Fail(
+                "模型文件不合格：${bad.joinToString { it.displayName }}"
+            )
+        }
+
+        var diarization: OfflineSpeakerDiarization? = null
+        var embExtractor: SpeakerEmbeddingExtractor? = null
+        try {
+            val embCfg = SpeakerEmbeddingExtractorConfig(
+                model = AudioGenderModels.fileOf(context, AudioGenderModels.EMBEDDING).absolutePath,
+                numThreads = 2,
+                debug = false,
+                provider = "cpu",
+            )
+            val cfg = OfflineSpeakerDiarizationConfig(
+                segmentation = OfflineSpeakerSegmentationModelConfig(
+                    pyannote = OfflineSpeakerSegmentationPyannoteModelConfig(
+                        model = AudioGenderModels.fileOf(context, AudioGenderModels.SEGMENTATION).absolutePath,
+                    ),
+                    numThreads = 2,
+                    debug = false,
+                    provider = "cpu",
+                ),
+                embedding = embCfg,
+            )
+            diarization = OfflineSpeakerDiarization(null, cfg)
+            embExtractor = runCatching { SpeakerEmbeddingExtractor(null, embCfg) }.getOrNull()
+
+            val needed = diarization.sampleRate()
+            val useRate = if (needed > 0) needed else AudioPcmExtractor.TARGET_SAMPLE_RATE
+            val matcher = CrossWindowSpeakerMatcher()
+            val allSegs = ArrayList<SpeakerSegment>()
+
+            val streamRes = AudioPcmExtractor.stream(
+                context = context,
+                uri = uri,
+                onProgress = { pct -> onProgress((pct * 95 / 100).coerceIn(0, 95)) },
+            ) { winPcm, startMs, _ ->
+                val samples = if (needed != AudioPcmExtractor.TARGET_SAMPLE_RATE && needed > 0) {
+                    AudioPcmExtractor.resampleLinear(winPcm, AudioPcmExtractor.TARGET_SAMPLE_RATE, needed)
+                } else {
+                    winPcm
+                }
+                val raw = diarization.process(samples)
+                val localSegs = ArrayList<SpeakerSegment>(raw.size)
+                val localSlicesBySpeaker = HashMap<Int, MutableList<FloatArray>>()
+                for (s in raw) {
+                    val slice = slicePcm(samples, useRate, s.start, s.end)
+                    val f0 = estimateF0Median(slice, useRate)
+                    val ml = GenderClassifier.classifySegment(context, slice, useRate)
+                    val mlGender = GenderClassifier.genderOf(ml)
+                    val segGender = if (mlGender == Gender.UNKNOWN) genderOf(f0) else mlGender
+                    localSegs.add(
+                        SpeakerSegment(
+                            startMs = startMs + (s.start * 1000f).toLong(),
+                            endMs = startMs + (s.end * 1000f).toLong(),
+                            speakerId = s.speaker,
+                            f0Hz = f0,
+                            gender = segGender,
+                            mlMale = ml?.first ?: -1f,
+                            mlFemale = ml?.second ?: -1f,
+                        )
+                    )
+                    if (slice.size >= useRate / 2) {
+                        localSlicesBySpeaker.getOrPut(s.speaker) { ArrayList() }.add(slice)
+                    }
+                }
+
+                val localToGlobal = HashMap<Int, Int>()
+                val grouped = localSegs.groupBy { it.speakerId }
+                for ((localId, list) in grouped) {
+                    val avgMl = weightedAvgMl(list)
+                    val domGender = if (avgMl != null) {
+                        GenderClassifier.genderOf(avgMl).let {
+                            if (it == Gender.UNKNOWN) genderOf(weightedMedianF0(list)) else it
+                        }
+                    } else {
+                        genderOf(weightedMedianF0(list))
+                    }
+                    val emb = extractSpeakerEmbedding(embExtractor, localSlicesBySpeaker[localId], useRate)
+                    localToGlobal[localId] = matcher.assign(emb, domGender)
+                }
+                for (seg in localSegs) {
+                    allSegs.add(seg.copy(speakerId = localToGlobal[seg.speakerId] ?: seg.speakerId))
+                }
+                true
+            }
+
+            when (streamRes) {
+                is AudioPcmExtractor.StreamResult.Fail -> StreamAnalyzeResult.Fail(streamRes.reason)
+                is AudioPcmExtractor.StreamResult.Ok -> {
+                    val res = summarizeSegments(allSegs, useRate, streamRes.durationMs)
+                    onProgress(100)
+                    StreamAnalyzeResult.Ok(res)
+                }
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "流式音频性别分析失败: ${t.javaClass.simpleName}: ${t.message}", t)
+            StreamAnalyzeResult.Fail(t.message ?: t.javaClass.simpleName)
+        } finally {
+            runCatching { embExtractor?.release() }
+            runCatching { diarization?.release() }
+        }
+    }
+
+    private fun extractSpeakerEmbedding(
+        extractor: SpeakerEmbeddingExtractor?,
+        slices: List<FloatArray>?,
+        sampleRate: Int,
+    ): FloatArray? {
+        if (extractor == null || slices.isNullOrEmpty()) return null
+        val stream = extractor.createStream()
+        return try {
+            var fedSamples = 0
+            val maxSamples = sampleRate * 10 // 最多取 10s 代表语音即可
+            for (s in slices.sortedByDescending { it.size }) {
+                if (fedSamples >= maxSamples) break
+                val take = (maxSamples - fedSamples).coerceAtMost(s.size)
+                val chunk = if (take == s.size) s else s.copyOf(take)
+                stream.acceptWaveform(chunk, sampleRate)
+                fedSamples += take
+            }
+            stream.inputFinished()
+            if (extractor.isReady(stream)) extractor.compute(stream) else null
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { stream.release() }
+        }
+    }
+
+    private fun summarizeSegments(segs: List<SpeakerSegment>, sampleRate: Int, totalMs: Long): Result {
+        val mlUsed = segs.any { it.mlMale >= 0f }
+        val speakers = segs.groupBy { it.speakerId }.map { (id, list) ->
+            val weightedF0 = weightedMedianF0(list)
+            val avgMl = weightedAvgMl(list)
+            val g = if (avgMl != null) {
+                GenderClassifier.genderOf(avgMl).let { if (it == Gender.UNKNOWN) genderOf(weightedF0) else it }
+            } else {
+                genderOf(weightedF0)
+            }
+            SpeakerInfo(
+                id = id,
+                gender = g,
+                f0MedianHz = weightedF0,
+                speechMs = list.sumOf { it.endMs - it.startMs },
+                segmentCount = list.size,
+            )
+        }.sortedBy { it.id }
+
+        val speakerGender = speakers.associate { it.id to it.gender }
+        val finalSegs = segs.map { it.copy(gender = speakerGender[it.speakerId] ?: it.gender) }
+
+        val maleMs = finalSegs.filter { it.gender == Gender.MALE }.sumOf { it.endMs - it.startMs }
+        val femaleMs = finalSegs.filter { it.gender == Gender.FEMALE }.sumOf { it.endMs - it.startMs }
+        val unknownMs = finalSegs.filter { it.gender == Gender.UNKNOWN }.sumOf { it.endMs - it.startMs }
+
+        return Result(
+            sampleRate = sampleRate,
+            totalMs = totalMs,
+            speakers = speakers,
+            segments = finalSegs,
+            maleMs = maleMs,
+            femaleMs = femaleMs,
+            unknownMs = unknownMs,
+            genderSource = if (mlUsed) "ML 模型（ECAPA-TDNN）" else "F0 回退",
+        )
     }
 
     // ---------------------------------------------------------------- 工具

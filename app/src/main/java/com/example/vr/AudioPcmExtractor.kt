@@ -52,7 +52,11 @@ object AudioPcmExtractor {
      * 默认分析上限（秒）。按「16kHz × 4B」核算：15 分钟 ≈ **57MB**
      * （+ 输入分块缓冲约 6MB），在 192MB 堆上有余量；超长片会被截断（结果里如实标注）。
      */
+    /** 默认最大分析时长（秒）：仅用于旧版整段 extract()；流式 stream() 无时长上限。 */
     const val DEFAULT_MAX_SECONDS = 15 * 60
+
+    /** 流式分析单窗时长（秒）：5 分钟 ≈ 19.2MB（16kHz mono float），低堆设备也安全。 */
+    const val STREAM_WINDOW_SECONDS = 5 * 60
 
     /** 解码缓冲分块长度（秒）—— 每满一块就重采样并落进结果，避免攒大数组 */
     private const val CHUNK_SECONDS = 30
@@ -61,6 +65,11 @@ object AudioPcmExtractor {
     sealed class ExtractResult {
         data class Ok(val samples: FloatArray, val truncated: Boolean) : ExtractResult()
         data class Fail(val reason: String) : ExtractResult()
+    }
+
+    sealed class StreamResult {
+        data class Ok(val totalSamples: Long, val durationMs: Long) : StreamResult()
+        data class Fail(val reason: String) : StreamResult()
     }
 
     /**
@@ -330,5 +339,155 @@ object AudioPcmExtractor {
         }
 
         fun toArray(): FloatArray = data.copyOf(size)
+
+        fun reset() {
+            size = 0
+        }
+    }
+
+    /**
+     * 流式解码为 16kHz 单声道 float，按 [windowSeconds]（默认 5 分钟）分窗回调，**无总时长上限**。
+     *
+     * @param onWindow `(samples, startMs, totalDurationMs)`；返回 `false` 中止。
+     */
+    suspend fun stream(
+        context: Context,
+        uri: Uri,
+        windowSeconds: Int = STREAM_WINDOW_SECONDS,
+        onProgress: (Int) -> Unit = {},
+        onWindow: (samples: FloatArray, startMs: Long, totalDurationMs: Long) -> Boolean,
+    ): StreamResult = withContext(Dispatchers.IO) {
+        var extractor: MediaExtractor? = null
+        var codec: MediaCodec? = null
+        try {
+            when (uri.scheme?.lowercase()) {
+                "smb", "http", "https", "rtsp" -> return@withContext StreamResult.Fail(
+                    "该来源（${uri.scheme}://）暂不支持离线音频分析，请改用本机文件"
+                )
+            }
+            extractor = try {
+                MediaExtractor().apply { setDataSource(context, uri, null) }
+            } catch (t: Throwable) {
+                Log.w(TAG, "stream setDataSource 失败: ${t.message}")
+                return@withContext StreamResult.Fail("打不开该媒体：${t.message ?: t.javaClass.simpleName}")
+            }
+
+            var trackIndex = -1
+            var format: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val f = extractor.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/")) {
+                    trackIndex = i
+                    format = f
+                    break
+                }
+            }
+            if (trackIndex < 0 || format == null) {
+                return@withContext StreamResult.Fail("该媒体没有音轨")
+            }
+            extractor.selectTrack(trackIndex)
+
+            val mime = format.getString(MediaFormat.KEY_MIME)!!
+            val srcRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            val srcChannels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                format.getLong(MediaFormat.KEY_DURATION)
+            } else 0L
+            val totalDurationMs = (durationUs / 1000L).coerceAtLeast(0L)
+            val winCap = windowSeconds.coerceAtLeast(30) * TARGET_SAMPLE_RATE
+            Log.i(TAG, "流式抽取音轨: mime=$mime rate=$srcRate ch=$srcChannels dur=${totalDurationMs}ms win=${windowSeconds}s")
+
+            codec = try {
+                MediaCodec.createDecoderByType(mime).apply {
+                    configure(format, null, null, 0)
+                    start()
+                }
+            } catch (t: Throwable) {
+                return@withContext StreamResult.Fail("解码器不支持该音频编码（$mime）")
+            }
+
+            val chunk = FloatArray((srcRate * CHUNK_SECONDS).coerceAtLeast(srcRate))
+            var chunkFill = 0
+            val winBuf = FloatAccum(winCap.coerceAtMost(TARGET_SAMPLE_RATE * 60))
+            var emittedSamples = 0L
+            var aborted = false
+
+            fun emitIfFull(force: Boolean): Boolean {
+                if (winBuf.size == 0) return true
+                if (!force && winBuf.size < winCap) return true
+                val arr = winBuf.toArray()
+                val startMs = emittedSamples * 1000L / TARGET_SAMPLE_RATE
+                emittedSamples += arr.size
+                winBuf.reset()
+                return onWindow(arr, startMs, totalDurationMs)
+            }
+
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+            while (!outputDone && !aborted) {
+                if (!inputDone) {
+                    val inIdx = codec.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
+                    if (inIdx >= 0) {
+                        val inBuf = codec.getInputBuffer(inIdx)!!
+                        val size = extractor.readSampleData(inBuf, 0)
+                        if (size < 0) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+
+                val outIdx = codec.dequeueOutputBuffer(info, DEQUEUE_TIMEOUT_US)
+                if (outIdx >= 0) {
+                    if (info.size > 0) {
+                        val buf = codec.getOutputBuffer(outIdx)!!
+                        buf.position(info.offset)
+                        buf.limit(info.offset + info.size)
+                        chunkFill = appendMono(buf, format, srcChannels, chunk, chunkFill)
+                        if (chunkFill >= chunk.size) {
+                            flushChunk(chunk, chunkFill, srcRate, winBuf)
+                            chunkFill = 0
+                            if (!emitIfFull(force = false)) aborted = true
+                        }
+                    }
+                    codec.releaseOutputBuffer(outIdx, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                    if (durationUs > 0 && info.presentationTimeUs > 0) {
+                        onProgress(((info.presentationTimeUs * 100) / durationUs).coerceIn(0, 100).toInt())
+                    }
+                }
+            }
+
+            codec.stop()
+            codec.release()
+            codec = null
+            extractor.release()
+            extractor = null
+
+            if (!aborted && chunkFill > 0) {
+                flushChunk(chunk, chunkFill, srcRate, winBuf)
+            }
+            if (!aborted) {
+                emitIfFull(force = true)
+            }
+            if (emittedSamples == 0L) {
+                return@withContext StreamResult.Fail("解码未得到任何音频数据（编码可能不受支持）")
+            }
+            onProgress(100)
+            StreamResult.Ok(emittedSamples, maxOf(totalDurationMs, emittedSamples * 1000L / TARGET_SAMPLE_RATE))
+        } catch (t: Throwable) {
+            val reason = t.message ?: t.javaClass.simpleName
+            Log.e(TAG, "流式抽取音轨失败: $reason", t)
+            StreamResult.Fail(reason)
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor?.release() }
+        }
     }
 }
