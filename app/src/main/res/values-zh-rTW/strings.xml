@@ -428,6 +428,12 @@
     <string name="beauty_status_2d">當前 2D 模式（%1$s）：全部美顏可用，人像精修（瘦臉/大眼/口紅等）需檢測到人臉</string>
     <string name="beauty_status_3d">當前 3D 模式（%1$s）：僅磨皮/美白等通用效果生效；瘦臉/大眼/口紅等 2D 人像精修已停用，切換 2D 模式後自動恢復</string>
     <string name="beauty_compare_original">美顏開關</string>
+    <string name="beauty_mosaic_soften">馬賽克柔化</string>
+    <string name="beauty_mosaic_soften_level">柔化強度</string>
+    <string name="beauty_mosaic_model_anime">動漫（內建 MIT）</string>
+    <string name="beauty_mosaic_model_real">真人（Lada 按需）</string>
+    <string name="beauty_mosaic_model_downloading">下載真人權重中 %d%%</string>
+    <string name="beauty_mosaic_soften_desc">純 GLSL 即時去塊濾波，平滑馬賽克硬邊緣鋸齒（60fps 零模型）</string>
     <string name="beauty_compare_desc">美顏對整個播放畫面生效 · 關閉後不做任何美顏處理 · 狀態自動記憶</string>
     <string name="beauty_engine_title">美顏方案</string>
     <string name="beauty_engine_gp_limited">GPUPixel 引擎支援磨皮 / 美白 / 瘦臉 / 大眼；妝容、去黑眼圈、瘦鼻等精細項請切換到 GLSL 引擎。</string>

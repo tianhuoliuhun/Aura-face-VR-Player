@@ -135,16 +135,15 @@ fun PerfFloatingBall(
     val persistPosition = rememberPosition && prefs != null && ballId.isNotEmpty()
     var pressed by remember { mutableStateOf(false) }
 
-    // 位置用像素持有：横竖屏切换时保持固定像素坐标，仅在超出新屏幕边界时钳位
-    var offsetX by remember { mutableFloatStateOf(Float.NaN) }
-    var offsetY by remember { mutableFloatStateOf(Float.NaN) }
+    var xRatio by remember { mutableFloatStateOf(Float.NaN) }
+    var yRatio by remember { mutableFloatStateOf(Float.NaN) }
 
     LaunchedEffect(maxX, maxY) {
-        if (offsetX.isNaN() && maxX > 0f && maxY > 0f) {
+        if (xRatio.isNaN() && maxX > 0f && maxY > 0f) {
             val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId) else Float.NaN
             val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId) else Float.NaN
-            offsetX = (if (!sx.isNaN()) sx else initialXRatio).coerceIn(0f, 1f) * maxX
-            offsetY = (if (!sy.isNaN()) sy else initialYRatio).coerceIn(0f, 1f) * maxY
+            xRatio = (if (!sx.isNaN()) sx else initialXRatio).coerceIn(0f, 1f)
+            yRatio = (if (!sy.isNaN()) sy else initialYRatio).coerceIn(0f, 1f)
         }
     }
 
@@ -226,7 +225,12 @@ fun PerfFloatingBall(
     }
 
     // HUD 文案在语句位置取好 —— @Composable 调用不能塞进手势 lambda
-    val shownFps = if (renderSnap.hasData) renderSnap.fps else fps
+    // 播放视频时优先展示视频真实解码帧率（videoFps），未放视频时回退 GL 渲染帧率 / UI 帧率
+    val shownFps = when {
+        renderSnap.hasData && renderSnap.isVideoActive -> renderSnap.videoFps
+        renderSnap.hasData -> renderSnap.fps
+        else -> fps
+    }
     val hudAll = stringResource(R.string.perf_ball_hud_all)
     val hudFpsOnly = stringResource(R.string.perf_ball_hud_fps_only)
     val hudReport = stringResource(
@@ -256,8 +260,8 @@ fun PerfFloatingBall(
         modifier = modifier
             .offset {
                 IntOffset(
-                    x = if (offsetX.isNaN()) 0 else offsetX.coerceIn(0f, maxX.coerceAtLeast(0f)).roundToInt(),
-                    y = if (offsetY.isNaN()) 0 else offsetY.coerceIn(0f, maxY.coerceAtLeast(0f)).roundToInt(),
+                    x = InfoBallGeometry.pixel(xRatio, maxX).roundToInt(),
+                    y = InfoBallGeometry.pixel(yRatio, maxY).roundToInt(),
                 )
             }
             .size(ballDp)
@@ -293,13 +297,16 @@ fun PerfFloatingBall(
             .floatingBallGesture(
                 maxX = maxX,
                 maxY = maxY,
-                offsetX = { if (offsetX.isNaN()) 0f else offsetX.coerceIn(0f, maxX.coerceAtLeast(0f)) },
-                offsetY = { if (offsetY.isNaN()) 0f else offsetY.coerceIn(0f, maxY.coerceAtLeast(0f)) },
-                onOffset = { x, y -> offsetX = x; offsetY = y },
+                offsetX = { InfoBallGeometry.pixel(xRatio, maxX) },
+                offsetY = { InfoBallGeometry.pixel(yRatio, maxY) },
+                onOffset = { x, y ->
+                    if (maxX > 0f) xRatio = InfoBallGeometry.ratio(x, maxX)
+                    if (maxY > 0f) yRatio = InfoBallGeometry.ratio(y, maxY)
+                },
                 onPressed = { pressed = it },
                 onDragEnd = {
-                    if (persistPosition && !offsetX.isNaN() && !offsetY.isNaN() && maxX > 0f && maxY > 0f) {
-                        FloatingBallPositions.save(prefs!!, ballId, offsetX / maxX, offsetY / maxY)
+                    if (persistPosition && !xRatio.isNaN() && !yRatio.isNaN()) {
+                        FloatingBallPositions.save(prefs!!, ballId, xRatio, yRatio)
                     }
                 },
                 onSingleTap = {

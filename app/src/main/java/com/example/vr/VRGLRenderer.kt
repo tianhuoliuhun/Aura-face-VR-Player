@@ -505,6 +505,11 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     // ===== 美颜对比模式（v102：GPUPixel 已移除，纯 shader 美颜）=====
     /** v2.0.160：美颜总开关（由原「对比原图」改造而来；false = 直通原图）。v2.0.172：默认改为关 */
     @Volatile var beautyMasterEnabled = false
+    /* 暂时下线去马赛克功能
+    @Volatile var mosaicSoftenEnabled = false
+    @Volatile var mosaicSoftenLevel = 0.6f
+    @Volatile var mosaicModelMode = MosaicNcnnDetector.MODEL_ANIME
+    */
     /** v2.0.160：美颜引擎。0 = GLSL（内置），1 = GPUPixel（独立 Mars-Face 检测 + 人脸区域处理） */
     @Volatile var beautyEngineType = BEAUTY_ENGINE_GLSL
 
@@ -1099,6 +1104,43 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // 恢复原状，并持有上一帧结果的引用。
         val enhanceTexId = runVideoEnhance(newVideoFrameThisFrame)
 
+        /* 暂时下线去马赛克功能
+        if (mosaicSoftenEnabled && mosaicSoftenLevel > 0.01f) {
+            val sW = if (isVideoActive) {
+                1.0f / (if (videoWidth > 0) videoWidth else displayWidth.coerceAtLeast(1))
+            } else if (imageTexelW > 0f) {
+                imageTexelW
+            } else {
+                1.0f / displayWidth.coerceAtLeast(1)
+            }
+            val sH = if (isVideoActive) {
+                1.0f / (if (videoHeight > 0) videoHeight else displayHeight.coerceAtLeast(1))
+            } else if (imageTexelH > 0f) {
+                imageTexelH
+            } else {
+                1.0f / displayHeight.coerceAtLeast(1)
+            }
+            val det = mosaicDetector ?: VRGLMosaicDetector(context, halfQuad) { fs -> buildHalfPassProgram(fs) }.also {
+                mosaicDetector = it
+            }
+            det.detectIfNeeded(
+                enabled = mosaicSoftenEnabled,
+                level = mosaicSoftenLevel,
+                modelMode = mosaicModelMode,
+                isVideoActive = isVideoActive,
+                enhanceTexId = enhanceTexId,
+                videoTexId = videoTextureId,
+                imageTexId = imageTextureId,
+                srcTexelW = sW,
+                srcTexelH = sH,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+            )
+        } else {
+            mosaicDetector?.reset()
+        }
+        */
+
         // v102：GPUPixel 原生美颜已移除，美颜效果全部由 shader 实时处理（下方 uniform 同步）
 
         // v104 LUT：消费待上传纹理数据（UI 线程写入，GL 线程在此上传）
@@ -1210,6 +1252,28 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // v2.0.159：磨皮的高频保留度。刻意不随对比模式归零 —— 对比模式下磨皮本身不执行（
         // uBeautyStrength = 0），这个值不会被用到。半分辨率合成 pass 仍消费它。
         uniform1f(prog.hTextureDetail, beautyTextureDetail)
+        uniform1f(prog.hMosaicSoften, 0f)
+        if (prog.hMosaicRect != -1) {
+            GLES20.glUniform4f(prog.hMosaicRect, 0f, 0f, 0f, 0f)
+        }
+        /* 暂时下线去马赛克功能
+        uniform1f(prog.hMosaicSoften, if (mosaicSoftenEnabled) mosaicSoftenLevel.coerceIn(0f, 1f) else 0f)
+        val det = mosaicDetector
+        if (prog.hMosaicRect != -1) {
+            if (det != null && mosaicSoftenEnabled) {
+                det.copyRect(mosaicRectScratch)
+                GLES20.glUniform4f(
+                    prog.hMosaicRect,
+                    mosaicRectScratch[0],
+                    mosaicRectScratch[1],
+                    mosaicRectScratch[2],
+                    mosaicRectScratch[3]
+                )
+            } else {
+                GLES20.glUniform4f(prog.hMosaicRect, 0f, 0f, 0f, 0f)
+            }
+        }
+        */
         
         uniform1f(prog.hBrightness, brightnessLevel)
         uniform1f(prog.hContrast, contrastLevel)
@@ -1260,6 +1324,17 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val texelW = if (!isVideoActive && imageTexelW > 0f) imageTexelW else 1.0f / displayWidth.coerceAtLeast(1)
         val texelH = if (!isVideoActive && imageTexelH > 0f) imageTexelH else 1.0f / displayHeight.coerceAtLeast(1)
         uniform2f(prog.hTexelSize, texelW, texelH)
+        val srcTexelW = if (isVideoActive) {
+            1.0f / (if (videoWidth > 0) videoWidth else displayWidth.coerceAtLeast(1))
+        } else {
+            texelW
+        }
+        val srcTexelH = if (isVideoActive) {
+            1.0f / (if (videoHeight > 0) videoHeight else displayHeight.coerceAtLeast(1))
+        } else {
+            texelH
+        }
+        uniform2f(prog.hSourceTexel, srcTexelW, srcTexelH)
 
         // Check if Dual Viewport/VR Box split mode is requested
         if (isSplitScreenVR) {
@@ -1357,7 +1432,12 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         captureDanmuFrameIfNeeded()
 
         // v2.6.16（P0）：本帧结算。这是 onDrawFrame 的**唯一出口**（上面无提前 return）。
-        RenderStats.onFrameEnd(frameBeginNs, maxFps)
+        RenderStats.onFrameEnd(
+            frameBeginNs,
+            maxFps,
+            isVideoFrame = newVideoFrameThisFrame,
+            videoActive = isVideoActive
+        )
     }
 
     /**
@@ -2553,6 +2633,10 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     //    全屏 glReadPixels 的教训见项目记忆（v2.0.182/183 的错位事故）。
 
     private var videoEnhance: VRGLVideoEnhance? = null
+    /* 暂时下线去马赛克功能
+    private var mosaicDetector: VRGLMosaicDetector? = null
+    private val mosaicRectScratch = FloatArray(4)
+    */
     private fun syncVideoEnhanceState(enhance: VRGLVideoEnhance) {
         enhance.memcEnabled = memcEnabled
         enhance.memcTargetFps = memcTargetFps
@@ -2582,6 +2666,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     }
     private fun releaseVideoEnhance() {
         videoEnhance?.release()
+        // mosaicDetector?.release()
     }
 
     /**

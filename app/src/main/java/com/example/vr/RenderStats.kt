@@ -51,7 +51,11 @@ object RenderStats {
         /** 本窗口采用的目标帧率（抖动判据的基准） */
         val targetFps: Int = DEFAULT_TARGET_FPS,
         /** 帧间隔分布：`[<16.7ms, <33.3ms, <50ms, ≥50ms]` */
-        val buckets: List<Int> = emptyList()
+        val buckets: List<Int> = emptyList(),
+        /** 窗口内视频真实解码帧率（仅 isVideoActive 时统计 newVideoFrameThisFrame） */
+        val videoFps: Int = 0,
+        /** 当前是否处于视频播放模式 */
+        val isVideoActive: Boolean = false
     ) {
         /** 是否已有有效数据（渲染器还没跑过时全 0，UI 应回退其它来源） */
         val hasData: Boolean get() = frames > 0
@@ -73,6 +77,8 @@ object RenderStats {
     private var intervalSumMs = 0.0
     private var jank = 0
     private val buckets = IntArray(4)
+    private var videoFrames = 0
+    private var smoothedVideoFps = 0
 
     /**
      * 标记一帧开始，返回该时刻。调用方须把返回值原样传给 [onFrameEnd]。
@@ -86,7 +92,13 @@ object RenderStats {
      * 结算一帧。[beginNs] 是 [onFrameBegin] 的返回值。
      * [targetFps] 传当前 `maxFps`（0 或负数表示不限帧，按 [DEFAULT_TARGET_FPS] 判抖动）。
      */
-    fun onFrameEnd(beginNs: Long, targetFps: Int = 0, nowNs: Long = System.nanoTime()) {
+    fun onFrameEnd(
+        beginNs: Long,
+        targetFps: Int = 0,
+        nowNs: Long = System.nanoTime(),
+        isVideoFrame: Boolean = false,
+        videoActive: Boolean = false
+    ) {
         if (beginNs <= 0L) return
 
         val prevBeginNs = lastBeginNs
@@ -94,6 +106,7 @@ object RenderStats {
 
         val cpuMs = ((nowNs - beginNs) / 1_000_000.0).toFloat().coerceAtLeast(0f)
         frames++
+        if (isVideoFrame) videoFrames++
         cpuSumMs += cpuMs
         if (cpuMs > cpuMaxMs) cpuMaxMs = cpuMs
 
@@ -112,7 +125,7 @@ object RenderStats {
         if (windowStartNs == 0L) windowStartNs = beginNs
 
         if (nowNs - windowStartNs >= WINDOW_NS) {
-            publish(nowNs - windowStartNs, effTarget)
+            publish(nowNs - windowStartNs, effTarget, videoActive)
         }
     }
 
@@ -124,7 +137,7 @@ object RenderStats {
         else -> 3
     }
 
-    private fun publish(elapsedNs: Long, targetFps: Int) {
+    private fun publish(elapsedNs: Long, targetFps: Int, videoActive: Boolean) {
         val n = frames
         if (n <= 0 || elapsedNs <= 0L) {
             resetWindow()
@@ -132,6 +145,18 @@ object RenderStats {
         }
         // fps = 窗口内帧数 / 窗口时长。用整数毫秒级误差不敏感，直接 round
         val fps = Math.round(n * 1_000_000_000.0 / elapsedNs).toInt()
+        val rawVideoFps = if (videoActive) Math.round(videoFrames * 1_000_000_000.0 / elapsedNs).toInt() else 0
+        val videoFps = if (!videoActive || rawVideoFps == 0 || smoothedVideoFps == 0) {
+            rawVideoFps
+        } else {
+            val diff = kotlin.math.abs(rawVideoFps - smoothedVideoFps)
+            when {
+                diff <= 1 -> smoothedVideoFps // 1 秒窗口 VSync 边界 ±1 帧抖动消抖
+                diff <= 3 -> Math.round(smoothedVideoFps * 0.6f + rawVideoFps * 0.4f)
+                else -> rawVideoFps // 真实掉帧或倍速变化立即跟进
+            }
+        }
+        smoothedVideoFps = videoFps
         snapshot = Snapshot(
             fps = fps,
             cpuAvgMs = (cpuSumMs / n).toFloat(),
@@ -140,7 +165,9 @@ object RenderStats {
             jankFrames = jank,
             frames = n,
             targetFps = targetFps,
-            buckets = buckets.toList()
+            buckets = buckets.toList(),
+            videoFps = videoFps,
+            isVideoActive = videoActive
         )
         resetWindow()
     }
@@ -153,6 +180,7 @@ object RenderStats {
         intervalSumMs = 0.0
         jank = 0
         buckets.fill(0)
+        videoFrames = 0
         windowStartNs = 0L
     }
 
@@ -160,6 +188,7 @@ object RenderStats {
     fun reset() {
         resetWindow()
         lastBeginNs = 0L
+        smoothedVideoFps = 0
         snapshot = Snapshot()
     }
 }

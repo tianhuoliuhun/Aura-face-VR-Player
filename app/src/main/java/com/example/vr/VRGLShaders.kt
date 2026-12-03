@@ -16,9 +16,12 @@ internal class VRMainGLProgram(
     val hLeftEye: Int,
     val hBeautyStrength: Int,
     val hTextureDetail: Int,
+    val hMosaicSoften: Int,
+    val hMosaicRect: Int,
     val hBrightness: Int,
     val hContrast: Int,
     val hTexelSize: Int,
+    val hSourceTexel: Int,
     val hIsMirrored: Int,
     val hWarpMode: Int,
     val hCurvature: Int,
@@ -117,9 +120,12 @@ internal object VRGLShaders {
         uniform float uFisheyeFov;
         
         uniform float uBeautyStrength; 
+        uniform float uMosaicSoften;
+        uniform vec4 uMosaicRect;
         uniform float uBrightness;
         uniform float uContrast;
         uniform vec2 uTexelSize;
+        uniform vec2 uSourceTexel;
         
         // Detailed cosmetics uniforms
         // v2.0.159：磨皮「高频保留度」—— 频域分离后的纹理叠回系数（<1 更平滑，>1 相当于 USM 锐化）
@@ -214,6 +220,11 @@ internal object VRGLShaders {
             vec2 q = vec2(ca * d.x - sa * d.y, sa * d.x + ca * d.y);
             float rr = length(q / max(rad, vec2(1e-4)));
             return 1.0 - smoothstep(1.0 - softness, 1.0, rr);
+        }
+
+        vec4 sampleSource(vec2 uv) {
+            vec2 cuv = clamp(uv, 0.0, 1.0);
+            return (uIsVideo == 1) ? texture2D(uSamplerVideo, cuv) : texture2D(uSamplerImage, cuv);
         }
 
         void main() {
@@ -446,10 +457,50 @@ internal object VRGLShaders {
             if (tc.x < 0.0 || tc.x > 1.0 || tc.y < 0.0 || tc.y > 1.0) {
                 color = vec4(0.0, 0.0, 0.0, 1.0);
             } else {
-                if (uIsVideo == 1) {
-                    color = texture2D(uSamplerVideo, tc);
-                } else {
-                    color = texture2D(uSamplerImage, tc);
+                color = sampleSource(tc);
+            }
+
+            // 隔帧低分辨率定位出的马赛克 ROI（uMosaicRect = u0,v0,u1,v1）：
+            // 框外零采样保持原片锐度，框内做紧凑高斯基平滑并按边界距离做 GLSL 羽化贴回。
+            if (uMosaicSoften > 0.01 && uMosaicRect.z > uMosaicRect.x &&
+                tc.x >= uMosaicRect.x && tc.x <= uMosaicRect.z &&
+                tc.y >= uMosaicRect.y && tc.y <= uMosaicRect.w) {
+                float distToEdge = min(
+                    min(tc.x - uMosaicRect.x, uMosaicRect.z - tc.x),
+                    min(tc.y - uMosaicRect.y, uMosaicRect.w - tc.y)
+                );
+                float feather = smoothstep(0.0, 0.035, distToEdge);
+                if (feather > 0.005) {
+                    float lvl = clamp(uMosaicSoften, 0.0, 1.0);
+                    vec2 srcStep = max(uSourceTexel, vec2(1e-5));
+                    vec2 rad = srcStep * mix(4.0, 20.0, lvl);
+                    vec2 sIn = rad * 0.45;
+                    vec2 sDiag = rad * 0.707;
+
+                    vec3 cL1 = sampleSource(tc - vec2(sIn.x, 0.0)).rgb;
+                    vec3 cR1 = sampleSource(tc + vec2(sIn.x, 0.0)).rgb;
+                    vec3 cU1 = sampleSource(tc - vec2(0.0, sIn.y)).rgb;
+                    vec3 cD1 = sampleSource(tc + vec2(0.0, sIn.y)).rgb;
+
+                    vec3 cL2 = sampleSource(tc - vec2(rad.x, 0.0)).rgb;
+                    vec3 cR2 = sampleSource(tc + vec2(rad.x, 0.0)).rgb;
+                    vec3 cU2 = sampleSource(tc - vec2(0.0, rad.y)).rgb;
+                    vec3 cD2 = sampleSource(tc + vec2(0.0, rad.y)).rgb;
+
+                    vec3 cDa = sampleSource(tc + vec2( sDiag.x,  sDiag.y)).rgb;
+                    vec3 cDb = sampleSource(tc + vec2(-sDiag.x,  sDiag.y)).rgb;
+                    vec3 cDc = sampleSource(tc + vec2( sDiag.x, -sDiag.y)).rgb;
+                    vec3 cDd = sampleSource(tc + vec2(-sDiag.x, -sDiag.y)).rgb;
+
+                    vec3 softColor = (
+                        color.rgb * 1.2 +
+                        (cL1 + cR1 + cU1 + cD1) * 1.0 +
+                        (cDa + cDb + cDc + cDd) * 0.85 +
+                        (cL2 + cR2 + cU2 + cD2) * 0.70
+                    ) / 11.4;
+
+                    float blend = clamp(feather * mix(0.45, 0.96, lvl), 0.0, 1.0);
+                    color.rgb = mix(color.rgb, softColor, blend);
                 }
             }
             
@@ -733,9 +784,12 @@ internal object VRGLShaders {
                 hLeftEye = GLES20.glGetUniformLocation(progId, "uLeftEye"),
                 hBeautyStrength = GLES20.glGetUniformLocation(progId, "uBeautyStrength"),
                 hTextureDetail = GLES20.glGetUniformLocation(progId, "uTextureDetail"),
+                hMosaicSoften = GLES20.glGetUniformLocation(progId, "uMosaicSoften"),
+                hMosaicRect = GLES20.glGetUniformLocation(progId, "uMosaicRect"),
                 hBrightness = GLES20.glGetUniformLocation(progId, "uBrightness"),
                 hContrast = GLES20.glGetUniformLocation(progId, "uContrast"),
                 hTexelSize = GLES20.glGetUniformLocation(progId, "uTexelSize"),
+                hSourceTexel = GLES20.glGetUniformLocation(progId, "uSourceTexel"),
                 hIsMirrored = GLES20.glGetUniformLocation(progId, "uIsMirrored"),
                 hWarpMode = GLES20.glGetUniformLocation(progId, "uWarpMode"),
                 hCurvature = GLES20.glGetUniformLocation(progId, "uCurvature"),

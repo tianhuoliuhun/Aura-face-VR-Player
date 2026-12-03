@@ -4,12 +4,30 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import kotlinx.coroutines.CoroutineScope
@@ -235,6 +253,14 @@ internal fun PlayerSettingsBeautySection(
     projectionMode: ProjectionMode,
     beautyMasterEnabled: Boolean,
     onBeautyMasterEnabledChange: (Boolean) -> Unit,
+    /* 暂时下线去马赛克功能
+    mosaicSoftenEnabled: Boolean,
+    onMosaicSoftenEnabledChange: (Boolean) -> Unit,
+    mosaicSoftenLevel: Float,
+    onMosaicSoftenLevelChange: (Float) -> Unit,
+    mosaicModelMode: Int,
+    onMosaicModelModeChange: (Int) -> Unit,
+    */
     beautyEngineType: Int,
     onBeautyEngineTypeChange: (Int) -> Unit,
     gpuPixelVrFaceBeauty: Boolean,
@@ -319,6 +345,107 @@ internal fun PlayerSettingsBeautySection(
     )
 
     val engineContext = LocalContext.current
+    /* 暂时下线去马赛克功能
+    // 马赛克柔化开关（纯 GLSL 实时去块滤波，60fps 零模型）
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.beauty_mosaic_soften),
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = stringResource(R.string.beauty_mosaic_soften_desc),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 10.sp,
+                lineHeight = 13.sp
+            )
+        }
+        AuraSwitch(
+            checked = mosaicSoftenEnabled,
+            onCheckedChange = { onMosaicSoftenEnabledChange(it); onKeepUiAlight() },
+            accentColor = accentColor
+        )
+    }
+    val mosaicScope = rememberCoroutineScope()
+    var downloadingLada by remember { mutableStateOf(false) }
+    var downloadLadaPct by remember { mutableIntStateOf(0) }
+    if (mosaicSoftenEnabled) {
+        BeautySliderItem(
+            label = stringResource(R.string.beauty_mosaic_soften_level),
+            value = mosaicSoftenLevel,
+            onValueChange = { onMosaicSoftenLevelChange(it); onKeepUiAlight() },
+            valueRange = 0f..1f,
+            accentColor = accentColor
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                MosaicNcnnDetector.MODEL_ANIME to stringResource(R.string.beauty_mosaic_model_anime),
+                MosaicNcnnDetector.MODEL_REAL to if (downloadingLada) {
+                    stringResource(R.string.beauty_mosaic_model_downloading, downloadLadaPct)
+                } else {
+                    stringResource(R.string.beauty_mosaic_model_real)
+                }
+            ).forEach { (mode, label) ->
+                val selected = mosaicModelMode == mode
+                OutlinedButton(
+                    onClick = {
+                        if (mode == MosaicNcnnDetector.MODEL_REAL &&
+                            !AudioGenderModels.isUsable(engineContext, AudioGenderModels.MOSAIC_LADA)
+                        ) {
+                            if (!downloadingLada) {
+                                downloadingLada = true
+                                downloadLadaPct = 0
+                                mosaicScope.launch {
+                                    val ok = AudioGenderModels.download(
+                                        engineContext,
+                                        AudioGenderModels.MOSAIC_LADA
+                                    ) { downloadLadaPct = it }
+                                    downloadingLada = false
+                                    if (ok) {
+                                        onMosaicModelModeChange(MosaicNcnnDetector.MODEL_REAL)
+                                        onKeepUiAlight()
+                                    } else {
+                                        Toast.makeText(
+                                            engineContext,
+                                            engineContext.getString(R.string.audio_gender_download_failed),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        } else {
+                            onMosaicModelModeChange(mode)
+                            onKeepUiAlight()
+                        }
+                    },
+                    enabled = !downloadingLada || mode == MosaicNcnnDetector.MODEL_ANIME,
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (selected) accentColor.copy(alpha = 0.28f) else Color.Transparent,
+                        contentColor = if (selected) accentColor else Color.White.copy(alpha = 0.78f)
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(label, fontSize = 11.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+    */
     BeautyEngineSection(
         accentColor = accentColor,
         engineType = beautyEngineType,

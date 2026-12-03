@@ -395,6 +395,12 @@
     <string name="beauty_status_2d">2D 모드(%1$s): 모든 미용 사용 가능. 인물 보정(얼굴 축소/큰 눈/립스틱 등)은 얼굴 인식 필요</string>
     <string name="beauty_status_3d">3D 모드(%1$s): 매끄러운 피부/미백 등 공통 효과만 적용. 2D 인물 보정은 꺼지며 2D로 전환하면 자동 복구</string>
     <string name="beauty_compare_original">미용 스위치</string>
+    <string name="beauty_mosaic_soften">모자이크 완화</string>
+    <string name="beauty_mosaic_soften_level">완화 강도</string>
+    <string name="beauty_mosaic_model_anime">애니（내장 MIT）</string>
+    <string name="beauty_mosaic_model_real">실사（Lada）</string>
+    <string name="beauty_mosaic_model_downloading">다운로드 %d%%</string>
+    <string name="beauty_mosaic_soften_desc">GLSL 실시간 디블로킹 필터로 모자이크 경계 완화 (60fps, 무모델)</string>
     <string name="beauty_compare_desc">미용은 재생 화면 전체에 적용 · 꺼진 동안에는 미용 처리를 하지 않습니다 · 스위치 상태 기억</string>
     <string name="beauty_engine_title">미용 엔진</string>
     <string name="beauty_engine_gp_limited">GPUPixel 엔진은 피부 보정 / 미백 / 얼굴 축소 / 눈 확대를 지원합니다. 메이크업 등 세부 효과는 GLSL 엔진으로 전환하세요.</string>

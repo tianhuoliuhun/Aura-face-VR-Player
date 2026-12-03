@@ -162,4 +162,27 @@ class RenderStatsTest {
         RenderStats.onFrameEnd(0L, 0, 1_000_000L)
         assertEquals("begin<=0 应被忽略", 0, RenderStats.snapshot.frames)
     }
+
+    @Test
+    fun `tracks videoFps independently from GL render fps`() {
+        // 60fps GL 渲染循环，但每 2 帧才收到 1 个新视频帧（约 30fps 视频）
+        val stepNs = (1_000_000_000.0 / 60.0).toLong()
+        var t = 1_000_000_000L
+        repeat(61) { i ->
+            val begin = t
+            val end = t + 2_000_000L
+            RenderStats.onFrameEnd(
+                beginNs = begin,
+                targetFps = 60,
+                nowNs = end,
+                isVideoFrame = (i % 2 == 0),
+                videoActive = true
+            )
+            t += stepNs
+        }
+        val s = RenderStats.snapshot
+        assertTrue(s.isVideoActive)
+        assertTrue("GL fps 应接近 60，实际 ${s.fps}", s.fps in 58..62)
+        assertTrue("videoFps 应接近 30，实际 ${s.videoFps}", s.videoFps in 28..32)
+    }
 }

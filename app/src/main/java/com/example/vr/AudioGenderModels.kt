@@ -165,6 +165,23 @@ object AudioGenderModels {
         minBytes = 10_000_000L,
     )
 
+    const val LADA_NCNN_PARAM_NAME = "lada_v4_fast.ncnn.param"
+    const val LADA_NCNN_BIN_NAME = "lada_v4_fast.ncnn.bin"
+
+    /**
+     * 真人马赛克检测权重（Lada v4 fast YOLO11n-seg，320×320 NCNN FP16，约 5.3MB）。
+     * 按需下载到私有目录，不打入 APK。
+     */
+    val MOSAIC_LADA = ModelSpec(
+        id = "mosaic_lada",
+        displayName = "Lada v4 fast（真人马赛克检测）",
+        url = "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/mosaic-detect-ncnn-v1/lada_v4_fast_ncnn.zip",
+        archive = true,
+        fileName = LADA_NCNN_BIN_NAME,
+        approxMb = 6,
+        minBytes = 4_000_000L,
+    )
+
     val ALL: List<ModelSpec> = listOf(VAD, SEGMENTATION, EMBEDDING, GENDER)
 
     // ------------------------------------------------------------------ 路径
@@ -182,9 +199,20 @@ object AudioGenderModels {
         return if (ok) param to bin else null
     }
 
-    fun isReady(context: Context, spec: ModelSpec): Boolean =
-        if (spec.id == MDX_NCNN.id) mdxNcnnFiles(context) != null
-        else fileOf(context, spec).let { it.isFile && it.length() > 0L }
+    fun ladaNcnnFiles(context: Context): Pair<File, File>? {
+        val d = dir(context)
+        val param = File(d, LADA_NCNN_PARAM_NAME)
+        val bin = File(d, LADA_NCNN_BIN_NAME)
+        val ok = param.isFile && param.length() >= 4_000L && param.canRead() &&
+            bin.isFile && bin.length() >= MOSAIC_LADA.minBytes && bin.canRead()
+        return if (ok) param to bin else null
+    }
+
+    fun isReady(context: Context, spec: ModelSpec): Boolean = when (spec.id) {
+        MDX_NCNN.id -> mdxNcnnFiles(context) != null
+        MOSAIC_LADA.id -> ladaNcnnFiles(context) != null
+        else -> fileOf(context, spec).let { it.isFile && it.length() > 0L }
+    }
 
     /**
      * 文件是否**可用**（存在、足够大、可读）—— 比 [isReady] 更严格。
@@ -195,6 +223,7 @@ object AudioGenderModels {
      */
     fun isUsable(context: Context, spec: ModelSpec): Boolean {
         if (spec.id == MDX_NCNN.id) return mdxNcnnFiles(context) != null
+        if (spec.id == MOSAIC_LADA.id) return ladaNcnnFiles(context) != null
         val f = fileOf(context, spec)
         return f.isFile && f.length() >= spec.minBytes && f.canRead()
     }

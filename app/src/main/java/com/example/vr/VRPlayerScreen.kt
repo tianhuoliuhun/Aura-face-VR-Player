@@ -144,15 +144,9 @@ fun VRPlayerScreen(
     // 画展廊」(2:1)。这张**必须**配 VR_360 球面投影才是一幅可环视的画廊；用 STANDARD 平面
     // 看会被压成屏幕中间一条窄带。故默认投影随之改回 **VR_360**。
     var selectedMediaItem by remember { mutableStateOf(DemoMediaProvider.demoMediaList[0]) }
+    // 打开软件默认不播放视频时固定以 360° 全景 + 常规 2D 模式启动（与内置 360° 演示图匹配）
     var projectionMode by remember {
-        mutableStateOf(
-            if (isMemoryModeEnabled) {
-                val modeId = prefs.getInt("projection_mode", ProjectionMode.VR_360.id)
-                ProjectionMode.values().firstOrNull { it.id == modeId } ?: ProjectionMode.VR_360
-            } else {
-                ProjectionMode.VR_360
-            }
-        )
+        mutableStateOf(ProjectionMode.VR_360)
     }
     // 智能投影自动识别（8/1 功能）：False until the user explicitly picks a projection mode.
     // Smart auto-detection (2D video -> STANDARD, 2:1 panorama -> VR_360) only applies
@@ -173,14 +167,7 @@ fun VRPlayerScreen(
         mutableIntStateOf(prefs.getInt("force_video_type", 0))
     }
     var stereoMode by remember {
-        mutableStateOf(
-            if (isMemoryModeEnabled) {
-                val modeId = prefs.getInt("stereo_mode", StereoMode.MONO.id)
-                StereoMode.values().firstOrNull { it.id == modeId } ?: StereoMode.MONO
-            } else {
-                StereoMode.MONO
-            }
-        )
+        mutableStateOf(StereoMode.MONO)
     }
 
     // Beauty and picture adjustments
@@ -205,6 +192,17 @@ fun VRPlayerScreen(
     var beautyMasterEnabled by remember {
         mutableStateOf(prefs.getBoolean("beauty_master_enabled", false))
     }
+    /* 暂时下线去马赛克功能
+    var mosaicSoftenEnabled by remember {
+        mutableStateOf(prefs.getBoolean("beauty_mosaic_soften", false))
+    }
+    var mosaicSoftenLevel by remember {
+        mutableFloatStateOf(prefs.getFloat("beauty_mosaic_soften_level", 0.6f))
+    }
+    var mosaicModelMode by remember {
+        mutableIntStateOf(prefs.getInt("beauty_mosaic_model_mode", MosaicNcnnDetector.MODEL_ANIME))
+    }
+    */
     // v2.0.160：美颜引擎（0 = GLSL 内置，1 = GPUPixel）。
     // v2.6.22（美颜审查 P1-4）：**参数已统一** —— 原先这里另有 beautyGpSmooth / beautyGpWhite /
     // beautyGpSlim / beautyGpEyeZoom 四个独立 state（prefs 前缀 beauty_gp_*），
@@ -1254,6 +1252,11 @@ fun VRPlayerScreen(
         beautyLevel,
         beautyTextureDetail,
         beautyMasterEnabled,
+        /* 暂时下线去马赛克功能
+        mosaicSoftenEnabled,
+        mosaicSoftenLevel,
+        mosaicModelMode,
+        */
         beautyEngineType,
         gpuPixelVrFaceBeauty,
         gpuPixelHalfResBeauty,
@@ -1369,6 +1372,11 @@ fun VRPlayerScreen(
             // v2.4.35（#13）：美颜参数与记忆模式解耦 —— 以下美颜 key 始终落盘，不受 isMemoryModeEnabled 影响
             putInt("beauty_engine_type", beautyEngineType)
             putBoolean("beauty_master_enabled", beautyMasterEnabled)
+            /* 暂时下线去马赛克功能
+            putBoolean("beauty_mosaic_soften", mosaicSoftenEnabled)
+            putFloat("beauty_mosaic_soften_level", mosaicSoftenLevel)
+            putInt("beauty_mosaic_model_mode", mosaicModelMode)
+            */
             putFloat("beauty_level", beautyLevel)
             putFloat("beauty_texture_detail", beautyTextureDetail)
             putBoolean("beauty_gp_vr_face", gpuPixelVrFaceBeauty)
@@ -3433,6 +3441,11 @@ fun VRPlayerScreen(
                 view.renderer.beautyLevel = beautyLevel
                 view.renderer.beautyTextureDetail = beautyTextureDetail
                 view.renderer.beautyMasterEnabled = beautyMasterEnabled
+                /* 暂时下线去马赛克功能
+                view.renderer.mosaicSoftenEnabled = mosaicSoftenEnabled
+                view.renderer.mosaicSoftenLevel = mosaicSoftenLevel
+                view.renderer.mosaicModelMode = mosaicModelMode
+                */
                 view.renderer.beautyEngineType = beautyEngineType
                 view.renderer.gpuPixelVrFaceBeauty = gpuPixelVrFaceBeauty
                 view.renderer.gpuPixelHalfResBeauty = gpuPixelHalfResBeauty
@@ -4391,6 +4404,14 @@ fun VRPlayerScreen(
                     projectionMode = projectionMode,
                     beautyMasterEnabled = beautyMasterEnabled,
                     onBeautyMasterEnabledChange = { beautyMasterEnabled = it },
+                    /* 暂时下线去马赛克功能
+                    mosaicSoftenEnabled = mosaicSoftenEnabled,
+                    onMosaicSoftenEnabledChange = { mosaicSoftenEnabled = it },
+                    mosaicSoftenLevel = mosaicSoftenLevel,
+                    onMosaicSoftenLevelChange = { mosaicSoftenLevel = it },
+                    mosaicModelMode = mosaicModelMode,
+                    onMosaicModelModeChange = { mosaicModelMode = it },
+                    */
                     beautyEngineType = beautyEngineType,
                     onBeautyEngineTypeChange = { beautyEngineType = it },
                     gpuPixelVrFaceBeauty = gpuPixelVrFaceBeauty,

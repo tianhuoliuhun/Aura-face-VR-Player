@@ -171,14 +171,35 @@ internal object VRPlayerTrackAndAsrOps {
         isSoftwareDecoding: Boolean,
         onInfoReady: (String) -> Unit,
     ) {
-        val uriStr = selectedMediaItem.uri ?: return
+        val uriStr = selectedMediaItem.uri
         val title = selectedMediaItem.title
         val sb = StringBuilder()
         sb.append(context.getString(R.string.info_file, displayName))
         if (title != null && title != displayName) {
             sb.append(context.getString(R.string.info_title, title))
         }
+        if (uriStr == null) {
+            onInfoReady(sb.toString())
+            return
+        }
         var gotAny = false
+        val playerVideoInfo = currentVideoInfo(playerInstance, Uri.parse(uriStr), isSoftwareDecoding)
+        if (playerVideoInfo != null) {
+            gotAny = true
+            if (playerVideoInfo.width > 0 && playerVideoInfo.height > 0) {
+                sb.append(context.getString(R.string.info_resolution, playerVideoInfo.width, playerVideoInfo.height))
+            }
+            if (!playerVideoInfo.videoCodec.isNullOrBlank()) {
+                sb.append(context.getString(R.string.info_video_codec, playerVideoInfo.videoCodec))
+            }
+            if (playerVideoInfo.frameRate > 0.0) {
+                sb.append(context.getString(R.string.info_fps, playerVideoInfo.frameRate.toFloat()))
+            }
+            val bps = if (playerVideoInfo.videoBitrate > 0L) playerVideoInfo.videoBitrate else playerVideoInfo.totalBitrate
+            if (bps > 0L) {
+                sb.append(context.getString(R.string.info_bitrate, (bps / 1000L).toInt()))
+            }
+        }
         playerInstance?.exo?.let { p ->
             try {
                 val dur = p.duration
@@ -193,12 +214,18 @@ internal object VRPlayerTrackAndAsrOps {
                         val f = g.mediaTrackGroup.getFormat(0)
                         val mime = f.sampleMimeType ?: context.getString(R.string.unknown)
                         if (mime.startsWith("video/")) {
-                            if (f.width > 0 && f.height > 0) {
+                            if (f.width > 0 && f.height > 0 && !sb.contains(context.getString(R.string.label_resolution))) {
                                 sb.append(context.getString(R.string.info_resolution, f.width, f.height))
                             }
-                            sb.append(context.getString(R.string.info_video_codec, mime))
-                            if (f.frameRate > 0f) sb.append(context.getString(R.string.info_fps, f.frameRate))
-                            if (f.bitrate > 0) sb.append(context.getString(R.string.info_bitrate, f.bitrate / 1000))
+                            if (!sb.contains(context.getString(R.string.label_codec))) {
+                                sb.append(context.getString(R.string.info_video_codec, mime))
+                            }
+                            if (f.frameRate > 0f && !sb.contains(context.getString(R.string.label_fps))) {
+                                sb.append(context.getString(R.string.info_fps, f.frameRate))
+                            }
+                            if (f.bitrate > 0 && !sb.contains(context.getString(R.string.label_bitrate))) {
+                                sb.append(context.getString(R.string.info_bitrate, f.bitrate / 1000))
+                            }
                         } else if (mime.startsWith("audio/")) {
                             sb.append("音轨: $mime ${f.language ?: ""}\n")
                         } else {
@@ -206,11 +233,18 @@ internal object VRPlayerTrackAndAsrOps {
                         }
                     }
                 }
-                sb.append("解码: ${if (isSoftwareDecoding) "软件" else context.getString(R.string.info_hw)}\n")
             } catch (e: Exception) {
                 Log.e("VRPlayerScreen", "video info player read failed", e)
             }
         }
+        if (playerInstance != null) {
+            sb.append("解码: ${if (isSoftwareDecoding) "软件" else context.getString(R.string.info_hw)}\n")
+        }
+        // 先立即弹出已有信息，避免 MediaMetadataRetriever 在网络流/SMB 上阻塞导致点不开
+        onInfoReady(sb.toString())
+
+        val isLocalUri = uriStr.startsWith("content://") || uriStr.startsWith("file://")
+        if (!isLocalUri) return
 
         scope.launch(Dispatchers.IO) {
             var retriever: MediaMetadataRetriever? = null
