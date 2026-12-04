@@ -77,6 +77,8 @@ class RealtimeSubtitleEngine(private val context: Context) {
          * 长度处理，不受窗口变大影响。
          */
         private const val DECODE_WINDOW_MS = 60_000L
+        /** 尚未产出任何字幕时的首窗上限（20s），加速首条字幕出现 */
+        private const val FIRST_WINDOW_MS = 20_000L
 
         /** 预读窗口（文档推荐 10–15 秒）：太短会被偶发卡顿打断，太长拖动后做无用功 */
         private const val LOOKAHEAD_DEFAULT_MS = 12_000L
@@ -456,7 +458,7 @@ class RealtimeSubtitleEngine(private val context: Context) {
             while (attempts < 3) {
                 attempts++
                 result = try {
-                    processWindow(t, r, vad, winFrom, winTo)
+                    processWindow(t, r, vad, winFrom, winTo, myGen)
                 } catch (e: Exception) {
                     Log.w(TAG, "窗口 ${winFrom}~${winTo}ms 处理抛异常（第${attempts}次）: ${e.message}")
                     WindowProcessResult.Failed(e)
@@ -601,30 +603,26 @@ class RealtimeSubtitleEngine(private val context: Context) {
         val nearStart = (cur - BACKFILL_BEFORE_MS).coerceAtLeast(0L)
         val nearEnd = (cur + lookaheadMs).coerceAtMost(endMs)
 
-        // 1) 当前点附近（含前方 5 秒回补）
-        firstGapIn(nearStart, nearEnd)?.let { return@synchronized it }
-        // 2) 当前点之后
-        firstGapIn(nearEnd, endMs)?.let { return@synchronized it }
+        // 1) 当前点附近（含前方 5 秒回补，天然 ≤ ~17-25s）
+        firstGapIn(nearStart, nearEnd, minOf(FIRST_WINDOW_MS, DECODE_WINDOW_MS))?.let { return@synchronized it }
+        // 2) 当前点之后（尚未产出任何字幕时先用 20s 首窗快速出字，之后用 60s 吞吐窗）
+        val aheadWin = if (!producedAnyCue) FIRST_WINDOW_MS else DECODE_WINDOW_MS
+        firstGapIn(nearEnd, endMs, aheadWin)?.let { return@synchronized it }
         // 3) 其他：片头 → 当前点前
-        firstGapIn(0L, nearStart)?.let { return@synchronized it }
+        firstGapIn(0L, nearStart, DECODE_WINDOW_MS)?.let { return@synchronized it }
         return@synchronized null
     }
 
-    /** 在 [fromMs, toMs) 内找第一个未被扫描的子区间（长度 ≤ 一个解码窗口） */
-    private fun firstGapIn(fromMs: Long, toMs: Long): LongRange? = synchronized(scanLock) {
+    /** 在 [fromMs, toMs) 内找第一个未被扫描的子区间（长度 ≤ [maxWindowMs]） */
+    private fun firstGapIn(fromMs: Long, toMs: Long, maxWindowMs: Long = DECODE_WINDOW_MS): LongRange? = synchronized(scanLock) {
         if (fromMs >= toMs) return@synchronized null
         var pos = fromMs
         var guard = 0
         while (pos < toMs && guard++ < 10_000) {
-            // v2.0.135 修 1ms 滑移：scannedRanges 存的是 [first, last]（last=末毫秒，闭区间），
-            // 旧代码匹配条件用 pos < it.last 且跳转用 pos = hit.last，导致每个已扫描区间的
-            // 最后一毫秒永远被当成新 gap 返回——每个窗口都重复解码上窗末尾 1ms（logcat 实证：
-            // 窗口首尾 16122~18081 / 18080~19906 重叠）。正确：命中判定含 last，跳到 last+1。
-            // v2.4.23：失败窗口（failedRanges）同样视为已覆盖，不再重试。
             val hit = scannedRanges.firstOrNull { pos >= it.first && pos <= it.last }
                 ?: failedRanges.firstOrNull { pos >= it.first && pos <= it.last }
             if (hit == null) {
-                val len = minOf(DECODE_WINDOW_MS, toMs - pos)
+                val len = minOf(maxWindowMs, toMs - pos)
                 if (len <= 0L) return@synchronized null
                 return@synchronized (pos until (pos + len))
             }
@@ -749,7 +747,8 @@ class RealtimeSubtitleEngine(private val context: Context) {
         r: SegmentRecognizer,
         vad: com.k2fsa.sherpa.onnx.Vad?,
         fromMs: Long,
-        toMs: Long
+        toMs: Long,
+        myGen: Long
     ): WindowProcessResult {
         val decoded = withContext(Dispatchers.Default) {
             try {
@@ -764,21 +763,25 @@ class RealtimeSubtitleEngine(private val context: Context) {
         if (samples.isEmpty()) return WindowProcessResult.Empty
 
         // samples 已被重采样为 16k 单声道；ptsBaseMs 是首样本的绝对时间
-        val cues = withContext(Dispatchers.Default) {
+        var emittedAny = false
+        val ok = withContext(Dispatchers.Default) {
             try {
-                recognizeSegments(samples, decoded.ptsBaseMs, r, vad)
+                recognizeSegments(samples, decoded.ptsBaseMs, r, vad) { segCues ->
+                    if (myGen == generation && segCues.isNotEmpty()) {
+                        emittedAny = true
+                        producedAnyCue = true
+                        cache.putAll(segCues)
+                        listener?.onCuesUpdated(cache.snapshot())
+                    }
+                }
+                true
             } catch (e: Throwable) {
                 Log.w(TAG, "recognize window failed: ${e.message}")
-                return@withContext null
+                false
             }
-        } ?: return WindowProcessResult.Failed(Exception("recognizeSegments threw", null))
-
-        if (cues.isEmpty()) return WindowProcessResult.Empty
-
-        producedAnyCue = true
-        cache.putAll(cues)
-        listener?.onCuesUpdated(cache.snapshot())
-        return WindowProcessResult.Success
+        }
+        if (!ok) return WindowProcessResult.Failed(Exception("recognizeSegments threw", null))
+        return if (emittedAny) WindowProcessResult.Success else WindowProcessResult.Empty
     }
 
     // ==================== VAD 分段 + 识别 ====================
@@ -787,23 +790,19 @@ class RealtimeSubtitleEngine(private val context: Context) {
         samples: FloatArray,
         ptsBaseMs: Long,
         r: SegmentRecognizer,
-        vad: com.k2fsa.sherpa.onnx.Vad?
-    ): List<SubtitleCue> {
-        // v127：优先用 Silero VAD（方案文档指定，629KB 模型已内置 assets）。
-        // 它比能量阈值更抗音乐/噪声干扰，且能自动处理静音切分。
-        // VAD 实例由引擎创建并复用（native 对象，不宜每窗口重建）；
-        // 模型缺失或初始化失败时回退能量 VAD，保证功能不因单个组件失效而整体不可用。
-        return if (vad != null) {
+        vad: com.k2fsa.sherpa.onnx.Vad?,
+        onSegmentCues: (List<SubtitleCue>) -> Unit
+    ) {
+        if (vad != null) {
             try {
                 vad.reset()   // 每个解码窗口是独立片段（seek 后时基不同），必须清空状态
-                recognizeSegmentsWithSilero(samples, ptsBaseMs, r, vad)
+                recognizeSegmentsWithSilero(samples, ptsBaseMs, r, vad, onSegmentCues)
+                return
             } catch (e: Throwable) {
                 Log.w(TAG, "Silero VAD 分段失败（${e.message}），本窗口回退能量 VAD")
-                recognizeSegmentsByEnergy(samples, ptsBaseMs, r)
             }
-        } else {
-            recognizeSegmentsByEnergy(samples, ptsBaseMs, r)
         }
+        recognizeSegmentsByEnergy(samples, ptsBaseMs, r, onSegmentCues)
     }
 
     /** 构造 Silero VAD（模型内置在 assets，首次使用时复制到 filesDir 供 native 读取） */
@@ -842,22 +841,19 @@ class RealtimeSubtitleEngine(private val context: Context) {
         null
     }
 
-    /** 用 Silero VAD 切分并逐段识别 */
+    /** 用 Silero VAD 切分并逐段流式识别上屏 */
     private fun recognizeSegmentsWithSilero(
         samples: FloatArray,
         ptsBaseMs: Long,
         r: SegmentRecognizer,
-        vad: com.k2fsa.sherpa.onnx.Vad
-    ): List<SubtitleCue> {
-        val out = ArrayList<SubtitleCue>()
-        // 按 512 样本窗口喂入（Silero 要求固定窗口）
+        vad: com.k2fsa.sherpa.onnx.Vad,
+        onSegmentCues: (List<SubtitleCue>) -> Unit
+    ) {
+        var emittedCount = 0
+        // 复用固定 512 样本窗口，避免 60 秒窗口内循环分配近两千个小数组
+        val win = FloatArray(512)
         var i = 0
-        while (i + 512 <= samples.size) {
-            val win = FloatArray(512)
-            System.arraycopy(samples, i, win, 0, 512)
-            vad.acceptWaveform(win)
-            i += 512
-            // 取走已完成（尾部静音已达阈值）的语音段
+        fun emitReadySegments() {
             while (!vad.empty()) {
                 val seg = vad.front()
                 val text = try {
@@ -867,42 +863,37 @@ class RealtimeSubtitleEngine(private val context: Context) {
                     ""
                 }
                 if (text.isNotBlank()) {
-                    // seg.start 是该段首样本在本次输入中的索引 → 换算成绝对时间
                     val startMs = ptsBaseMs + seg.start * 1000L / SAMPLE_RATE
                     val endMs = startMs + seg.samples.size * 1000L / SAMPLE_RATE
-                    for (p in splitLongSentence(text, startMs.coerceAtLeast(0L), endMs)) {
-                        out.add(SubtitleCue(out.size + 1, p.startMs, p.endMs, p.text))
+                    val segCues = splitLongSentence(text, startMs.coerceAtLeast(0L), endMs).map { p ->
+                        SubtitleCue(++emittedCount, p.startMs, p.endMs, p.text)
                     }
+                    if (segCues.isNotEmpty()) onSegmentCues(segCues)
                 }
                 vad.pop()
             }
         }
+        while (i + 512 <= samples.size) {
+            System.arraycopy(samples, i, win, 0, 512)
+            vad.acceptWaveform(win)
+            i += 512
+            emitReadySegments()
+        }
         // 收尾：把尾部未闭合的语音段也处理掉
         try {
             vad.flush()
-            while (!vad.empty()) {
-                val seg = vad.front()
-                val text = try { r.recognize(seg.samples) } catch (_: Exception) { "" }
-                if (text.isNotBlank()) {
-                    val startMs = ptsBaseMs + seg.start * 1000L / SAMPLE_RATE
-                    val endMs = startMs + seg.samples.size * 1000L / SAMPLE_RATE
-                    for (p in splitLongSentence(text, startMs.coerceAtLeast(0L), endMs)) {
-                        out.add(SubtitleCue(out.size + 1, p.startMs, p.endMs, p.text))
-                    }
-                }
-                vad.pop()
-            }
+            emitReadySegments()
         } catch (_: Exception) {}
-        return out
     }
 
     /** 回退方案：能量阈值 VAD（与 v122 整片转写同口径） */
     private fun recognizeSegmentsByEnergy(
         samples: FloatArray,
         ptsBaseMs: Long,
-        r: SegmentRecognizer
-    ): List<SubtitleCue> {
-        val out = ArrayList<SubtitleCue>()
+        r: SegmentRecognizer,
+        onSegmentCues: (List<SubtitleCue>) -> Unit
+    ) {
+        var emittedCount = 0
         val pending = ArrayList<Float>(SAMPLE_RATE * 30)
         var segStartMs = ptsBaseMs
         var segEndMs = ptsBaseMs
@@ -922,9 +913,10 @@ class RealtimeSubtitleEngine(private val context: Context) {
                 ""
             }
             if (text.isNotBlank()) {
-                for (p in splitLongSentence(text, segStartMs, endMs)) {
-                    out.add(SubtitleCue(out.size + 1, p.startMs, p.endMs, p.text))
+                val segCues = splitLongSentence(text, segStartMs, endMs).map { p ->
+                    SubtitleCue(++emittedCount, p.startMs, p.endMs, p.text)
                 }
+                if (segCues.isNotEmpty()) onSegmentCues(segCues)
             }
         }
 
@@ -961,7 +953,6 @@ class RealtimeSubtitleEngine(private val context: Context) {
             }
         }
         flush(segEndMs)
-        return out
     }
 
     // ==================== 长句切分（与整片转写同口径）====================

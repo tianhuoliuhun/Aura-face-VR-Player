@@ -2,6 +2,7 @@ package com.example.vr
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,82 @@ import com.example.R
  *               全靠写模型选择来触发识别器重建）
  * @param compact true = 悬浮窗等窄容器（字号/内距更小）
  */
+/**
+ * 同语言多模型切换条：当当前语言存在 ≥2 个候选模型时（如中/日/韩/粤/英），
+ * 直接在语言/状态附近展示可切换的模型，不必切到「按模型」视角才能换模型。
+ */
+@Composable
+fun AsrLanguageModelSwitcher(
+    context: Context,
+    sherpaLangCode: String,
+    activeModelId: String,
+    accentColor: Color,
+    accentOnColor: Color,
+    onSelectModel: (String) -> Unit,
+    onUserInteraction: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val candidates = remember(sherpaLangCode, SherpaAsrManager.modelChoiceVersion, SherpaAsrManager.isModelDownloading) {
+        SherpaAsrManager.modelCandidatesFor(context, sherpaLangCode)
+    }
+    if (candidates.size <= 1) return
+
+    val titleSp = if (compact) 9.sp else 10.sp
+    val chipSp = if (compact) 8.sp else 9.sp
+    val chipPadV = if (compact) 5.dp else 6.dp
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = stringResource(R.string.asr_model_pick),
+            color = Color.White.copy(alpha = 0.65f),
+            fontSize = titleSp,
+            fontWeight = FontWeight.SemiBold
+        )
+        candidates.chunked(2).forEach { rowCands ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                rowCands.forEach { cand ->
+                    val sel = cand.id == activeModelId
+                    val ext = AsrExtModels.ALL.firstOrNull { it.dirName == cand.id }
+                    val ready = ext?.let { SherpaAsrManager.isExtModelReady(context, it) } ?: false
+                    val statusMark = if (ready) "✓" else "${cand.sizeMb}MB"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (sel) accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                            .border(
+                                width = 1.dp,
+                                color = if (sel) accentColor else Color.White.copy(alpha = 0.10f),
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .clickable {
+                                onUserInteraction()
+                                onSelectModel(cand.id)
+                            }
+                            .padding(horizontal = 8.dp, vertical = chipPadV),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${cand.label} · $statusMark",
+                            color = if (sel) accentColor else Color.White.copy(alpha = 0.85f),
+                            fontSize = chipSp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (rowCands.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun AsrLanguageChips(
     context: Context,
@@ -159,7 +236,7 @@ fun AsrLanguageChips(
                     // 同一语言有多个模型候选时（如英语 = 内置 / FastConformer / Parakeet v3），
                     // 「按分类」视角只显示**首选**那条，避免「英语1 / 英语2 / 英语3」并排的重复观感；
                     // 想换模型请切到「按模型」视角（那里保留全部候选，本来就是对比用的）。
-                    val deduped = dedupeKeepPreferred(langs)
+                    val deduped = dedupeKeepPreferred(context, langs)
                     // 组内超过一个语区时加**语区小标题**分段 ——
                     // 「下载模型语言」可能有 40+ 个 chip，不分段就是一长串找不到目标。
                     val subGroups = deduped.groupBy { it.group }.entries.sortedBy { it.key.sortOrder }
@@ -192,17 +269,33 @@ fun AsrLanguageChips(
             }
         } else {
             // ================= 按模型分组（多模型对比视角） =================
-            // 一个模型一组：它能识别哪些语言、模型多大 —— 点语言即选模型，一步完成。
+            // 一个模型一组：它能识别哪些语言、模型多大、是否已下载 —— 点语言即选模型，一步完成。
             SherpaAsrManager.groupedByModel().forEach { (modelId, langs) ->
+                val ext = AsrExtModels.ALL.firstOrNull { it.dirName == modelId }
+                val ready = ext?.let { SherpaAsrManager.isExtModelReady(context, it) } ?: false
+                val sizeLabel = ext?.let { "${it.sizeMb}MB" } ?: ""
+                val statusLabel = if (ready) stringResource(R.string.asr_ready) else sizeLabel
                 Column(verticalArrangement = Arrangement.spacedBy(rowGap)) {
-                    Text(
-                        // v2.1.224：显示友好名而不是原始 dirName
-                        //（原样会显示成 dolphin-base-ctc-multi-lang-int8 这种极长的目录名）
-                        text = "▸ " + AsrExtModels.friendlyModelName(modelId) + "  ·  ${langs.size}",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = titleSp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "▸ " + AsrExtModels.friendlyModelName(modelId) + "  ·  ${langs.size}",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = titleSp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (statusLabel.isNotEmpty()) {
+                            Text(
+                                text = statusLabel,
+                                color = if (ready) accentColor.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.45f),
+                                fontSize = subTitleSp,
+                                fontWeight = if (ready) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
                     ChipGrid(
                         langs = langs,
                         columns = columns,
@@ -233,11 +326,19 @@ fun AsrLanguageChips(
  * 同时把「只剩一条」的语言上的序号后缀去掉（原本是给「英语1/2/3」区分用的，
  * 只剩一条时还挂着「1」反而像是残缺）。
  */
-private fun dedupeKeepPreferred(langs: List<SherpaAsrManager.SherpaLang>): List<SherpaAsrManager.SherpaLang> {
-    fun rank(l: SherpaAsrManager.SherpaLang): Int = when {
-        l.modelId == null || l.modelId == "builtin" -> 0
-        l.modelId == AsrExtModels.DOLPHIN_DIR -> 1
-        else -> 2
+private fun dedupeKeepPreferred(
+    context: Context,
+    langs: List<SherpaAsrManager.SherpaLang>
+): List<SherpaAsrManager.SherpaLang> {
+    fun rank(l: SherpaAsrManager.SherpaLang): Int {
+        val ext = l.modelId?.let { id -> AsrExtModels.ALL.firstOrNull { it.dirName == id } }
+        val readyBonus = if (ext != null && SherpaAsrManager.isExtModelReady(context, ext)) 0 else 10
+        val base = when (l.modelId) {
+            AsrExtModels.SENSE_VOICE_DIR -> 0
+            AsrExtModels.DOLPHIN_DIR, "builtin", null -> 1
+            else -> 2
+        }
+        return readyBonus + base
     }
     return langs.groupBy { it.code }.values.mapNotNull { same ->
         val picked = same.minByOrNull { rank(it) } ?: return@mapNotNull null

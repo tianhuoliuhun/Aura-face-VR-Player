@@ -11,6 +11,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -19,6 +22,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -376,11 +381,9 @@ class SubtitleTranslator(private val context: Context) {
         /** 旧版单文件缓存（迁移源）：`filesDir/translation_cache.tsv` */
         private const val LEGACY_CACHE_FILE = "translation_cache.tsv"
 
-        /** 预读翻译的前瞻窗口（秒）与单轮条数上限 */
+        /** 预读翻译的前瞻窗口（秒）与单轮条数上限（云端并发可拉高到 12 条，本地模型在调用处收敛到 4 条） */
         private const val PREFETCH_LOOKAHEAD_MS = 60_000L
-        // v2.4.36 审查 #2：远期预翻译单轮上限收紧到 8 条（原 20），避免一次性把大量
-        //    推理任务堆进本地引擎队列、挤掉实时字幕翻译。窗口外的条目本就在 filter 阶段丢弃。
-        private const val PREFETCH_MAX_ITEMS = 8
+        private const val PREFETCH_MAX_ITEMS = 12
 
         /**
          * MyMemory 限速常量（v2.0.144）。
@@ -1260,9 +1263,9 @@ class SubtitleTranslator(private val context: Context) {
     // Multiple calls for the same text while a request is in flight share a single HTTP request.
     private val pendingTranslations = ConcurrentHashMap<String, MutableList<(String) -> Unit>>()
 
-    // v84：并发从 2 提升到 4（LLM API 无免费限流顾虑；Bing 失败会自动重试）
-    // 允许几个并发请求，使慢行不再阻塞整条字幕队列。
-    private val translationSemaphore = Semaphore(4)
+    // 并发度 6（LLM/云端 API 并发可显著缩短整片与预读耗时；MyMemory/Pollinations/Reverso/LocalLlm 各自串行）
+    private val translationSemaphore = Semaphore(6)
+    private val thinkProbeLock = Mutex()
 
     // v2.0.144：MyMemory 专用节流器。与 translationSemaphore 不同，这里要求
     // 「串行 + 最小间隔」——MyMemory 按调用频率限流，并发连打最容易触发报错。
@@ -1313,6 +1316,11 @@ class SubtitleTranslator(private val context: Context) {
             "(KHTML, like Gecko) Chrome/122.0 Mobile Safari/537.36"
 
     private val httpClient = OkHttpClient.Builder()
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 8
+        })
+        .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
@@ -1420,7 +1428,7 @@ class SubtitleTranslator(private val context: Context) {
                 translatedText = fetchTranslation(text, targetLang)
                 if (translatedText.isNotBlank()) break
                 if (attempt < maxAttempts) {
-                    delay(1200L * attempt) // backoff: 1.2s, 3.6s
+                    delay(400L * attempt) // backoff: 0.4s, 0.8s
                 }
             }
             val listeners = synchronized(pendingTranslations) { pendingTranslations.remove(cacheKey) }
@@ -1509,13 +1517,14 @@ class SubtitleTranslator(private val context: Context) {
             }
         }
 
+        val maxAttempts = if (config.engine == TranslationEngine.LOCAL_LLM) 1 else 3
         scope.launch {
             var translated = ""
-            for (attempt in 1..3) {
+            for (attempt in 1..maxAttempts) {
                 translated = fetchTranslation(line, targetLang)
                 if (translated.isNotBlank()) break
-                if (attempt < 3) {
-                    delay(1200L * attempt)
+                if (attempt < maxAttempts) {
+                    delay(400L * attempt)
                 }
             }
             val listeners = synchronized(pendingTranslations) { pendingTranslations.remove(cacheKey) }
@@ -1549,6 +1558,12 @@ class SubtitleTranslator(private val context: Context) {
      *
      * @param maxItems 单轮最多翻译条数，防止瞬间打出上百个请求
      */
+    private fun supportsConcurrentBatch(): Boolean =
+        config.engine != TranslationEngine.LOCAL_LLM &&
+            config.engine != TranslationEngine.MYMEMORY &&
+            config.engine != TranslationEngine.POLLINATIONS &&
+            config.engine != TranslationEngine.REVERSO
+
     fun pretranslateAhead(
         cues: List<SubtitleCue>,
         cursorMs: Long,
@@ -1562,6 +1577,8 @@ class SubtitleTranslator(private val context: Context) {
         // 白白占掉并发额度，把当前这句的翻译挤到后面去。
         if (liveMode) return
         val targetLang = config.targetLanguage.code
+        val isLocalEngine = config.engine == TranslationEngine.LOCAL_LLM
+        val effectiveMaxItems = if (isLocalEngine) minOf(maxItems, 4) else maxItems
 
         // 只取游标前方窗口内、且尚未翻译的文本（去重后保持时间顺序）
         val todo = cues.asSequence()
@@ -1569,7 +1586,7 @@ class SubtitleTranslator(private val context: Context) {
             .map { it.text.trim() }
             .filter { it.isNotBlank() && !translationCache.containsKey(makeCacheKey(targetLang, it)) }
             .distinct()
-            .take(maxItems)
+            .take(effectiveMaxItems)
             .toList()
 
         if (todo.isEmpty()) return
@@ -1582,26 +1599,45 @@ class SubtitleTranslator(private val context: Context) {
         //     `JobCancellationException: StandaloneCoroutine was cancelled` 就是这个）。
         //    改为：上一轮还在跑就**直接返回**，让它安心跑完 ——
         //    结果会进 translationCache，不会白费；新一轮只处理未缓存的条目（上面的 filter 已保证）。
-        val isLocalEngine = config.engine == TranslationEngine.LOCAL_LLM
         if (isLocalEngine) {
             if (prefetchTranslationJob?.isActive == true) return
         } else {
             prefetchTranslationJob?.cancel()
         }
         prefetchTranslationJob = scope.launch {
-            for (text in todo) {
-                val key = makeCacheKey(targetLang, text)
-                if (translationCache.containsKey(key)) continue
-                try {
-                    // v2.4.36 审查 #2：远期预翻译用最低优先级，让实时字幕翻译插队
-                    val translated = fetchTranslation(text, targetLang, LocalLlmManager.PRIORITY_SUBTITLE_PRETRANSLATE)
-                    if (translated.isNotBlank()) translationCache[key] = translated
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w("SubtitleTranslator", "预读翻译失败：${e.message}")
+            if (supportsConcurrentBatch()) {
+                coroutineScope {
+                    todo.map { text ->
+                        async {
+                            if (!isActive || isSessionLimitReached) return@async
+                            val key = makeCacheKey(targetLang, text)
+                            if (translationCache.containsKey(key)) return@async
+                            try {
+                                val translated = fetchTranslation(text, targetLang, LocalLlmManager.PRIORITY_SUBTITLE_PRETRANSLATE)
+                                if (translated.isNotBlank()) translationCache[key] = translated
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w("SubtitleTranslator", "预读翻译失败：${e.message}")
+                            }
+                        }
+                    }.awaitAll()
                 }
-                if (!isActive) break
+            } else {
+                for (text in todo) {
+                    if (!isActive || isSessionLimitReached) break
+                    val key = makeCacheKey(targetLang, text)
+                    if (translationCache.containsKey(key)) continue
+                    try {
+                        // v2.4.36 审查 #2：远期预翻译用最低优先级，让实时字幕翻译插队
+                        val translated = fetchTranslation(text, targetLang, LocalLlmManager.PRIORITY_SUBTITLE_PRETRANSLATE)
+                        if (translated.isNotBlank()) translationCache[key] = translated
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("SubtitleTranslator", "预读翻译失败：${e.message}")
+                    }
+                }
             }
         }
     }
@@ -1612,41 +1648,68 @@ class SubtitleTranslator(private val context: Context) {
         batchTranslationJob?.cancel()
         batchTranslationJob = scope.launch {
             isTranslating = true
-            val total = cues.size
             val targetLang = config.targetLanguage.code
-            var doneCount = 0
+            val uniqueTexts = cues.asSequence()
+                .map { it.text.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .toList()
+            val total = uniqueTexts.size
+            if (total == 0) {
+                withContext(Dispatchers.Main) { isTranslating = false }
+                return@launch
+            }
+            val doneCounter = java.util.concurrent.atomic.AtomicInteger(0)
 
             withContext(Dispatchers.Main) {
                 statusMessage = context.getString(R.string.subtitle_batch_start, total)
             }
 
-            for (i in cues.indices) {
-                val cue = cues[i]
-                val text = cue.text.trim()
-                if (text.isBlank()) continue
-
-                val cacheKey = makeCacheKey(targetLang, text)
-                if (isSessionLimitReached) {
-                    withContext(Dispatchers.Main) {
-                        isTranslating = false
-                        statusMessage = context.getString(R.string.subtitle_session_limit, sessionLimit)
-                    }
-                    return@launch
+            if (supportsConcurrentBatch()) {
+                coroutineScope {
+                    uniqueTexts.map { text ->
+                        async {
+                            if (!isActive || isSessionLimitReached) return@async
+                            val cacheKey = makeCacheKey(targetLang, text)
+                            if (!translationCache.containsKey(cacheKey)) {
+                                val translated = fetchTranslation(text, targetLang)
+                                if (translated.isNotBlank()) {
+                                    translationCache[cacheKey] = translated
+                                }
+                            }
+                            val count = doneCounter.incrementAndGet()
+                            if (count % 5 == 0 || count == total) {
+                                withContext(Dispatchers.Main) {
+                                    statusMessage = context.getString(R.string.subtitle_translate_progress, count, total)
+                                    onProgress(count, total)
+                                }
+                            }
+                        }
+                    }.awaitAll()
                 }
-                if (!translationCache.containsKey(cacheKey)) {
-                    val translated = fetchTranslation(text, targetLang)
-                    if (translated.isNotBlank()) {
-                        translationCache[cacheKey] = translated
+            } else {
+                for (text in uniqueTexts) {
+                    if (!isActive) break
+                    val cacheKey = makeCacheKey(targetLang, text)
+                    if (isSessionLimitReached) {
+                        withContext(Dispatchers.Main) {
+                            isTranslating = false
+                            statusMessage = context.getString(R.string.subtitle_session_limit, sessionLimit)
+                        }
+                        return@launch
                     }
-                    // v84：去掉 delay(50) 限速（并发已由 Semaphore(4) 控制）
-                }
-
-                doneCount++
-                if (doneCount % 5 == 0 || doneCount == total) {
-                    val count = doneCount
-                    withContext(Dispatchers.Main) {
-                        statusMessage = context.getString(R.string.subtitle_translate_progress, count, total)
-                        onProgress(count, total)
+                    if (!translationCache.containsKey(cacheKey)) {
+                        val translated = fetchTranslation(text, targetLang)
+                        if (translated.isNotBlank()) {
+                            translationCache[cacheKey] = translated
+                        }
+                    }
+                    val count = doneCounter.incrementAndGet()
+                    if (count % 5 == 0 || count == total) {
+                        withContext(Dispatchers.Main) {
+                            statusMessage = context.getString(R.string.subtitle_translate_progress, count, total)
+                            onProgress(count, total)
+                        }
                     }
                 }
             }
@@ -2056,10 +2119,12 @@ class SubtitleTranslator(private val context: Context) {
         val model = getActiveModel()
         val langName = config.targetLanguage.displayName
 
-        // v2.6.23（可移植清单 #5）：关思考参数探测（缓存「地址+模型」，只探一次）
-        val probeIdx = cachedThinkingIndex(baseUrl, model)
-            ?: probeThinkingOff(baseUrl, model, apiKey, langName)
-                ?.also { cacheThinkingIndex(baseUrl, model, it) }
+        // v2.6.23（可移植清单 #5）：关思考参数探测（缓存「地址+模型」，并发下只探一次）
+        val probeIdx = cachedThinkingIndex(baseUrl, model) ?: thinkProbeLock.withLock {
+            cachedThinkingIndex(baseUrl, model)
+                ?: probeThinkingOff(baseUrl, model, apiKey, langName)
+                    ?.also { cacheThinkingIndex(baseUrl, model, it) }
+        }
 
         val systemPrompt = buildString {
             append("You are an expert subtitle translator. Translate the given video subtitle text accurately into $langName. Output ONLY the translated text without explanations, quotes, or markdown formatting.")
@@ -2435,7 +2500,7 @@ class SubtitleTranslator(private val context: Context) {
         val out = LocalLlmManager.complete(
             prompt = prompt,
             systemPrompt = system,
-            maxTokens = 256,
+            maxTokens = 128,
             temperature = 0f,
             priority = priority
         ) ?: return ""

@@ -492,7 +492,7 @@
     <string name="subtitle_delay">字幕の遅れ補正</string>
     <string name="subtitle_ipd">VR 両眼視差/瞳孔間距離の微調整</string>
     <string name="asr_section_title">リアルタイム字幕（エンジンとモデル）</string>
-    <string name="asr_sensevoice_bundled">Dolphin・内蔵モデル（ダウンロード不要）・40 言語 + 22 方言・言語自動判別</string>
+    <string name="asr_sensevoice_bundled">sherpa-onnx オフライン音声認識・全モデルオンデマンド取得</string>
     <string name="asr_sv_quick_title">SenseVoice-Small</string>
     <string name="asr_sv_quick_sub">中・英・日・韓・粤 · おすすめ</string>
     <string name="asr_sv_download">モデルをダウンロード（%1$d MB）</string>
@@ -660,7 +660,7 @@
     <!-- v2.0.179：LUT 分区标题 -->
     <string name="lut_group_portrait">ポートレート美顔</string>
     <string name="lut_group_style">スタイルフィルタ</string>
-    <string name="asr_status_builtin_ready">モデル内蔵、すぐ利用可能</string>
+    <string name="asr_status_builtin_ready">モデル準備完了</string>
     <string name="asr_source_downloaded">ダウンロード版（filesDir）</string>
     <string name="asr_source_assets">内蔵版（assets）</string>
     <string name="asr_source_unavailable">利用不可</string>
@@ -819,7 +819,7 @@
 <!-- v2.1.231：语言选择四项分类 -->
     <string name="asr_cat_common">よく使う言語</string>
     <string name="asr_cat_cjk_en">中日韓英</string>
-    <string name="asr_cat_builtin">内蔵モデルの言語</string>
+    <string name="asr_cat_builtin">ダウンロード済み</string>
     <string name="asr_cat_download">ダウンロードモデルの言語</string>
     <string name="asr_model_pick">モデルを選択</string>
     <string name="asr_model_multi_hint">複数のモデルが利用可能</string>
@@ -954,7 +954,7 @@
     <string name="ijk_param_hw_hint">オフ時は FFmpeg ソフトデコード（端末が対応しない形式でお試しください）</string>
     <string name="decoder_params_section">デコーダ設定（予定）</string>
     <string name="decoder_params_placeholder">このデコーダはまだ組み込まれていません。後で調整できる項目（バッファ、probe サイズ、ハードウェアデコード設定など）のための予約枠です。</string>
-    <string name="asr_no_download_needed">内蔵済み</string>
+    <string name="asr_no_download_needed">準備完了</string>
     <string name="theme_liquid_glass_26">iOS26 ガラス</string>
     <string name="danmu_enable_title">AI コメント</string>
     <string name="danmu_enable_desc">定期的に画面を解析してコメントを自動生成</string>

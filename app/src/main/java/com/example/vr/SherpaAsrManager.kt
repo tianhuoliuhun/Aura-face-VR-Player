@@ -12,7 +12,9 @@ import androidx.compose.runtime.setValue
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineDolphinModelConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
+import com.k2fsa.sherpa.onnx.OfflineParaformerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
@@ -252,8 +254,9 @@ object SherpaAsrManager {
         //    等于「英语」没有任何可用模型（选中后必然初始化失败或跑错模型）。
         //    现改指 SenseVoice（英文是其强项），与 `AsrExtModels.SENSE_VOICE_ALL` 成对。
         add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.SENSE_VOICE_DIR, suffix = "1", group = AsrExtModels.AsrLangGroup.COMMON))
-        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.FASTCONF_DIR, suffix = "2", group = AsrExtModels.AsrLangGroup.EUROPE))
-        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.PARAKEET_V3_DIR, suffix = "3", group = AsrExtModels.AsrLangGroup.EUROPE))
+        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.MOONSHINE_BASE_EN_DIR, suffix = "2", group = AsrExtModels.AsrLangGroup.COMMON))
+        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.FASTCONF_DIR, suffix = "3", group = AsrExtModels.AsrLangGroup.EUROPE))
+        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.PARAKEET_V3_DIR, suffix = "4", group = AsrExtModels.AsrLangGroup.EUROPE))
         // —— 其余扩展语言：按候选数生成 chip（多候选加序号，单候选无后缀）——
         //    en 已在上面手动处理，这里跳过；Dolphin 的 54 条与 vi/th/FastConformer 9 语在此生成。
         AsrExtModels.ALL
@@ -320,7 +323,7 @@ object SherpaAsrManager {
     enum class AsrLangCategory(@StringRes val labelRes: Int, val sortOrder: Int) {
         COMMON(R.string.asr_cat_common, 0),
         CJK_EN(R.string.asr_cat_cjk_en, 1),
-        BUILTIN(R.string.asr_cat_builtin, 2),
+        READY(R.string.asr_cat_builtin, 2),
         DOWNLOAD(R.string.asr_cat_download, 3),
     }
 
@@ -329,19 +332,21 @@ object SherpaAsrManager {
         code == "zh" || code == "yue" || code == "ja" || code == "ko" || code == "en" ||
             code.startsWith("zh_")
 
+    private fun isChipModelReady(context: Context, chip: SherpaLang): Boolean {
+        val id = chip.modelId ?: return dolphinUsable(context)
+        if (id == AsrExtModels.DOLPHIN_DIR || id == "builtin") return dolphinUsable(context)
+        val ext = AsrExtModels.ALL.firstOrNull { it.dirName == id } ?: return false
+        return isExtModelReady(context, ext)
+    }
+
     /**
      * 单个 chip 归属哪个分类（互斥，按 [AsrLangCategory] 表的顺序取第一个命中）。
-     *
-     * ⚠️ v2.6.11：**「内置」的判据从「模型是不是 Dolphin」改为「Dolphin 是否真的本地可用」**。
-     *   模型资产已从 APK 移除（改为按需下载），若仍按 `modelId` 静态判定，
-     *   这批语言会被归进「内置模型语言」组、看着像开箱即用，实际却要下载 —— 分类名误导。
-     *   现在：内置或已下载 → BUILTIN（本地已有，无需下载）；否则 → DOWNLOAD。
+     * 已下载可用的语言归入 [AsrLangCategory.READY]，其余需下载的归入 [AsrLangCategory.DOWNLOAD]。
      */
     fun categoryOf(context: Context, chip: SherpaLang): AsrLangCategory = when {
         AsrExtModels.isCommonKey(chip.code) -> AsrLangCategory.COMMON
         isCjkEnKey(chip.code) -> AsrLangCategory.CJK_EN
-        chip.modelId == AsrExtModels.DOLPHIN_DIR ->
-            if (dolphinUsable(context)) AsrLangCategory.BUILTIN else AsrLangCategory.DOWNLOAD
+        isChipModelReady(context, chip) -> AsrLangCategory.READY
         else -> AsrLangCategory.DOWNLOAD
     }
 
@@ -365,10 +370,15 @@ object SherpaAsrManager {
         sherpaLanguages.forEach { chip ->
             chip.modelId?.let { id -> byId.getOrPut(id) { mutableListOf() } += chip }
         }
-        // v2.4.31：**SenseVoice 组置顶**（提高其 UI 优先等级）——
-        // 「按模型」视角第一组就是它，不用往下翻。`sortedBy` 稳定，其余组保持原相对顺序。
+        // SenseVoice-Small 与 Dolphin 置顶，其余扩展模型保持原相对顺序
         return byId.map { (id, chips) -> id to chips }
-            .sortedBy { if (it.first == AsrExtModels.SENSE_VOICE_DIR) 0 else 1 }
+            .sortedBy {
+                when (it.first) {
+                    AsrExtModels.SENSE_VOICE_DIR -> 0
+                    AsrExtModels.DOLPHIN_DIR -> 1
+                    else -> 2
+                }
+            }
     }
 
     /**
@@ -723,33 +733,17 @@ object SherpaAsrManager {
      * 全都就绪时退回第一个（此时体积已不重要）。
      */
     fun modelInfoFor(context: Context, langKey: String): Triple<String, Int, Boolean> {
-        // v2.4.39：**用户显式选择的候选优先** —— 这是「选了 SenseVoice 仍显示 Dolphin」的根因。
-        //   此前本函数有一套自己的回退（只要该语言带内置 Dolphin 就返回 "Dolphin"），
-        //   **完全不看 modelChoiceFor**；而识别链路（resolveExtModel）是看用户选择的
-        //   → 出现「选 SenseVoice，显示 Dolphin，实际用 SenseVoice」的不一致。
         chosenExtModel(context, langKey)?.let { m ->
-            // 选中的是「已内置的 Dolphin」→ 仍按内置显示（0MB、非扩展），与旧行为一致
-            if (m.modelType == "dolphin" && dolphinAssetAvailable(context)) {
-                return Triple("Dolphin", 0, false)
-            }
-            // 名称统一走友好名（`sense-voice` → "SenseVoice"），不再往 UI 抛原始目录名
+            return Triple(AsrExtModels.friendlyModelName(m.dirName), m.sizeMb, true)
+        }
+        resolveExtModel(context, langKey)?.let { m ->
             return Triple(AsrExtModels.friendlyModelName(m.dirName), m.sizeMb, true)
         }
         val cands = AsrExtModels.candidatesByKey(langKey)
-        // 🔴 v2.6.11：Dolphin 已改为**按需下载**，这里不能再恒返回「0MB / 非扩展」。
-        //   否则 UI 认为无需下载 → 下载按钮被禁用，而 createDolphinRecognizer 又因
-        //   文件缺失返回 null → 用户卡在「模型不可用」且**没有任何下载入口**（死状态）。
         if (cands.isEmpty()) {
-            return if (dolphinUsable(context)) Triple("Dolphin", 0, false)
-            else Triple("Dolphin", dolphinModelSizeMb(), true)
+            return Triple("Dolphin", dolphinModelSizeMb(), true)
         }
-        // ⚠️ Dolphin 已内置（assets 完好）→ 直接返回「内置、0MB、非扩展下载」三态，
-        //    否则会走到下面的 pick 分支、显示成需要下载的扩展模型（且体积 99MB），
-        //    与「开箱即用」的实际体验矛盾。
-        if (cands.any { it.modelType == "dolphin" && dolphinAssetAvailable(context) }) {
-            return Triple("Dolphin", 0, false)
-        }
-        val pick = cands.firstOrNull { !isExtModelReady(context, it) } ?: cands.first()
+        val pick = cands.first()
         return Triple(AsrExtModels.friendlyModelName(pick.dirName), pick.sizeMb, true)
     }
 
@@ -833,8 +827,11 @@ object SherpaAsrManager {
      * `resolveExtModel(context, sherpaLangCode)?.dirName ?: "builtin"` ——
      * 属本项目「同一份逻辑两处登记」的头号事故源（改一处漏一处）。
      */
-    fun activeModelIdFor(context: Context, langKey: String): String =
-        resolveExtModel(context, langKey)?.dirName ?: "builtin"
+    fun activeModelIdFor(context: Context, langKey: String): String {
+        chosenExtModel(context, langKey)?.let { return it.dirName }
+        resolveExtModel(context, langKey)?.let { return it.dirName }
+        return AsrExtModels.candidatesByKey(langKey).firstOrNull()?.dirName ?: AsrExtModels.DOLPHIN_DIR
+    }
 
     fun setModelChoice(context: Context, langKey: String, modelId: String) {
         choicePrefs(context).edit().putString("asr_model_choice_$langKey", modelId).apply()
@@ -849,31 +846,14 @@ object SherpaAsrManager {
      * 用户在这里能直观看到「有哪些模型可选、各占多大体积」。
      */
     fun modelCandidatesFor(context: Context, langKey: String): List<AsrModelCandidate> {
-        val out = mutableListOf<AsrModelCandidate>()
-        // v2.1.223：Dolphin 随 APK 内置（体积 0、随包可用），因此作为「内置项」列出。
-        // ⚠️ 原来这里硬编码 `true`（意为"需下载"），是 SenseVoice 时代的残留 ——
-        //    内置化之后必须改为 assets 的实际可用性，否则 UI 会显示"需下载"却其实已内置。
-        // 🔴 v2.6.11：Dolphin 改为按需下载后，「本地已有」的判据从「有 assets」换成 [dolphinUsable]。
-        //   **未下载时不再列这条 0MB 的 builtin 项** —— 否则它会与下面 100MB 的 Dolphin
-        //   扩展项同时出现（两条同名、一条 0MB 一条 100MB），且那条 0MB 的点了也用不了。
-        val dolphinLocal = dolphinUsable(context)
-        if (langKey in BUILTIN_LANGS && dolphinLocal) {
-            out += AsrModelCandidate(
-                id = "builtin",
-                // 语义已从「随包内置」变为「本地已有（内置或已下载）」——体积 0 表示无需再下载
-                label = "Dolphin",
-                sizeMb = 0,
-                builtin = true
+        return AsrExtModels.candidatesByKey(langKey).map { ext ->
+            AsrModelCandidate(
+                id = ext.dirName,
+                label = AsrExtModels.friendlyModelName(ext.dirName),
+                sizeMb = ext.sizeMb,
+                builtin = false
             )
         }
-        // ⚠️ 本地已有（内置或已下载）时不再把 Dolphin 作为「扩展下载项」重复列出 ——
-        //    否则同一语言会出现两条 Dolphin（一条 0MB 可用、一条 100MB 需下载），自相矛盾。
-        val dolphinBundled = dolphinLocal
-        AsrExtModels.candidatesByKey(langKey).forEach { ext ->
-            if (ext.modelType == "dolphin" && dolphinBundled) return@forEach
-            out += AsrModelCandidate(ext.dirName, ext.dirName, ext.sizeMb, false)
-        }
-        return out
     }
 
     /**
@@ -1268,6 +1248,27 @@ object SherpaAsrManager {
                 "ctc" -> OfflineModelConfig(
                     nemo = OfflineNemoEncDecCtcModelConfig(model = modelPath),
                     modelType = "nemo_ctc",
+                    tokens = tokensPath,
+                    numThreads = numThreads,
+                    debug = false,
+                    provider = "cpu",
+                )
+                "paraformer" -> OfflineModelConfig(
+                    paraformer = OfflineParaformerModelConfig(model = modelPath),
+                    modelType = "paraformer",
+                    tokens = tokensPath,
+                    numThreads = numThreads,
+                    debug = false,
+                    provider = "cpu",
+                )
+                "moonshine" -> OfflineModelConfig(
+                    moonshine = OfflineMoonshineModelConfig(
+                        preprocessor = dir.resolve(m.preprocessor).absolutePath,
+                        encoder = modelPath,
+                        uncachedDecoder = dir.resolve(m.decoder).absolutePath,
+                        cachedDecoder = dir.resolve(m.cachedDecoder).absolutePath,
+                    ),
+                    modelType = "moonshine",
                     tokens = tokensPath,
                     numThreads = numThreads,
                     debug = false,

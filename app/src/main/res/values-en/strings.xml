@@ -523,7 +523,7 @@
 
     <!-- ===== batch ===== -->
     <string name="asr_section_title">Realtime subtitles (engine &amp; model)</string>
-    <string name="asr_sensevoice_bundled">Dolphin - bundled (no download) - 40 languages + 22 dialects - auto detection</string>
+    <string name="asr_sensevoice_bundled">sherpa-onnx offline ASR - all models downloaded on demand</string>
     <string name="asr_sv_quick_title">SenseVoice-Small</string>
     <string name="asr_sv_quick_sub">ZH / EN / JA / KO / YUE · Recommended</string>
     <string name="asr_sv_download">Download model (%1$d MB)</string>
@@ -693,7 +693,7 @@
     <!-- v2.0.179：LUT 分区标题 -->
     <string name="lut_group_portrait">Portrait beauty</string>
     <string name="lut_group_style">Style filters</string>
-    <string name="asr_status_builtin_ready">Model bundled, ready to use</string>
+    <string name="asr_status_builtin_ready">Model ready</string>
     <string name="asr_source_downloaded">Downloaded (filesDir)</string>
     <string name="asr_source_assets">Bundled (assets)</string>
     <string name="asr_source_unavailable">Unavailable</string>
@@ -852,7 +852,7 @@
 <!-- v2.1.231：语言选择四项分类 -->
     <string name="asr_cat_common">Common</string>
     <string name="asr_cat_cjk_en">Chinese, Japanese, Korean, English</string>
-    <string name="asr_cat_builtin">Built-in model languages</string>
+    <string name="asr_cat_builtin">Downloaded &amp; ready</string>
     <string name="asr_cat_download">Downloadable model languages</string>
     <string name="asr_model_pick">Choose model</string>
     <string name="asr_model_multi_hint">Multiple models available</string>
@@ -987,7 +987,7 @@
     <string name="ijk_param_hw_hint">Off = FFmpeg software decode (try it for formats the device rejects)</string>
     <string name="decoder_params_section">Decoder options (reserved)</string>
     <string name="decoder_params_placeholder">This backend is not wired up yet; the slot is reserved for future tuning (buffers, probe size, hardware decoding policy, etc.).</string>
-    <string name="asr_no_download_needed">Built-in</string>
+    <string name="asr_no_download_needed">Ready</string>
     <string name="theme_liquid_glass_26">iOS26 Glass</string>
     <string name="danmu_enable_title">AI Danmaku</string>
     <string name="danmu_enable_desc">Periodically analyze the frame and generate danmaku</string>

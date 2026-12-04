@@ -533,7 +533,7 @@
 
     <!-- ===== batch ===== -->
     <string name="asr_section_title">實時字幕（引擎與模型）</string>
-    <string name="asr_sensevoice_bundled">Dolphin · 內置模型（無需下載）· 40 語 + 22 方言 · 自帶語種識別</string>
+    <string name="asr_sensevoice_bundled">sherpa-onnx 離線辨識 · 全部模型按需下載</string>
     <string name="asr_sv_quick_title">SenseVoice-Small</string>
     <string name="asr_sv_quick_sub">中 / 英 / 日 / 韓 / 粵 · 推薦</string>
     <string name="asr_sv_download">下載模型（%1$d MB）</string>
@@ -703,7 +703,7 @@
     <!-- v2.0.179：LUT 分区标题 -->
     <string name="lut_group_portrait">人像美顏</string>
     <string name="lut_group_style">風格濾鏡</string>
-    <string name="asr_status_builtin_ready">模型已內置，開箱即用</string>
+    <string name="asr_status_builtin_ready">模型已就緒</string>
     <string name="asr_source_downloaded">下載版（filesDir）</string>
     <string name="asr_source_assets">內置版（assets）</string>
     <string name="asr_source_unavailable">不可用</string>
@@ -862,7 +862,7 @@
 <!-- v2.1.231：语言选择四项分类 -->
     <string name="asr_cat_common">常用語言</string>
     <string name="asr_cat_cjk_en">中日韓英</string>
-    <string name="asr_cat_builtin">內建模型語言</string>
+    <string name="asr_cat_builtin">已下載可用</string>
     <string name="asr_cat_download">下載模型的語言</string>
     <string name="asr_model_pick">選擇模型</string>
     <string name="asr_model_multi_hint">該語言有多個可用模型</string>
@@ -997,7 +997,7 @@
     <string name="ijk_param_hw_hint">關閉則用 FFmpeg 軟解（裝置不認的格式可嘗試）</string>
     <string name="decoder_params_section">解碼器參數（保留）</string>
     <string name="decoder_params_placeholder">該解碼核心尚未接入，此處為後續調整預留（緩衝區、探測尺寸、硬體解碼策略等）。</string>
-    <string name="asr_no_download_needed">已內建</string>
+    <string name="asr_no_download_needed">已就緒</string>
     <string name="theme_liquid_glass_26">iOS26 玻璃</string>
     <string name="danmu_enable_title">AI 彈幕</string>
     <string name="danmu_enable_desc">定時辨識畫面並自動產生彈幕</string>

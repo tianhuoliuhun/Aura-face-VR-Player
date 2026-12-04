@@ -80,6 +80,10 @@ data class AsrExtModel(
     val decoder: String = "",
     /** transducer 专用；CTC 下为空串 */
     val joiner: String = "",
+    /** moonshine 专用预处理器文件名 */
+    val preprocessor: String = "",
+    /** moonshine 专用带缓存解码器文件名 */
+    val cachedDecoder: String = "",
     val tokens: String,
     /**
      * tokens 的落盘目录名。默认与 [dirName] 相同；
@@ -103,7 +107,8 @@ data class AsrExtModel(
      * `ctc`（IndicConformer）、`dolphin`（Dolphin）与 `sense_voice`（SenseVoice-Small）
      * 都只有**一个** `model.onnx`，没有 encoder/decoder/joiner 三件套；transducer 家族则需要。
      */
-    val isSingleModel: Boolean get() = modelType == "ctc" || modelType == "dolphin" || modelType == "sense_voice"
+    val isSingleModel: Boolean get() =
+        modelType == "ctc" || modelType == "dolphin" || modelType == "sense_voice" || modelType == "paraformer"
 }
 
 /**
@@ -658,11 +663,81 @@ object AsrExtModels {
         )
     )
 
+    // =======================================================================
+    // 专精高精度 / 轻量扩展：日语 ReazonSpeech / 英语 Moonshine-Base / 中文 Paraformer-zh
+    // =======================================================================
+
+    const val REAZON_JA_DIR = "reazonspeech-k2-v2"
+    private const val REAZON_JA_REPO = "reazonspeech-k2-v2"
+
+    /** 日语专精模型（ReazonSpeech Zipformer int8，约 153MB，适合日语动漫/影视） */
+    val REAZON_JA = AsrExtModel(
+        key = "ja",
+        labelResId = R.string.asr_lang_ja,
+        dirName = REAZON_JA_DIR,
+        modelType = "transducer",
+        encoder = "encoder-epoch-99-avg-1.int8.onnx",
+        decoder = "decoder-epoch-99-avg-1.int8.onnx",
+        joiner = "joiner-epoch-99-avg-1.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 153,
+        files = listOf(
+            f(REAZON_JA_REPO, "encoder-epoch-99-avg-1.int8.onnx", 120_000_000L),
+            f(REAZON_JA_REPO, "decoder-epoch-99-avg-1.int8.onnx", 2_000_000L),
+            f(REAZON_JA_REPO, "joiner-epoch-99-avg-1.int8.onnx", 2_000_000L),
+            f(REAZON_JA_REPO, "tokens.txt", 30_000L)
+        )
+    )
+
+    const val MOONSHINE_BASE_EN_DIR = "moonshine-base-en-int8"
+    private const val MOONSHINE_BASE_EN_REPO = "sherpa-onnx-moonshine-base-en-int8"
+
+    /** 英语轻量高准模型（Moonshine-Base int8，约 274MB） */
+    val MOONSHINE_BASE_EN = AsrExtModel(
+        key = "en",
+        labelResId = R.string.asr_lang_en,
+        dirName = MOONSHINE_BASE_EN_DIR,
+        modelType = "moonshine",
+        encoder = "encode.int8.onnx",
+        decoder = "uncached_decode.int8.onnx",
+        preprocessor = "preprocess.onnx",
+        cachedDecoder = "cached_decode.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 274,
+        files = listOf(
+            f(MOONSHINE_BASE_EN_REPO, "preprocess.onnx", 10_000_000L),
+            f(MOONSHINE_BASE_EN_REPO, "encode.int8.onnx", 40_000_000L),
+            f(MOONSHINE_BASE_EN_REPO, "uncached_decode.int8.onnx", 100_000_000L),
+            f(MOONSHINE_BASE_EN_REPO, "cached_decode.int8.onnx", 80_000_000L),
+            f(MOONSHINE_BASE_EN_REPO, "tokens.txt", 300_000L)
+        )
+    )
+
+    const val PARAFORMER_ZH_DIR = "paraformer-zh-2024-03-09"
+    private const val PARAFORMER_ZH_REPO = "sherpa-onnx-paraformer-zh-2024-03-09"
+
+    /** 中文/中英高精度模型（Paraformer-zh int8，约 217MB） */
+    val PARAFORMER_ZH = AsrExtModel(
+        key = "zh",
+        labelResId = R.string.asr_lang_zh,
+        dirName = PARAFORMER_ZH_DIR,
+        modelType = "paraformer",
+        encoder = "model.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 217,
+        files = listOf(
+            f(PARAFORMER_ZH_REPO, "model.int8.onnx", 180_000_000L),
+            f(PARAFORMER_ZH_REPO, "tokens.txt", 50_000L)
+        )
+    )
+
     /**
      * 全部已接入的扩展模型（顺序即 UI 中的显示顺序）。
      * 语言键直接复用 `sherpa_lang_code` 取值空间。
      */
     val ALL: List<AsrExtModel> = SENSE_VOICE_ALL + listOf(
+        // 专精高精度/轻量优选
+        REAZON_JA, MOONSHINE_BASE_EN, PARAFORMER_ZH,
         // 东南亚
         VIETNAMESE, THAI,
         // 欧洲（轻量档：102MB / 10 语）
@@ -784,6 +859,9 @@ object AsrExtModels {
         modelId == "builtin" -> "Dolphin"
         modelId.startsWith("dolphin") -> "Dolphin"
         modelId.startsWith("sense-voice") -> "SenseVoice"
+        modelId.startsWith("reazonspeech") -> "ReazonSpeech 日语"
+        modelId.startsWith("moonshine") -> "Moonshine-Base"
+        modelId.startsWith("paraformer") -> "Paraformer 中文"
         modelId.startsWith("parakeet") -> "Parakeet v3"
         modelId.contains("fast-conformer") -> "FastConformer"
         modelId.contains("thai") -> "Zipformer 泰语"

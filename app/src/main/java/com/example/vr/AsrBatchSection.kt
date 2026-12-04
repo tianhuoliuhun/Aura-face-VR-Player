@@ -78,7 +78,12 @@ fun BatchTranscribeSection(
     // 下载状态在单例里，这里跟随同步以便重组
     var isDownloading by remember { mutableStateOf(SherpaAsrManager.isModelDownloading) }
 
-    LaunchedEffect(sherpaLangCode, SherpaAsrManager.isModelDownloading, SherpaAsrManager.modelDownloadProgress) {
+    LaunchedEffect(
+        sherpaLangCode,
+        SherpaAsrManager.modelChoiceVersion,
+        SherpaAsrManager.isModelDownloading,
+        SherpaAsrManager.modelDownloadProgress
+    ) {
         modelReady = SherpaAsrManager.isModelReadyFor(context, sherpaLangCode)
         downloadProgress = SherpaAsrManager.modelDownloadProgress
         isDownloading = SherpaAsrManager.isModelDownloading
@@ -112,26 +117,7 @@ fun BatchTranscribeSection(
                 )
             }
 
-            // ===== v2.4.30：SenseVoice-Small **单独列出 + 置顶**（提高 UI 优先等级）=====
-            // 为什么必须在最前面单独给一块：默认的「按分类」视角里，
-            // `dedupeKeepPreferred` 对**每种语言只显示首选一条** —— 中/日/韩/粤 的首选是
-            // **内置 Dolphin**，于是 SenseVoice 在这些语言下**在面板里根本选不到**。
-            // 这里给它一个独立入口：点语言即「切到该语言 + 选 SenseVoice」。
-            if (senseVoiceFirst) {
-                SenseVoiceQuickBlock(
-                    context = context,
-                    sherpaLangCode = sherpaLangCode,
-                    activeModelId = activeModelId,
-                    accentColor = accentColor,
-                    accentOnColor = accentOnColor,
-                    onUserInteraction = onUserInteraction,
-                    onPick = { code ->
-                        onSherpaLangCodeChange(code)
-                        SherpaAsrManager.setModelChoice(context, code, AsrExtModels.SENSE_VOICE_DIR)
-                    }
-                )
-            }
-
+            val currentModelInfo = SherpaAsrManager.modelInfoFor(context, sherpaLangCode)
             // ===== 模型状态 / 下载 =====
             Column(
                 modifier = Modifier
@@ -142,9 +128,6 @@ fun BatchTranscribeSection(
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                // v2.4.44：**文本列必须 `weight(1f)`** —— 见 ASR_ROW_GAP 的说明。
-                //   模型名可能是很长的原始 dirName（如 `dolphin-base-ctc-multi-lang-int8`），
-                //   没有 weight 时它会把末端的「下载 / 更新」按钮挤出可视区。
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -155,8 +138,7 @@ fun BatchTranscribeSection(
                         verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
-                            // v2.0.145：模型名随所选语言变化（扩展语言是独立模型）
-                            SherpaAsrManager.modelInfoFor(context, sherpaLangCode).first,
+                            text = "${currentModelInfo.first} (${currentModelInfo.second} MB)",
                             color = Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -164,11 +146,7 @@ fun BatchTranscribeSection(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            // v2.0.127：模型内置，这里显示实际生效来源（下载版优先于内置版）
-                            // v2.0.145：扩展语言无内置版，就绪即显示「已就绪」
-                            text = if (modelReady)
-                                if (SherpaAsrManager.modelInfoFor(context, sherpaLangCode).third) stringResource(R.string.asr_ready)
-                                else stringResource(R.string.asr_model_ready_source, SherpaAsrManager.activeModelSource(context))
+                            text = if (modelReady) stringResource(R.string.asr_ready)
                             else stringResource(R.string.asr_model_unavailable),
                             color = if (modelReady) accentColor.copy(alpha = 0.9f)
                             else Color(0xFFFFB74D),
@@ -178,18 +156,13 @@ fun BatchTranscribeSection(
                         )
                     }
                     if (!isDownloading) {
-                        // v2.1.232：**先问「到底要不要下载」**，不再无条件给一个可点按钮。
-                        // 此前「自动」（以及任一内置语种）走到这里会触发 SenseVoice-Small 的
-                        // 下载流程 —— 但 SenseVoice 早在 v2.1.208 就被内置 Dolphin 取代了，
-                        // 下完也用不上（用户反馈的原话：「自动还是会下载 smallVocie」）。
-                        // 下载通路本身保留：确实需要下载的扩展语言按钮照常可用。
                         val needDownload = SherpaAsrManager.isDownloadNeededFor(context, sherpaLangCode)
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(
                                     when {
-                                        !needDownload -> Color.White.copy(alpha = 0.06f)
+                                        !needDownload -> Color.White.copy(alpha = 0.08f)
                                         modelReady -> Color.White.copy(alpha = 0.12f)
                                         else -> accentColor.copy(alpha = 0.85f)
                                     }
@@ -207,7 +180,7 @@ fun BatchTranscribeSection(
                                     else -> stringResource(R.string.asr_download_model)
                                 },
                                 color = when {
-                                    !needDownload -> Color.White.copy(alpha = 0.35f)
+                                    !needDownload -> accentColor.copy(alpha = 0.9f)
                                     modelReady -> Color.White.copy(alpha = 0.85f)
                                     else -> accentOnColor
                                 },
@@ -220,7 +193,7 @@ fun BatchTranscribeSection(
 
                 if (isDownloading) {
                     Text(
-                        if (SherpaAsrManager.downloadStatus.isEmpty()) stringResource(R.string.asr_status_builtin_ready) else SherpaAsrManager.downloadStatus,
+                        if (SherpaAsrManager.downloadStatus.isEmpty()) stringResource(R.string.asr_downloading) else SherpaAsrManager.downloadStatus,
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 9.sp,
                         maxLines = 1,
@@ -244,6 +217,20 @@ fun BatchTranscribeSection(
                     }
                 }
             }
+
+            // ===== 同语言多模型切换（该语言支持 ≥2 个模型时自动显示）=====
+            AsrLanguageModelSwitcher(
+                context = context,
+                sherpaLangCode = sherpaLangCode,
+                activeModelId = activeModelId,
+                accentColor = accentColor,
+                accentOnColor = accentOnColor,
+                compact = true,
+                onSelectModel = { modelId ->
+                    SherpaAsrManager.setModelChoice(context, sherpaLangCode, modelId)
+                },
+                onUserInteraction = onUserInteraction
+            )
 
             // v2.4.30：`activeModelId` 已上移到函数开头统一计算（顶部 SenseVoice 区块也要用）。
             // ===== 识别语言 =====

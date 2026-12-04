@@ -281,6 +281,17 @@ Column(
         },
         onUserInteraction = { onKeepUiAlight() }
     )
+    AsrLanguageModelSwitcher(
+        context = context,
+        sherpaLangCode = sherpaLangCode,
+        activeModelId = activeModelId,
+        accentColor = accentColor,
+        accentOnColor = accentOnColor,
+        onSelectModel = { modelId ->
+            SherpaAsrManager.setModelChoice(context, sherpaLangCode, modelId)
+        },
+        onUserInteraction = { onKeepUiAlight() }
+    )
     // sherpa-onnx 引擎：模型状态 + 下载
     run {
         // v2.0.145：模型信息与就绪状态随所选语言变化
@@ -288,7 +299,12 @@ Column(
         val langKey = sherpaLangCode
         val modelInfo = SherpaAsrManager.modelInfoFor(context, langKey)
         val sherpaReady = remember(langKey) { mutableStateOf(SherpaAsrManager.isModelReadyFor(context, langKey)) }
-        LaunchedEffect(langKey, SherpaAsrManager.isModelDownloading, SherpaAsrManager.modelDownloadProgress) {
+        LaunchedEffect(
+            langKey,
+            SherpaAsrManager.modelChoiceVersion,
+            SherpaAsrManager.isModelDownloading,
+            SherpaAsrManager.modelDownloadProgress
+        ) {
             sherpaReady.value = SherpaAsrManager.isModelReadyFor(context, langKey)
         }
         val modelName = modelInfo.first

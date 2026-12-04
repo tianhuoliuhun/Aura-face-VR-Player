@@ -239,9 +239,9 @@
 
     <!-- ===== batch ===== -->
     <string name="asr_engine_title">AI 字幕引擎</string>
-    <string name="asr_engine_sensevoice_desc">40 种东方语言 + 22 种中文方言；内置模型免下载，自动识别语种</string>
+    <string name="asr_engine_sensevoice_desc">离线语音识别（sherpa-onnx）；全部模型按需下载</string>
     <string name="asr_language">识别语言</string>
-    <string name="asr_sensevoice_tag">40 语 + 22 方言 · 内置 · 自带语种识别</string>
+    <string name="asr_sensevoice_tag">sherpa-onnx 离线语音模型 · 按需下载</string>
     <string name="asr_downloading">⬇ 下载中</string>
     <string name="asr_ready">✓ 已就绪</string>
     <string name="asr_not_downloaded">未下载</string>
@@ -523,12 +523,12 @@
 
     <!-- ===== batch ===== -->
     <string name="asr_section_title">实时字幕（引擎与模型）</string>
-    <string name="asr_sensevoice_bundled">Dolphin · 内置模型（无需下载）· 40 语 + 22 方言 · 自带语种识别</string>
+    <string name="asr_sensevoice_bundled">sherpa-onnx 离线识别 · 全部模型按需下载</string>
     <string name="asr_sv_quick_title">SenseVoice-Small</string>
     <string name="asr_sv_quick_sub">中 / 英 / 日 / 韩 / 粤 · 推荐</string>
     <string name="asr_sv_download">下载模型（%1$d MB）</string>
     <string name="asr_model_ready_source">已就绪 · %1$s</string>
-    <string name="asr_model_unavailable">模型不可用（内置资源缺失，可下载兜底）</string>
+    <string name="asr_model_unavailable">模型未下载（点击右侧下载）</string>
     <string name="asr_dolphin_unavailable">Dolphin 模型不可用（内置资源缺失且未下载）</string>
     <string name="asr_update_model">更新模型</string>
     <string name="asr_download_model">下载模型</string>
@@ -651,7 +651,7 @@
     <string name="asr_ext_archive_start">该语言需下载模型包（约 %1$d），完成后自动只保留所需文件…</string>
     <string name="asr_ext_archive_extracting">正在解压并提取模型文件…</string>
     <string name="asr_ext_model_unready">该语言的模型尚未下载（约 %1$dMB），请先在上方点击下载</string>
-    <string name="asr_ext_model_tag">sherpa-onnx 离线模型 · Dolphin 已内置，其余按需下载</string>
+    <string name="asr_ext_model_tag">sherpa-onnx 离线模型 · 按需下载</string>
     <string name="lut_classic_cyan_orange">经典青橙</string>
     <string name="lut_cinematic_dark">电影暗调</string>
     <string name="lut_soft_film">柔和胶片</string>
@@ -693,7 +693,7 @@
     <!-- v2.0.179：LUT 分区标题 -->
     <string name="lut_group_portrait">人像美颜</string>
     <string name="lut_group_style">风格滤镜</string>
-    <string name="asr_status_builtin_ready">模型已内置，开箱即用</string>
+    <string name="asr_status_builtin_ready">模型已就绪</string>
     <string name="asr_source_downloaded">下载版（filesDir）</string>
     <string name="asr_source_assets">内置版（assets）</string>
     <string name="asr_source_unavailable">不可用</string>
@@ -852,7 +852,7 @@
 <!-- v2.1.231：语言选择四项分类 -->
     <string name="asr_cat_common">常用语言</string>
     <string name="asr_cat_cjk_en">中日韩英</string>
-    <string name="asr_cat_builtin">内置模型语言</string>
+    <string name="asr_cat_builtin">已下载可用</string>
     <string name="asr_cat_download">下载模型语言</string>
     <string name="asr_model_pick">选择模型</string>
     <string name="asr_model_multi_hint">该语言有多个可用模型</string>
@@ -988,7 +988,7 @@
     <string name="ijk_param_hw_hint">关闭则用 FFmpeg 软解（设备不认的格式可尝试）</string>
     <string name="decoder_params_section">解码器参数（预留）</string>
     <string name="decoder_params_placeholder">该解码内核尚未接入，此处为后续调参预留（如缓冲区、探测尺寸、硬件解码策略等）。</string>
-    <string name="asr_no_download_needed">已内置</string>
+    <string name="asr_no_download_needed">已就绪</string>
     <string name="theme_liquid_glass_26">iOS26 玻璃</string>
     <string name="danmu_enable_title">AI 弹幕</string>
     <string name="danmu_enable_desc">定时识别画面并自动生成弹幕</string>

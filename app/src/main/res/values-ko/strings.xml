@@ -492,7 +492,7 @@
     <string name="subtitle_delay">자막 지연 보정</string>
     <string name="subtitle_ipd">VR 양안 시차/동공 거리 미세 조정</string>
     <string name="asr_section_title">실시간 자막 (엔진과 모델)</string>
-    <string name="asr_sensevoice_bundled">Dolphin · 내장 모델(다운로드 불필요) · 40개 언어 + 22개 방언 · 자동 언어 인식</string>
+    <string name="asr_sensevoice_bundled">sherpa-onnx 오프라인 음성 인식 · 모든 모델 필요 시 다운로드</string>
     <string name="asr_sv_quick_title">SenseVoice-Small</string>
     <string name="asr_sv_quick_sub">중·영·일·한·광둥어 · 추천</string>
     <string name="asr_sv_download">모델 다운로드（%1$d MB）</string>
@@ -660,7 +660,7 @@
     <!-- v2.0.179：LUT 分区标题 -->
     <string name="lut_group_portrait">인물 뷰티</string>
     <string name="lut_group_style">스타일 필터</string>
-    <string name="asr_status_builtin_ready">모델 내장, 즉시 사용 가능</string>
+    <string name="asr_status_builtin_ready">모델 준비 완료</string>
     <string name="asr_source_downloaded">다운로드 버전（filesDir）</string>
     <string name="asr_source_assets">내장 버전（assets）</string>
     <string name="asr_source_unavailable">사용 불가</string>
@@ -819,7 +819,7 @@
 <!-- v2.1.231：语言选择四项分类 -->
     <string name="asr_cat_common">자주 쓰는 언어</string>
     <string name="asr_cat_cjk_en">중일한영</string>
-    <string name="asr_cat_builtin">내장 모델 언어</string>
+    <string name="asr_cat_builtin">다운로드됨</string>
     <string name="asr_cat_download">다운로드 모델 언어</string>
     <string name="asr_model_pick">모델 선택</string>
     <string name="asr_model_multi_hint">사용 가능한 모델이 여러 개입니다</string>
@@ -954,7 +954,7 @@
     <string name="ijk_param_hw_hint">끄면 FFmpeg 소프트 디코딩(기기가 지원하지 않는 형식에 시도)</string>
     <string name="decoder_params_section">디코더 옵션 (예약)</string>
     <string name="decoder_params_placeholder">이 디코더 백엔드는 아직 연결되지 않았습니다. 나중에 조정할 항목(버퍼, probe 크기, 하드웨어 디코딩 정책 등)을 위해 예약된 영역입니다.</string>
-    <string name="asr_no_download_needed">내장됨</string>
+    <string name="asr_no_download_needed">준비 완료</string>
     <string name="theme_liquid_glass_26">iOS26 글래스</string>
     <string name="danmu_enable_title">AI 탄막</string>
     <string name="danmu_enable_desc">주기적으로 화면을 분석해 탄막을 자동 생성</string>
