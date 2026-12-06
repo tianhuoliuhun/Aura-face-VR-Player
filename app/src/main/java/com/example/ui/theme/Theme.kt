@@ -10,9 +10,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import com.example.R
 
 private val DarkColorScheme =
   darkColorScheme(primary = Purple80, secondary = PurpleGrey80, tertiary = Pink80)
@@ -34,9 +32,8 @@ private val LightColorScheme =
     */
   )
 
-// 全局默认字体：OPPO Sans 4.0（v79 起整个应用统一使用）
-// 字体文件位于 res/font/oppo_sans_4_0.ttf（约 21.7MB，含简体中文全量字库）
-private val AppFontFamily: FontFamily = FontFamily(Font(R.font.oppo_sans_4_0))
+// 全局默认字体：系统默认无衬线（FontFamily.SansSerif，零包体体积，自动适配各品牌系统字体）
+private val AppFontFamily: FontFamily = FontFamily.SansSerif
 
 // material3 1.3（BOM 2024.09）的 Typography 没有 defaultFontFamily 参数，
 // 因此将全部预置样式统一替换为 OPPO Sans。

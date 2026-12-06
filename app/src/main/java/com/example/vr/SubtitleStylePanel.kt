@@ -49,6 +49,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -195,8 +196,10 @@ fun SubtitleStyleSettings(
             )
         }
 
-        // 1. Font Selection (包含 OPPO Sans VF)
+        // 1. Font Selection（系统字体零体积 + 特殊字体按需下载）
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val fontCtx = LocalContext.current
+            val fontDownloadVer = SubtitleFontManager.downloadVersion
             Text(stringResource(R.string.subtitle_font), color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
             val fontChunked = SubtitleFont.values().toList().chunked(4)
             for (rowOptions in fontChunked) {
@@ -206,6 +209,18 @@ fun SubtitleStyleSettings(
                 ) {
                     for (fOpt in rowOptions) {
                         val isSel = subtitleFont == fOpt
+                        val isReady = remember(fOpt, fontDownloadVer) {
+                            SubtitleFontManager.isFontReady(fontCtx, fOpt)
+                        }
+                        val isThisDownloading = SubtitleFontManager.isDownloading &&
+                            SubtitleFontManager.downloadingFontId == fOpt.id
+                        val baseLabel = stringResource(fOpt.labelRes)
+                        val chipText = when {
+                            isThisDownloading -> "$baseLabel ${(SubtitleFontManager.downloadProgress * 100).toInt()}%"
+                            fOpt.isDownloadable && !isReady -> "$baseLabel · ${fOpt.sizeMb}MB"
+                            fOpt.isDownloadable && isReady -> "$baseLabel ✓"
+                            else -> baseLabel
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -214,15 +229,21 @@ fun SubtitleStyleSettings(
                                 .background(if (isSel) accentColor else Color.White.copy(alpha = 0.05f))
                                 .clickable {
                                     onFontChange(fOpt)
+                                    if (fOpt.isDownloadable && !isReady) {
+                                        SubtitleFontManager.startDownload(fontCtx, fOpt)
+                                    }
                                     onUserActivity()
-                                },
+                                }
+                                .padding(horizontal = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = stringResource(fOpt.labelRes),
+                                text = chipText,
                                 color = if (isSel) accentOnColor else Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                fontSize = 9.sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -230,6 +251,34 @@ fun SubtitleStyleSettings(
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
+            }
+            if (SubtitleFontManager.isDownloading) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LinearProgressIndicator(
+                        progress = { SubtitleFontManager.downloadProgress },
+                        modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                        color = accentColor,
+                        trackColor = Color.White.copy(alpha = 0.12f)
+                    )
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 9.sp,
+                        modifier = Modifier.clickable { SubtitleFontManager.cancelDownload() }
+                    )
+                }
+            } else if (!SubtitleFontManager.downloadError.isNullOrEmpty()) {
+                Text(
+                    text = SubtitleFontManager.downloadError!!,
+                    color = Color(0xFFFF6E6E),
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 

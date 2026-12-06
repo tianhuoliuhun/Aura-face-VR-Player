@@ -10,12 +10,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineCanaryModelConfig
 import com.k2fsa.sherpa.onnx.OfflineDolphinModelConfig
+import com.k2fsa.sherpa.onnx.OfflineFireRedAsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineParaformerModelConfig
+import com.k2fsa.sherpa.onnx.OfflinePunctuation
+import com.k2fsa.sherpa.onnx.OfflinePunctuationConfig
+import com.k2fsa.sherpa.onnx.OfflinePunctuationModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import com.k2fsa.sherpa.onnx.OfflineZipformerCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
@@ -257,6 +264,12 @@ object SherpaAsrManager {
         add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.MOONSHINE_BASE_EN_DIR, suffix = "2", group = AsrExtModels.AsrLangGroup.COMMON))
         add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.FASTCONF_DIR, suffix = "3", group = AsrExtModels.AsrLangGroup.EUROPE))
         add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.PARAKEET_V3_DIR, suffix = "4", group = AsrExtModels.AsrLangGroup.EUROPE))
+        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.CANARY_180M_DIR, suffix = "5", group = AsrExtModels.AsrLangGroup.EUROPE))
+        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.WHISPER_BASE_DIR, suffix = "6", group = AsrExtModels.AsrLangGroup.COMMON))
+        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.FIRERED_ASR_DIR, suffix = "7", group = AsrExtModels.AsrLangGroup.COMMON))
+        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.ZIPFORMER_SMALL_EN_DIR, suffix = "8", group = AsrExtModels.AsrLangGroup.COMMON))
+        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.WHISPER_TINY_DIR, suffix = "9", group = AsrExtModels.AsrLangGroup.COMMON))
+        add(SherpaLang("en", R.string.asr_lang_en, modelId = AsrExtModels.MOONSHINE_TINY_EN_DIR, suffix = "10", group = AsrExtModels.AsrLangGroup.COMMON))
         // —— 其余扩展语言：按候选数生成 chip（多候选加序号，单候选无后缀）——
         //    en 已在上面手动处理，这里跳过；Dolphin 的 54 条与 vi/th/FastConformer 9 语在此生成。
         AsrExtModels.ALL
@@ -1253,6 +1266,14 @@ object SherpaAsrManager {
                     debug = false,
                     provider = "cpu",
                 )
+                "zipformer2_ctc" -> OfflineModelConfig(
+                    zipformerCtc = OfflineZipformerCtcModelConfig(model = modelPath),
+                    modelType = "zipformer2_ctc",
+                    tokens = tokensPath,
+                    numThreads = numThreads,
+                    debug = false,
+                    provider = "cpu",
+                )
                 "paraformer" -> OfflineModelConfig(
                     paraformer = OfflineParaformerModelConfig(model = modelPath),
                     modelType = "paraformer",
@@ -1269,6 +1290,44 @@ object SherpaAsrManager {
                         cachedDecoder = dir.resolve(m.cachedDecoder).absolutePath,
                     ),
                     modelType = "moonshine",
+                    tokens = tokensPath,
+                    numThreads = numThreads,
+                    debug = false,
+                    provider = "cpu",
+                )
+                "canary" -> OfflineModelConfig(
+                    canary = OfflineCanaryModelConfig(
+                        encoder = modelPath,
+                        decoder = dir.resolve(m.decoder).absolutePath,
+                        srcLang = m.key,
+                        tgtLang = m.key,
+                        usePnc = true,
+                    ),
+                    modelType = "canary",
+                    tokens = tokensPath,
+                    numThreads = numThreads,
+                    debug = false,
+                    provider = "cpu",
+                )
+                "whisper" -> OfflineModelConfig(
+                    whisper = OfflineWhisperModelConfig(
+                        encoder = modelPath,
+                        decoder = dir.resolve(m.decoder).absolutePath,
+                        language = if (m.key == "auto") "" else m.key,
+                        task = "transcribe",
+                    ),
+                    modelType = "whisper",
+                    tokens = tokensPath,
+                    numThreads = numThreads,
+                    debug = false,
+                    provider = "cpu",
+                )
+                "fire_red_asr" -> OfflineModelConfig(
+                    fireRedAsr = OfflineFireRedAsrModelConfig(
+                        encoder = modelPath,
+                        decoder = dir.resolve(m.decoder).absolutePath,
+                    ),
+                    modelType = "fire_red_asr",
                     tokens = tokensPath,
                     numThreads = numThreads,
                     debug = false,
@@ -1320,6 +1379,60 @@ object SherpaAsrManager {
         }
     }
 
+    // ===== 离线标点补全模型（CT-Transformer zh/en int8，约 62MB，按需下载）=====
+
+    private const val PUNCT_DIR = "punct-ct-transformer-zh-en-int8"
+    private val PUNCT_MODEL = AsrExtModel(
+        key = "punct",
+        labelResId = R.string.asr_punct_title,
+        dirName = PUNCT_DIR,
+        modelType = "punct",
+        encoder = "model.int8.onnx",
+        tokens = "",
+        sizeMb = 62,
+        files = emptyList(),
+        archive = AsrExtArchive(
+            url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2",
+            wanted = mapOf("model.int8.onnx" to 40_000_000L),
+            packageMb = 62
+        )
+    )
+
+    fun isPunctReady(context: Context): Boolean = isExtModelReady(context, PUNCT_MODEL)
+
+    fun punctSizeMb(): Int = PUNCT_MODEL.sizeMb
+
+    fun startPunctDownload(context: Context) {
+        startExtModelDownload(context, PUNCT_MODEL)
+    }
+
+    fun createPunctuation(context: Context, threads: Int = 2): OfflinePunctuation? {
+        if (!isPunctReady(context)) return null
+        val modelPath = extDir(context, PUNCT_MODEL).resolve("model.int8.onnx").absolutePath
+        val numThreads = threads.coerceIn(1, 2)
+        return try {
+            OfflinePunctuation(
+                null,
+                OfflinePunctuationConfig(
+                    model = OfflinePunctuationModelConfig(
+                        ctTransformer = modelPath,
+                        numThreads = numThreads,
+                        debug = false,
+                        provider = "cpu",
+                    )
+                )
+            ).also {
+                Log.i(TAG, "OfflinePunctuation created: $modelPath threads=$numThreads")
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "OfflinePunctuation init failed: ${t.message}")
+            null
+        }
+    }
+
+    /**
+     * 让指定引擎释放内部资源。
+     */
     fun shutdown() {
         downloadJob?.cancel()
         downloadJob = null

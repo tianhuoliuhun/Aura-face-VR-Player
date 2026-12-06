@@ -79,6 +79,8 @@ class RealtimeSubtitleEngine(private val context: Context) {
         private const val DECODE_WINDOW_MS = 60_000L
         /** 尚未产出任何字幕时的首窗上限（20s），加速首条字幕出现 */
         private const val FIRST_WINDOW_MS = 20_000L
+        /** 逐句流式上屏时全量快照回调的最小合并间隔（ms），首句立即回调 */
+        private const val SNAPSHOT_NOTIFY_INTERVAL_MS = 250L
 
         /** 预读窗口（文档推荐 10–15 秒）：太短会被偶发卡顿打断，太长拖动后做无用功 */
         private const val LOOKAHEAD_DEFAULT_MS = 12_000L
@@ -764,14 +766,24 @@ class RealtimeSubtitleEngine(private val context: Context) {
 
         // samples 已被重采样为 16k 单声道；ptsBaseMs 是首样本的绝对时间
         var emittedAny = false
+        var pendingNotify = false
+        var lastNotifyMs = 0L
         val ok = withContext(Dispatchers.Default) {
             try {
                 recognizeSegments(samples, decoded.ptsBaseMs, r, vad) { segCues ->
                     if (myGen == generation && segCues.isNotEmpty()) {
+                        val isFirstCue = !producedAnyCue
                         emittedAny = true
                         producedAnyCue = true
                         cache.putAll(segCues)
-                        listener?.onCuesUpdated(cache.snapshot())
+                        val now = System.currentTimeMillis()
+                        if (isFirstCue || now - lastNotifyMs >= SNAPSHOT_NOTIFY_INTERVAL_MS) {
+                            lastNotifyMs = now
+                            pendingNotify = false
+                            listener?.onCuesUpdated(cache.snapshot())
+                        } else {
+                            pendingNotify = true
+                        }
                     }
                 }
                 true
@@ -779,6 +791,9 @@ class RealtimeSubtitleEngine(private val context: Context) {
                 Log.w(TAG, "recognize window failed: ${e.message}")
                 false
             }
+        }
+        if (pendingNotify && myGen == generation) {
+            listener?.onCuesUpdated(cache.snapshot())
         }
         if (!ok) return WindowProcessResult.Failed(Exception("recognizeSegments threw", null))
         return if (emittedAny) WindowProcessResult.Success else WindowProcessResult.Empty
@@ -961,7 +976,9 @@ class RealtimeSubtitleEngine(private val context: Context) {
 
     private fun splitLongSentence(text: String, startMs: Long, endMs: Long): List<TextPiece> {
         val total = endMs - startMs
-        if (text.length <= MAX_CUE_CHARS && total <= MAX_CUE_MS) {
+        val isLatinText = !HAS_CJK_OR_KANA_RE.containsMatchIn(text) && text.indexOf(' ') >= 0
+        val maxChars = if (isLatinText) MAX_CUE_CHARS_LATIN else MAX_CUE_CHARS
+        if (text.length <= maxChars && total <= MAX_CUE_MS) {
             return listOf(TextPiece(text, startMs, endMs))
         }
         val parts = mutableListOf<String>()
@@ -976,16 +993,24 @@ class RealtimeSubtitleEngine(private val context: Context) {
         var usable = parts.filter { it.isNotBlank() }
         if (usable.isEmpty()) return listOf(TextPiece(text, startMs, endMs))
 
-        // 无标点长句：按字数强制等分
-        if (usable.size == 1 && usable[0].length > MAX_CUE_CHARS) {
-            val whole = usable[0]
+        // 无标点长句：英文/空格语系按空格边界切分（避免腰斩单词），CJK 按字数均分
+        if (usable.size == 1 && usable[0].length > maxChars) {
+            val whole = usable[0].trim()
             val chunks = mutableListOf<String>()
             var i = 0
             while (i < whole.length) {
-                chunks.add(whole.substring(i, minOf(i + MAX_CUE_CHARS, whole.length)))
-                i += MAX_CUE_CHARS
+                val limit = minOf(i + maxChars, whole.length)
+                val end = if (limit < whole.length && isLatinText) {
+                    val sp = whole.lastIndexOf(' ', limit)
+                    if (sp > i + MIN_SPLIT_CHARS) sp else limit
+                } else {
+                    limit
+                }
+                val sub = whole.substring(i, end).trim()
+                if (sub.isNotEmpty()) chunks.add(sub)
+                i = if (end < whole.length && whole[end] == ' ') end + 1 else end
             }
-            usable = chunks
+            if (chunks.isNotEmpty()) usable = chunks
         }
 
         val totalChars = usable.sumOf { it.length }.coerceAtLeast(1)
@@ -1046,7 +1071,8 @@ class RealtimeSubtitleEngine(private val context: Context) {
  * 这两个都是离线模型，整段送入即可（与 v122 的整段识别口径一致）。
  */
 class SherpaSegmentRecognizer(
-    private val recognizer: com.k2fsa.sherpa.onnx.OfflineRecognizer
+    private val recognizer: com.k2fsa.sherpa.onnx.OfflineRecognizer,
+    private val punctuation: com.k2fsa.sherpa.onnx.OfflinePunctuation? = null
 ) : RealtimeSubtitleEngine.SegmentRecognizer {
 
     override fun recognize(samples: FloatArray): String {
@@ -1062,7 +1088,8 @@ class SherpaSegmentRecognizer(
             System.arraycopy(pad, 0, padded, pad.size + samples.size, pad.size)
             stream.acceptWaveform(padded, 16000)
             recognizer.decode(stream)
-            sanitizeAsrText(recognizer.getResult(stream).text)
+            val clean = sanitizeAsrText(recognizer.getResult(stream).text)
+            applyPunctuationIfNeeded(clean, punctuation)
         } finally {
             stream.release()
         }
@@ -1070,6 +1097,26 @@ class SherpaSegmentRecognizer(
 
     override fun release() {
         try { recognizer.release() } catch (_: Exception) {}
+        try { punctuation?.release() } catch (_: Exception) {}
+    }
+}
+
+private val HAS_PUNCT_RE = Regex("[,，。！？；!?;、]")
+private val HAS_KANA_RE = Regex("[\\u3040-\\u30FF]")
+private val HAS_CJK_OR_KANA_RE = Regex("[\\u3040-\\u30FF\\u4E00-\\u9FFF]")
+private const val MAX_CUE_CHARS_LATIN = 56
+
+private fun applyPunctuationIfNeeded(
+    text: String,
+    punctuation: com.k2fsa.sherpa.onnx.OfflinePunctuation?
+): String {
+    if (text.isBlank() || punctuation == null) return text
+    // 已有标点（如 SenseVoice）或含日语假名（CT-Transformer 仅面向中英词表）时直接透传
+    if (HAS_PUNCT_RE.containsMatchIn(text) || HAS_KANA_RE.containsMatchIn(text)) return text
+    return try {
+        punctuation.addPunctuation(text).trim().ifBlank { text }
+    } catch (_: Throwable) {
+        text
     }
 }
 

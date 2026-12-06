@@ -393,6 +393,12 @@ Column(
                     fontSize = 9.sp
                 )
             }
+            AsrPunctuationCard(
+                context = context,
+                accentColor = accentColor,
+                accentOnColor = accentOnColor,
+                onUserInteraction = { onKeepUiAlight() }
+            )
         }
     }
 }

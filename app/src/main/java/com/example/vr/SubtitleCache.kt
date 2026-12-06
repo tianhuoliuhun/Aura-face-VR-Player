@@ -24,16 +24,20 @@ class SubtitleCache {
 
     /** key = startTimeMs，保证按时间有序 */
     private val cues = TreeMap<Long, SubtitleCue>()
+    private var cachedSnapshot: List<SubtitleCue>? = null
 
     /** ASR 识别完成后写入 */
     @Synchronized
     fun put(cue: SubtitleCue) {
         cues[cue.startTimeMs] = cue
+        cachedSnapshot = null
     }
 
     @Synchronized
     fun putAll(list: List<SubtitleCue>) {
+        if (list.isEmpty()) return
         for (c in list) cues[c.startTimeMs] = c
+        cachedSnapshot = null
     }
 
     /**
@@ -48,9 +52,12 @@ class SubtitleCache {
         return entry.value.takeIf { timeMs < it.endTimeMs }
     }
 
-    /** 供 UI 渲染的快照（有序） */
+    /** 供 UI 渲染的快照（有序，无新写入时复用缓存避免重复拷贝） */
     @Synchronized
-    fun snapshot(): List<SubtitleCue> = ArrayList(cues.values)
+    fun snapshot(): List<SubtitleCue> {
+        cachedSnapshot?.let { return it }
+        return ArrayList(cues.values).also { cachedSnapshot = it }
+    }
 
     @Synchronized
     fun size(): Int = cues.size
@@ -62,7 +69,10 @@ class SubtitleCache {
      */
     @Synchronized
     fun invalidateAfter(timeMs: Long) {
-        if (cues.isNotEmpty()) cues.tailMap(timeMs, false).clear()
+        if (cues.isNotEmpty()) {
+            cues.tailMap(timeMs, false).clear()
+            cachedSnapshot = null
+        }
     }
 
     /** 已生成区间末端，用于预读调度判断"是否需要继续往前做" */
@@ -72,5 +82,6 @@ class SubtitleCache {
     @Synchronized
     fun clear() {
         cues.clear()
+        cachedSnapshot = null
     }
 }

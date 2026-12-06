@@ -512,6 +512,9 @@
     <string name="font_system">시스템 기본</string>
     <string name="font_oppo_sans">OPPO Sans (기본)</string>
     <string name="font_sans_serif">산세리프</string>
+    <string name="font_noto_sans_sc">Noto Sans SC</string>
+    <string name="font_noto_serif_sc">Noto Serif SC</string>
+    <string name="font_lxgw_wenkai">LXGW WenKai</string>
     <string name="font_serif">세리프</string>
     <string name="font_monospace">고정폭</string>
     <string name="font_cursive">필기체</string>
@@ -955,6 +958,9 @@
     <string name="decoder_params_section">디코더 옵션 (예약)</string>
     <string name="decoder_params_placeholder">이 디코더 백엔드는 아직 연결되지 않았습니다. 나중에 조정할 항목(버퍼, probe 크기, 하드웨어 디코딩 정책 등)을 위해 예약된 영역입니다.</string>
     <string name="asr_no_download_needed">준비 완료</string>
+    <string name="asr_punct_title">문장부호 보완 모델(중/영)</string>
+    <string name="asr_punct_desc">Paraformer 등 문장부호 없는 긴 문장에 자동 보완</string>
+    <string name="asr_punct_download">다운로드 (%1$dMB)</string>
     <string name="theme_liquid_glass_26">iOS26 글래스</string>
     <string name="danmu_enable_title">AI 탄막</string>
     <string name="danmu_enable_desc">주기적으로 화면을 분석해 탄막을 자동 생성</string>
@@ -1116,6 +1122,10 @@
     <string name="vr_ipd_preset_narrow">58mm 좁음</string>
     <string name="vr_ipd_preset_standard">64mm 표준</string>
     <string name="vr_ipd_preset_wide">70mm 넓음</string>
+    <string name="vr_lens_preset_box">일반 VR 박스</string>
+    <string name="vr_lens_preset_v2">Cardboard v2</string>
+    <string name="vr_lens_preset_v1">Cardboard v1</string>
+    <string name="cardboard_viewer_settings">Cardboard 뷰어 설정</string>
     <!-- 8K H.265 소프트웨어 디코딩 최적화 -->
     <string name="decoder_threads_title">디코딩 스레드 수</string>
     <string name="decoder_threads_auto">자동</string>

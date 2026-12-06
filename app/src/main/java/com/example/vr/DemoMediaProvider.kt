@@ -1,13 +1,18 @@
 package com.example.vr
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.util.LruCache
+import kotlin.random.Random
 
 /**
  * 内置演示图提供者。
@@ -153,7 +158,13 @@ object DemoMediaProvider {
      * 取指定 id 的演示图**副本**（可安全交给渲染器）。
      * 命中缓存时复制母本，不再走 Canvas 绘制；未命中才生成并缓存母本。
      */
-    fun loadDemoBitmap(id: String): Bitmap {
+    @Volatile
+    private var appContext: Context? = null
+
+    fun loadDemoBitmap(id: String, context: Context? = null): Bitmap {
+        if (context != null && appContext == null) {
+            appContext = context.applicationContext
+        }
         val master = obtainMaster(id)
         return master.copy(master.config ?: Bitmap.Config.ARGB_8888, false) ?: master
     }
@@ -194,152 +205,562 @@ object DemoMediaProvider {
 
     // ======================= 绘制 =======================
     //
-    // ⚠️ 下面所有函数里的**坐标与尺寸都按 2048×1024 基准写**，再乘 [s]（= 实际宽/BASE_W）
-    //    等比缩放。这样既保留了 v2.0.179 原画法的视觉构成，又能直接支持任意分辨率。
+    // 所有坐标与尺寸按 2048×1024 基准编写，乘 [s]（= 实际宽 / BASE_W）等比缩放，
+    // 确保 4096×2048 高清与 2048×1024 低清回退呈现完全一致的构图比例。
+
+    private data class BoothTheme(
+        val label: String,
+        val badge: String,
+        val assetPath: String,
+        val accentColor: Int,
+        val skinLight: Int,
+        val skinMid: Int,
+        val skinShadow: Int,
+        val blushColor: Int,
+        val hairTop: Int,
+        val hairBottom: Int,
+        val irisColor: Int,
+        val lipColor: Int,
+        val spotColor: Int,
+    )
+
+    private val galleryThemes = listOf(
+        // 左侧展台 (-90°)：暖杏柔光
+        BoothTheme(
+            label = "左侧展台 · 暖杏柔光 (B1)",
+            badge = "WARM STUDIO",
+            assetPath = "demo/portrait_warm.webp",
+            accentColor = Color.parseColor("#FFB86C"),
+            skinLight = Color.parseColor("#FFE4CE"),
+            skinMid = Color.parseColor("#F5C3A2"),
+            skinShadow = Color.parseColor("#D99672"),
+            blushColor = Color.parseColor("#FF8F8F"),
+            hairTop = Color.parseColor("#3D251E"),
+            hairBottom = Color.parseColor("#1D110E"),
+            irisColor = Color.parseColor("#3E2723"),
+            lipColor = Color.parseColor("#E06675"),
+            spotColor = Color.parseColor("#C99E7B"),
+        ),
+        // 正前主展台 (0°)：清透冷白皮
+        BoothTheme(
+            label = "正前主展台 · 清透冷白 (A0)",
+            badge = "PRIMARY 0°",
+            assetPath = "demo/portrait_primary.webp",
+            accentColor = Color.parseColor("#00F2FE"),
+            skinLight = Color.parseColor("#FFF0E6"),
+            skinMid = Color.parseColor("#FAD4BF"),
+            skinShadow = Color.parseColor("#DFAA92"),
+            blushColor = Color.parseColor("#FF9EAA"),
+            hairTop = Color.parseColor("#1E2438"),
+            hairBottom = Color.parseColor("#0B0E18"),
+            irisColor = Color.parseColor("#1F2A5C"),
+            lipColor = Color.parseColor("#E85D75"),
+            spotColor = Color.parseColor("#CCA98E"),
+        ),
+        // 右侧展台 (+90°)：蜜糖日光浴
+        BoothTheme(
+            label = "右侧展台 · 蜜糖暖调 (C2)",
+            badge = "GOLDEN HOUR",
+            assetPath = "demo/portrait_golden.webp",
+            accentColor = Color.parseColor("#B388FF"),
+            skinLight = Color.parseColor("#F6CEAF"),
+            skinMid = Color.parseColor("#E3A882"),
+            skinShadow = Color.parseColor("#BD7B58"),
+            blushColor = Color.parseColor("#F27D7D"),
+            hairTop = Color.parseColor("#2B1B2E"),
+            hairBottom = Color.parseColor("#120B14"),
+            irisColor = Color.parseColor("#2E3B4E"),
+            lipColor = Color.parseColor("#C94C64"),
+            spotColor = Color.parseColor("#AE7B5C"),
+        ),
+    )
 
     /**
-     * 360° 等距圆柱全景画展廊 —— **v2.0.179 原画法**（仅分辨率与缩放方式改动）。
+     * 360° 沉浸式光影画廊（4096×2048 高清 / 2048×1024 低清回退）。
      *
-     * 布局：三组「美白对比人像」均匀分布在 0° / -90° / +90° 三个展台位上，
-     * 深色星空背景 + 经纬网格 + 三处经度标注，构成环视画廊。
+     * 左右边缘（经度 ±180°）采用水平周期对称渐变与无接缝极光带，
+     * 球面投影环视一周完全无缝，兼顾美颜磨皮细节验证与色彩还原观感。
      */
     private fun generate360Demo(width: Int, height: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        // 缩放系数：原代码基于 2048 宽，这里按比例还原
         val s = width / BASE_W
+        val wf = width.toFloat()
+        val hf = height.toFloat()
 
-        canvas.drawColor(colorBg360)
-
-        // 经纬网格（原 step 128 @2048 → 保持视觉疏密）
-        strokePaint.color = colorGrid360
-        strokePaint.strokeWidth = 2f * s
-        val step = (128f * s).toInt().coerceAtLeast(8)
-        var i = 0
-        while (i <= width) {
-            canvas.drawLine(i.toFloat(), 0f, i.toFloat(), height.toFloat(), strokePaint)
-            i += step
-        }
-        var j = 0
-        while (j <= height) {
-            canvas.drawLine(0f, j.toFloat(), width.toFloat(), j.toFloat(), strokePaint)
-            j += step
-        }
-
-        // 经度标注
-        textPaint.color = colorLabel360
-        textPaint.textSize = 26f * s
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.isFakeBoldText = false
-        canvas.drawText("[经度 -180° / 极左]", 100f * s, 60f * s, textPaint)
-        canvas.drawText("[经度 0° / 正前方前方]", width / 2f, 60f * s, textPaint)
-        canvas.drawText("[经度 +180° / 极右]", width - 100f * s, 60f * s, textPaint)
-
-        // 三个展台位人像（正前 / 左 / 右）
-        drawTestingPortrait(canvas, width / 2f, height / 2f, 160f * s, "正前主展台 (A0)")
-        drawTestingPortrait(canvas, width / 4f, height / 2f, 140f * s, "左侧展台 (B1)")
-        drawTestingPortrait(canvas, width * 3f / 4f, height / 2f, 140f * s, "右侧展台 (C2)")
-
-        // 标题
-        textPaint.color = colorGlowCyan
-        textPaint.textSize = 45f * s
-        textPaint.isFakeBoldText = true
-        canvas.drawText(
-            "360° 等距圆柱全景画展廊 (Equirectangular 360 Panorama Canvas)",
-            width / 2f, 130f * s, textPaint
+        // 1. 深空极光夜空渐变（天顶 → 地平线 → 深色展厅地面）
+        fillPaint.shader = LinearGradient(
+            0f, 0f, 0f, hf,
+            intArrayOf(
+                Color.parseColor("#050814"),
+                Color.parseColor("#0B132B"),
+                Color.parseColor("#132042"),
+                Color.parseColor("#0E1730"),
+                Color.parseColor("#070B16"),
+            ),
+            floatArrayOf(0f, 0.30f, 0.50f, 0.70f, 1f),
+            Shader.TileMode.CLAMP
         )
+        canvas.drawRect(0f, 0f, wf, hf, fillPaint)
+        fillPaint.shader = null
+
+        // 2. 无缝极光柔光幕（在 0 / 0.5 / 1.0 处连续衔接，避免 ±180° 接缝）
+        drawSeamlessAuroraGlow(canvas, wf * 0.50f, hf * 0.44f, wf * 0.34f, hf * 0.24f, Color.parseColor("#2600F2FE"))
+        drawSeamlessAuroraGlow(canvas, wf * 0.25f, hf * 0.47f, wf * 0.22f, hf * 0.20f, Color.parseColor("#20FFB86C"))
+        drawSeamlessAuroraGlow(canvas, wf * 0.75f, hf * 0.47f, wf * 0.22f, hf * 0.20f, Color.parseColor("#22B388FF"))
+        // ±180° 背面微光（左右各半，拼接后完整）
+        drawSeamlessAuroraGlow(canvas, 0f, hf * 0.48f, wf * 0.16f, hf * 0.18f, Color.parseColor("#1A38BDF8"))
+        drawSeamlessAuroraGlow(canvas, wf, hf * 0.48f, wf * 0.16f, hf * 0.18f, Color.parseColor("#1A38BDF8"))
+
+        // 3. 确定性星空与散景光斑（天顶与上半球为主）
+        val rng = Random(2026360)
+        for (idx in 0 until 240) {
+            val sx = rng.nextFloat() * wf
+            val sy = rng.nextFloat() * hf * 0.72f
+            val sr = (0.7f + rng.nextFloat() * 1.9f) * s
+            val alpha = 70 + rng.nextInt(160)
+            fillPaint.color = when (idx % 5) {
+                0 -> Color.argb(alpha, 165, 243, 252)
+                1 -> Color.argb(alpha, 253, 230, 138)
+                else -> Color.argb(alpha, 235, 244, 255)
+            }
+            canvas.drawCircle(sx, sy, sr, fillPaint)
+            if (idx % 18 == 0) {
+                fillPaint.color = Color.argb(24, 125, 211, 252)
+                canvas.drawCircle(sx, sy, sr * 4.5f, fillPaint)
+            }
+        }
+
+        // 4. 细腻经纬星轨与发光地平线
+        strokePaint.strokeWidth = 1.2f * s
+        val lonStep = wf / 16f // 每 22.5° 一条经线
+        for (k in 0..16) {
+            val lx = k * lonStep
+            val isCardinal = (k % 4 == 0)
+            strokePaint.color = if (isCardinal) Color.argb(48, 0, 242, 254) else Color.argb(22, 148, 163, 184)
+            canvas.drawLine(lx, 0f, lx, hf, strokePaint)
+        }
+        val latStep = hf / 8f // 每 22.5° 一条纬线
+        for (k in 1..7) {
+            val ly = k * latStep
+            val isEquator = (k == 4)
+            strokePaint.strokeWidth = if (isEquator) 2.2f * s else 1.2f * s
+            strokePaint.color = if (isEquator) Color.argb(85, 0, 242, 254) else Color.argb(24, 148, 163, 184)
+            canvas.drawLine(0f, ly, wf, ly, strokePaint)
+        }
+
+        // 5. 顶部方位刻度与悬浮标题栏
+        drawTopHudHeader(canvas, wf, s)
+
+        // 6. 三个环形玻璃展台 + 高质感对比人像（左 -90° / 前 0° / 右 +90°）
+        val centerY = hf * 0.51f
+        drawGalleryBooth(canvas, wf * 0.25f, centerY, 142f * s, s, galleryThemes[0])
+        drawGalleryBooth(canvas, wf * 0.50f, centerY - 6f * s, 166f * s, s, galleryThemes[1])
+        drawGalleryBooth(canvas, wf * 0.75f, centerY, 142f * s, s, galleryThemes[2])
+
+        // 7. 背面（±180°）色彩/肤色基准校准色卡，环顾身后也有精致内容
+        drawCalibrationCard(canvas, wf * 0.06f, hf * 0.52f, s)
+        drawCalibrationCard(canvas, wf * 0.94f, hf * 0.52f, s)
 
         return bitmap
     }
 
-    /**
-     * 测试人像 —— **v2.0.179 原画法**。
-     *
-     * 保留原样：桃色圆形脸 + 下巴阴影 + 腮红 + 瞳孔高光 + 眉毛 + 鼻线 + 三段发帽 +
-     * 微笑嘴 + 8 个淡褐色斑点（供磨皮验证）+ 底部标签牌。
-     *
-     * 唯一改动：所有 `Paint` 改用 object 级复用（原实现每次调用 new 十几个 Paint），
-     * 头发与标签底板轮廓改用复用的 [hairPath] / [labelPlatePath]。
-     */
-    private fun drawTestingPortrait(canvas: Canvas, x: Float, y: Float, radius: Float, label: String) {
-        val r = radius
+    private fun drawSeamlessAuroraGlow(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        rx: Float,
+        ry: Float,
+        centerColor: Int,
+    ) {
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.scale(1f, ry / rx)
+        fillPaint.shader = RadialGradient(
+            0f, 0f, rx,
+            intArrayOf(centerColor, Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(0f, 0f, rx, fillPaint)
+        fillPaint.shader = null
+        canvas.restore()
+    }
 
-        fillPaint.color = colorSkin
-        canvas.drawCircle(x, y, r, fillPaint)
+    private fun drawTopHudHeader(canvas: Canvas, wf: Float, s: Float) {
+        // 经度刻度标识
+        textPaint.color = Color.argb(175, 186, 230, 253)
+        textPaint.textSize = 20f * s
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.isFakeBoldText = false
+        canvas.drawText("180° W", 72f * s, 52f * s, textPaint)
+        canvas.drawText("90° W  ·  LEFT", wf * 0.25f, 52f * s, textPaint)
+        canvas.drawText("0°  ·  CENTER", wf * 0.50f, 52f * s, textPaint)
+        canvas.drawText("90° E  ·  RIGHT", wf * 0.75f, 52f * s, textPaint)
+        canvas.drawText("180° E", wf - 72f * s, 52f * s, textPaint)
 
-        // 下巴阴影
-        fillPaint.color = colorChinShadow
-        canvas.drawArc(x - r, y + r / 3f, x + r, y + r, 0f, 180f, true, fillPaint)
+        // 悬浮主标题胶囊
+        val pillW = 760f * s
+        val pillH = 56f * s
+        val pillRect = RectF(wf / 2f - pillW / 2f, 76f * s, wf / 2f + pillW / 2f, 76f * s + pillH)
+        fillPaint.color = Color.argb(130, 12, 19, 38)
+        canvas.drawRoundRect(pillRect, 28f * s, 28f * s, fillPaint)
+        strokePaint.color = Color.argb(120, 0, 242, 254)
+        strokePaint.strokeWidth = 1.6f * s
+        canvas.drawRoundRect(pillRect, 28f * s, 28f * s, strokePaint)
 
-        // 腮红
-        fillPaint.color = colorBlush
-        fillPaint.alpha = 110
-        canvas.drawCircle(x - r * 0.45f, y + r * 0.15f, r * 0.22f, fillPaint)
-        canvas.drawCircle(x + r * 0.45f, y + r * 0.15f, r * 0.22f, fillPaint)
-        fillPaint.alpha = 255
+        textPaint.color = Color.parseColor("#E0F7FA")
+        textPaint.textSize = 27f * s
+        textPaint.isFakeBoldText = true
+        canvas.drawText(
+            "AURA LENS  ·  360° 全景美颜与色彩光影画廊",
+            wf / 2f,
+            114f * s,
+            textPaint
+        )
+    }
 
-        // 眼睛（边缘锐利，用于验证磨皮后细节是否保留）
-        fillPaint.color = colorEye
-        canvas.drawCircle(x - r * 0.35f, y - r * 0.2f, r * 0.12f, fillPaint)
-        canvas.drawCircle(x + r * 0.35f, y - r * 0.2f, r * 0.12f, fillPaint)
-
-        // 瞳孔高光（极小，细节保留检测点）
-        fillPaint.color = Color.WHITE
-        canvas.drawCircle(x - r * 0.32f, y - r * 0.23f, r * 0.04f, fillPaint)
-        canvas.drawCircle(x + r * 0.38f, y - r * 0.23f, r * 0.04f, fillPaint)
-
-        // 眉毛
-        strokePaint.color = colorBrow
-        strokePaint.strokeWidth = r * 0.06f
-        strokePaint.strokeCap = Paint.Cap.ROUND
-        canvas.drawLine(x - r * 0.55f, y - r * 0.38f, x - r * 0.15f, y - r * 0.34f, strokePaint)
-        canvas.drawLine(x + r * 0.15f, y - r * 0.34f, x + r * 0.55f, y - r * 0.38f, strokePaint)
-
-        // 鼻线
-        strokePaint.color = colorNose
-        strokePaint.strokeWidth = r * 0.05f
-        canvas.drawLine(x, y - r * 0.15f, x, y + r * 0.15f, strokePaint)
-        canvas.drawLine(x, y + r * 0.15f, x - r * 0.1f, y + r * 0.15f, strokePaint)
-
-        // 头发（大块高对比区域）
-        fillPaint.color = colorHair
-        hairPath.reset()
-        hairPath.addArc(x - r * 1.1f, y - r * 1.1f, x + r * 1.1f, y - r * 0.2f, 180f, 180f)
-        canvas.drawPath(hairPath, fillPaint)
-
-        // 微笑的嘴
-        fillPaint.color = colorMouth
-        canvas.drawArc(
-            x - r * 0.35f, y + r * 0.2f, x + r * 0.35f, y + r * 0.5f,
-            0f, 180f, true, fillPaint
+    private fun drawGalleryBooth(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        s: Float,
+        theme: BoothTheme,
+    ) {
+        val cardW = radius * 2.55f
+        val cardH = radius * 3.15f
+        val cardRect = RectF(
+            cx - cardW / 2f,
+            cy - cardH * 0.48f,
+            cx + cardW / 2f,
+            cy + cardH * 0.52f
         )
 
-        // --- 人工斑点（淡褐色）---
-        // 刻意用接近肤色的浅褐，让双边磨皮滤镜能平滑掉，直观展示实时美颜效果。
-        fillPaint.color = colorSpot
-        canvas.drawCircle(x + r * 0.3f, y + r * 0.05f, r * 0.045f, fillPaint)
-        canvas.drawCircle(x - r * 0.28f, y + r * 0.06f, r * 0.05f, fillPaint)
-        canvas.drawCircle(x + r * 0.22f, y + r * 0.12f, r * 0.038f, fillPaint)
-        canvas.drawCircle(x - r * 0.22f, y + r * 0.14f, r * 0.041f, fillPaint)
-        canvas.drawCircle(x - r * 0.1f, y - r * 0.05f, r * 0.035f, fillPaint)
-        canvas.drawCircle(x + r * 0.12f, y - r * 0.04f, r * 0.043f, fillPaint)
-        // 额头
-        canvas.drawCircle(x - r * 0.2f, y - r * 0.6f, r * 0.045f, fillPaint)
-        canvas.drawCircle(x + r * 0.25f, y - r * 0.58f, r * 0.038f, fillPaint)
+        // 展台地面发光底座椭圆
+        val baseY = cardRect.bottom + 26f * s
+        fillPaint.shader = RadialGradient(
+            cx, baseY, radius * 1.45f,
+            intArrayOf(
+                Color.argb(95, Color.red(theme.accentColor), Color.green(theme.accentColor), Color.blue(theme.accentColor)),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.save()
+        canvas.translate(cx, baseY)
+        canvas.scale(1f, 0.22f)
+        canvas.drawCircle(0f, 0f, radius * 1.45f, fillPaint)
+        canvas.restore()
+        fillPaint.shader = null
 
-        // 标签牌
-        textPaint.color = colorLabelText
-        textPaint.textSize = r * 0.14f
+        // 磨砂玻璃画框底板
+        fillPaint.shader = LinearGradient(
+            cardRect.left, cardRect.top, cardRect.right, cardRect.bottom,
+            intArrayOf(
+                Color.argb(175, 18, 28, 52),
+                Color.argb(150, 10, 16, 32),
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(cardRect, 24f * s, 24f * s, fillPaint)
+        fillPaint.shader = null
+
+        // 玻璃霓虹描边
+        strokePaint.color = Color.argb(165, Color.red(theme.accentColor), Color.green(theme.accentColor), Color.blue(theme.accentColor))
+        strokePaint.strokeWidth = 2.2f * s
+        canvas.drawRoundRect(cardRect, 24f * s, 24f * s, strokePaint)
+
+        // 顶部角标胶囊
+        val badgeW = radius * 1.15f
+        val badgeH = 26f * s
+        val badgeRect = RectF(cx - badgeW / 2f, cardRect.top - badgeH / 2f, cx + badgeW / 2f, cardRect.top + badgeH / 2f)
+        fillPaint.color = Color.argb(230, 12, 20, 40)
+        canvas.drawRoundRect(badgeRect, 13f * s, 13f * s, fillPaint)
+        strokePaint.color = theme.accentColor
+        strokePaint.strokeWidth = 1.4f * s
+        canvas.drawRoundRect(badgeRect, 13f * s, 13f * s, strokePaint)
+        textPaint.color = theme.accentColor
+        textPaint.textSize = 13f * s
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.isFakeBoldText = true
+        canvas.drawText(theme.badge, cx, badgeRect.centerY() + 4.5f * s, textPaint)
 
-        labelPlatePath.reset()
-        labelPlatePath.addRoundRect(
-            x - r * 0.7f, y + r * 0.65f, x + r * 0.7f, y + r * 0.95f,
-            12f, 12f, Path.Direction.CW
+        // 人像主体：优先嵌入 AI 棚拍人像（真肌理+锐利眼神光，供美颜磨皮/LUT 实时对比），
+        // 无 Context（如纯单元测试）时回退到矢量渐变测试人像。
+        val innerPad = 14f * s
+        val photoRect = RectF(
+            cardRect.left + innerPad,
+            cardRect.top + 20f * s,
+            cardRect.right - innerPad,
+            cardRect.bottom - 58f * s
         )
-        fillPaint.color = colorLabelPlate
-        canvas.drawPath(labelPlatePath, fillPaint)
-        canvas.drawText(label, x, y + r * 0.85f, textPaint)
+        val embeddedBmp = decodeAssetPortrait(theme.assetPath)
+        if (embeddedBmp != null) {
+            try {
+                hairPath.reset()
+                hairPath.addRoundRect(photoRect, 18f * s, 18f * s, Path.Direction.CW)
+                canvas.save()
+                canvas.clipPath(hairPath)
+                fillPaint.isFilterBitmap = true
+                fillPaint.alpha = 255
+                canvas.drawBitmap(embeddedBmp, null, photoRect, fillPaint)
+                // 底部柔和暗角过渡，衬托玻璃铭牌
+                fillPaint.shader = LinearGradient(
+                    0f, photoRect.bottom - 56f * s, 0f, photoRect.bottom,
+                    intArrayOf(Color.TRANSPARENT, Color.argb(140, 8, 13, 26)),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(photoRect.left, photoRect.bottom - 56f * s, photoRect.right, photoRect.bottom, fillPaint)
+                fillPaint.shader = null
+                canvas.restore()
+
+                strokePaint.color = Color.argb(75, 255, 255, 255)
+                strokePaint.strokeWidth = 1.2f * s
+                canvas.drawRoundRect(photoRect, 18f * s, 18f * s, strokePaint)
+            } finally {
+                if (!embeddedBmp.isRecycled) embeddedBmp.recycle()
+            }
+        } else {
+            drawTestingPortrait(canvas, cx, cy - 12f * s, radius, s, theme)
+        }
+
+        // 底部铭牌
+        val plateRect = RectF(
+            cx - cardW * 0.42f,
+            cardRect.bottom - 52f * s,
+            cx + cardW * 0.42f,
+            cardRect.bottom - 14f * s
+        )
+        fillPaint.color = Color.argb(170, 8, 13, 26)
+        canvas.drawRoundRect(plateRect, 14f * s, 14f * s, fillPaint)
+        strokePaint.color = Color.argb(95, Color.red(theme.accentColor), Color.green(theme.accentColor), Color.blue(theme.accentColor))
+        strokePaint.strokeWidth = 1.2f * s
+        canvas.drawRoundRect(plateRect, 14f * s, 14f * s, strokePaint)
+        textPaint.color = Color.parseColor("#F1F5F9")
+        textPaint.textSize = radius * 0.125f
+        textPaint.isFakeBoldText = true
+        canvas.drawText(theme.label, cx, plateRect.centerY() + radius * 0.045f, textPaint)
+    }
+
+    private fun decodeAssetPortrait(assetPath: String): Bitmap? {
+        val ctx = appContext ?: return null
+        return try {
+            ctx.assets.open(assetPath).use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun drawCalibrationCard(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        val w = 150f * s
+        val h = 230f * s
+        val rect = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+        fillPaint.color = Color.argb(160, 12, 18, 34)
+        canvas.drawRoundRect(rect, 16f * s, 16f * s, fillPaint)
+        strokePaint.color = Color.argb(90, 56, 189, 248)
+        strokePaint.strokeWidth = 1.4f * s
+        canvas.drawRoundRect(rect, 16f * s, 16f * s, strokePaint)
+
+        textPaint.color = Color.parseColor("#94A3B8")
+        textPaint.textSize = 14f * s
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.isFakeBoldText = true
+        canvas.drawText("COLOR CHART", cx, rect.top + 26f * s, textPaint)
+
+        val swatches = intArrayOf(
+            Color.parseColor("#FFF0E6"),
+            Color.parseColor("#FAD4BF"),
+            Color.parseColor("#E3A882"),
+            Color.parseColor("#00F2FE"),
+            Color.parseColor("#FF6B8B"),
+            Color.parseColor("#A78BFA"),
+        )
+        val sw = 96f * s
+        val sh = 20f * s
+        swatches.forEachIndexed { i, col ->
+            val sy = rect.top + 46f * s + i * 28f * s
+            fillPaint.color = col
+            canvas.drawRoundRect(RectF(cx - sw / 2f, sy, cx + sw / 2f, sy + sh), 6f * s, 6f * s, fillPaint)
+        }
+    }
+
+    /**
+     * 高质感立体测试人像：
+     * - 立体受光肤色渐变 + 柔和腮红与肩颈剪影
+     * - 分层贝塞尔发冠与发丝高光
+     * - 虹膜渐变 + 锐利双瞳孔高光（细节保留检测点）
+     * - 8 处接近肤色的浅褐微瑕斑点（供美颜磨皮实时对比）
+     */
+    private fun drawTestingPortrait(
+        canvas: Canvas,
+        x: Float,
+        y: Float,
+        radius: Float,
+        s: Float,
+        theme: BoothTheme,
+    ) {
+        val r = radius
+
+        // 肩颈剪影（让半身人像更有画廊质感）
+        fillPaint.shader = LinearGradient(
+            x, y + r * 0.65f, x, y + r * 1.45f,
+            intArrayOf(theme.skinMid, theme.skinShadow),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(
+            RectF(x - r * 0.28f, y + r * 0.68f, x + r * 0.28f, y + r * 1.15f),
+            r * 0.14f, r * 0.14f, fillPaint
+        )
+        fillPaint.shader = LinearGradient(
+            x, y + r * 0.95f, x, y + r * 1.50f,
+            intArrayOf(Color.argb(230, 30, 41, 59), Color.argb(230, 15, 23, 42)),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawArc(
+            RectF(x - r * 0.95f, y + r * 0.95f, x + r * 0.95f, y + r * 1.85f),
+            180f, 180f, true, fillPaint
+        )
+        fillPaint.shader = null
+
+        // 后层长发轮廓
+        fillPaint.shader = LinearGradient(
+            x, y - r * 1.15f, x, y + r * 1.05f,
+            intArrayOf(theme.hairTop, theme.hairBottom),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(
+            RectF(x - r * 1.08f, y - r * 1.08f, x + r * 1.08f, y + r * 0.95f),
+            r * 0.95f, r * 0.95f, fillPaint
+        )
+        fillPaint.shader = null
+
+        // 脸部立体受光（左上 45° 柔光照明）
+        fillPaint.shader = RadialGradient(
+            x - r * 0.22f, y - r * 0.28f, r * 1.25f,
+            intArrayOf(theme.skinLight, theme.skinMid, theme.skinShadow),
+            floatArrayOf(0f, 0.62f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawOval(RectF(x - r * 0.92f, y - r * 0.96f, x + r * 0.92f, y + r * 0.98f), fillPaint)
+        fillPaint.shader = null
+
+        // 柔和腮红（RadialGradient 过渡，不生硬）
+        for (sign in intArrayOf(-1, 1)) {
+            val bx = x + sign * r * 0.44f
+            val by = y + r * 0.16f
+            val br = r * 0.26f
+            fillPaint.shader = RadialGradient(
+                bx, by, br,
+                intArrayOf(
+                    Color.argb(95, Color.red(theme.blushColor), Color.green(theme.blushColor), Color.blue(theme.blushColor)),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(bx, by, br, fillPaint)
+        }
+        fillPaint.shader = null
+
+        // 眼睛（眼白 + 虹膜渐变 + 瞳孔 + 双高光，锐利细节检验点）
+        for (sign in intArrayOf(-1, 1)) {
+            val ex = x + sign * r * 0.34f
+            val ey = y - r * 0.14f
+            fillPaint.color = Color.parseColor("#F8FAFC")
+            canvas.drawOval(RectF(ex - r * 0.17f, ey - r * 0.11f, ex + r * 0.17f, ey + r * 0.11f), fillPaint)
+
+            fillPaint.shader = RadialGradient(
+                ex, ey, r * 0.115f,
+                intArrayOf(theme.irisColor, Color.parseColor("#0B0F1E")),
+                floatArrayOf(0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(ex, ey, r * 0.11f, fillPaint)
+            fillPaint.shader = null
+
+            // 上眼睑睫毛弧线
+            strokePaint.color = Color.parseColor("#18181B")
+            strokePaint.strokeWidth = 3.2f * s
+            strokePaint.strokeCap = Paint.Cap.ROUND
+            canvas.drawArc(
+                RectF(ex - r * 0.18f, ey - r * 0.13f, ex + r * 0.18f, ey + r * 0.10f),
+                195f, 150f, false, strokePaint
+            )
+
+            // 双高光点
+            fillPaint.color = Color.WHITE
+            canvas.drawCircle(ex - r * 0.035f, ey - r * 0.04f, r * 0.036f, fillPaint)
+            canvas.drawCircle(ex + r * 0.045f, ey + r * 0.035f, r * 0.018f, fillPaint)
+        }
+
+        // 柔和弯眉
+        strokePaint.color = theme.hairTop
+        strokePaint.strokeWidth = r * 0.045f
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        canvas.drawArc(RectF(x - r * 0.54f, y - r * 0.42f, x - r * 0.14f, y - r * 0.24f), 200f, 130f, false, strokePaint)
+        canvas.drawArc(RectF(x + r * 0.14f, y - r * 0.42f, x + r * 0.54f, y - r * 0.24f), 210f, 130f, false, strokePaint)
+
+        // 鼻梁高光与鼻尖柔影
+        strokePaint.color = Color.argb(120, 255, 255, 255)
+        strokePaint.strokeWidth = r * 0.03f
+        canvas.drawLine(x, y - r * 0.16f, x, y + r * 0.10f, strokePaint)
+        strokePaint.color = Color.argb(140, Color.red(theme.skinShadow), Color.green(theme.skinShadow), Color.blue(theme.skinShadow))
+        strokePaint.strokeWidth = r * 0.035f
+        canvas.drawArc(RectF(x - r * 0.08f, y + r * 0.10f, x + r * 0.08f, y + r * 0.19f), 15f, 150f, false, strokePaint)
+
+        // 前额刘海（分层弧线，避免呆板发帽）
+        fillPaint.shader = LinearGradient(
+            x, y - r * 1.12f, x, y - r * 0.25f,
+            intArrayOf(theme.hairTop, theme.hairBottom),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        hairPath.reset()
+        hairPath.moveTo(x - r * 0.98f, y - r * 0.18f)
+        hairPath.quadTo(x - r * 0.95f, y - r * 1.16f, x, y - r * 1.14f)
+        hairPath.quadTo(x + r * 0.95f, y - r * 1.16f, x + r * 0.98f, y - r * 0.18f)
+        hairPath.quadTo(x + r * 0.55f, y - r * 0.68f, x, y - r * 0.52f)
+        hairPath.quadTo(x - r * 0.55f, y - r * 0.68f, x - r * 0.98f, y - r * 0.18f)
+        hairPath.close()
+        canvas.drawPath(hairPath, fillPaint)
+        fillPaint.shader = null
+
+        // 唇彩渐变微笑
+        fillPaint.shader = LinearGradient(
+            x, y + r * 0.26f, x, y + r * 0.50f,
+            intArrayOf(theme.lipColor, Color.argb(220, Color.red(theme.lipColor), (Color.green(theme.lipColor) * 0.75f).toInt(), (Color.blue(theme.lipColor) * 0.8f).toInt())),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawArc(
+            RectF(x - r * 0.28f, y + r * 0.22f, x + r * 0.28f, y + r * 0.48f),
+            0f, 180f, true, fillPaint
+        )
+        fillPaint.shader = null
+
+        // --- 仿真皮肤微瑕斑点（淡褐柔边，供双边磨皮对比验证） ---
+        fillPaint.color = Color.argb(175, Color.red(theme.spotColor), Color.green(theme.spotColor), Color.blue(theme.spotColor))
+        val spots = arrayOf(
+            floatArrayOf(0.32f, 0.05f, 0.036f),
+            floatArrayOf(-0.29f, 0.06f, 0.040f),
+            floatArrayOf(0.24f, 0.14f, 0.032f),
+            floatArrayOf(-0.22f, 0.15f, 0.035f),
+            floatArrayOf(-0.11f, -0.02f, 0.028f),
+            floatArrayOf(0.13f, -0.01f, 0.033f),
+            floatArrayOf(-0.18f, -0.52f, 0.034f),
+            floatArrayOf(0.22f, -0.50f, 0.030f),
+        )
+        for (sp in spots) {
+            canvas.drawCircle(x + r * sp[0], y + r * sp[1], r * sp[2], fillPaint)
+        }
     }
 }

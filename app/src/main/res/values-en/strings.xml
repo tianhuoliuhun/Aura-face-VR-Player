@@ -545,6 +545,9 @@
     <string name="font_system">System default</string>
     <string name="font_oppo_sans">OPPO Sans (default)</string>
     <string name="font_sans_serif">Sans-serif</string>
+    <string name="font_noto_sans_sc">Noto Sans SC</string>
+    <string name="font_noto_serif_sc">Noto Serif SC</string>
+    <string name="font_lxgw_wenkai">LXGW WenKai</string>
     <string name="font_serif">Serif</string>
     <string name="font_monospace">Monospace</string>
     <string name="font_cursive">Cursive</string>
@@ -988,6 +991,9 @@
     <string name="decoder_params_section">Decoder options (reserved)</string>
     <string name="decoder_params_placeholder">This backend is not wired up yet; the slot is reserved for future tuning (buffers, probe size, hardware decoding policy, etc.).</string>
     <string name="asr_no_download_needed">Ready</string>
+    <string name="asr_punct_title">Punctuation model (ZH/EN)</string>
+    <string name="asr_punct_desc">Auto-punctuate unpunctuated models like Paraformer</string>
+    <string name="asr_punct_download">Download (%1$dMB)</string>
     <string name="theme_liquid_glass_26">iOS26 Glass</string>
     <string name="danmu_enable_title">AI Danmaku</string>
     <string name="danmu_enable_desc">Periodically analyze the frame and generate danmaku</string>
@@ -1149,6 +1155,10 @@
     <string name="vr_ipd_preset_narrow">58mm Narrow</string>
     <string name="vr_ipd_preset_standard">64mm Standard</string>
     <string name="vr_ipd_preset_wide">70mm Wide</string>
+    <string name="vr_lens_preset_box">VR Box</string>
+    <string name="vr_lens_preset_v2">Cardboard v2</string>
+    <string name="vr_lens_preset_v1">Cardboard v1</string>
+    <string name="cardboard_viewer_settings">Cardboard Viewer Settings</string>
     <!-- 8K H.265 soft decode optimization -->
     <string name="decoder_threads_title">Decoder Threads</string>
     <string name="decoder_threads_auto">Auto</string>

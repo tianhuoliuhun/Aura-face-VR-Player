@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,13 +121,90 @@ fun AsrLanguageModelSwitcher(
                             color = if (sel) accentColor else Color.White.copy(alpha = 0.85f),
                             fontSize = chipSp,
                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
                 if (rowCands.size == 1) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 离线标点补全模型（CT-Transformer zh/en int8，~62MB）状态与一键下载条。
+ * 未下载时点击下载，已下载后自动为无自带标点的中英文 ASR 模型补全断句标点。
+ */
+@Composable
+fun AsrPunctuationCard(
+    context: Context,
+    accentColor: Color,
+    accentOnColor: Color,
+    onUserInteraction: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    var ready by remember { mutableStateOf(SherpaAsrManager.isPunctReady(context)) }
+    val downloading = SherpaAsrManager.isModelDownloading
+    LaunchedEffect(downloading, SherpaAsrManager.modelDownloadProgress) {
+        ready = SherpaAsrManager.isPunctReady(context)
+    }
+    val titleSp = if (compact) 9.sp else 10.sp
+    val descSp = if (compact) 8.sp else 9.sp
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = stringResource(R.string.asr_punct_title),
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = titleSp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+            Text(
+                text = stringResource(R.string.asr_punct_desc),
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = descSp,
+                maxLines = 1
+            )
+        }
+        if (ready) {
+            Text(
+                text = stringResource(R.string.asr_ready),
+                color = accentColor.copy(alpha = 0.9f),
+                fontSize = descSp,
+                fontWeight = FontWeight.Bold
+            )
+        } else if (!downloading) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(accentColor.copy(alpha = 0.22f))
+                    .border(1.dp, accentColor.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
+                    .clickable {
+                        onUserInteraction()
+                        SherpaAsrManager.startPunctDownload(context)
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.asr_punct_download, SherpaAsrManager.punctSizeMb()),
+                    color = accentColor,
+                    fontSize = descSp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

@@ -232,6 +232,15 @@ fun BatchTranscribeSection(
                 onUserInteraction = onUserInteraction
             )
 
+            // ===== 离线标点补全（针对无自带标点的长句模型）=====
+            AsrPunctuationCard(
+                context = context,
+                accentColor = accentColor,
+                accentOnColor = accentOnColor,
+                compact = true,
+                onUserInteraction = onUserInteraction
+            )
+
             // v2.4.30：`activeModelId` 已上移到函数开头统一计算（顶部 SenseVoice 区块也要用）。
             // ===== 识别语言 =====
             // v2.1.232：改用与设置面板**同一份** AsrLanguageChips。

@@ -764,9 +764,9 @@ fun VRPlayerScreen(
     var subtitleFont by remember {
         mutableStateOf(
             if (isMemoryModeEnabled) {
-                val id = prefs.getInt("subtitle_font_id", SubtitleFont.OPPO_SANS.id)
-                SubtitleFont.values().find { it.id == id } ?: SubtitleFont.OPPO_SANS
-            } else SubtitleFont.OPPO_SANS
+                val id = prefs.getInt("subtitle_font_id", SubtitleFont.SANS_SERIF.id)
+                SubtitleFont.values().find { it.id == id } ?: SubtitleFont.SANS_SERIF
+            } else SubtitleFont.SANS_SERIF
         )
     }
     var subtitleFontSizeSp by remember {
@@ -2715,10 +2715,10 @@ fun VRPlayerScreen(
             //    因此可以安全复用，无需重新解码）。
             val bmp: Bitmap = withContext(Dispatchers.IO) {
                 if (selectedMediaItem.isDemo) {
-                    DemoMediaProvider.loadDemoBitmap(selectedMediaItem.id)
+                    DemoMediaProvider.loadDemoBitmap(selectedMediaItem.id, context)
                 } else {
                     // 导入图：优先复用；仅在缺失时才回退到内置测试卡
-                    customBitmap ?: DemoMediaProvider.loadDemoBitmap(DemoMediaProvider.primaryDemoId)
+                    customBitmap ?: DemoMediaProvider.loadDemoBitmap(DemoMediaProvider.primaryDemoId, context)
                 }
             }
             // v2.0.181：先把尺寸告诉渲染器（决定是否走分块上传），再投递位图
@@ -2932,7 +2932,12 @@ fun VRPlayerScreen(
                 // v127：只剩 SenseVoice 一条路线；线程数取用户设置（1~10）
                 SherpaAsrManager
                     .createRecognizer(context, sherpaLangCode, asrThreads)
-                    ?.let { SherpaSegmentRecognizer(it) }
+                    ?.let {
+                        SherpaSegmentRecognizer(
+                            recognizer = it,
+                            punctuation = SherpaAsrManager.createPunctuation(context, asrThreads)
+                        )
+                    }
             },
             listener = object : RealtimeSubtitleEngine.Listener {
                 override fun onCuesUpdated(cues: List<SubtitleCue>) {
@@ -2940,12 +2945,15 @@ fun VRPlayerScreen(
                     // 引擎回调的是「完整快照」，点播片长有限（一部电影几千条）无所谓；
                     // 直播是无限流，挂一下午就是几万条，而字幕叠加层只需要当前 ±15s、
                     // AI 弹幕取词也只看 ±15s —— 留全量纯粹是让内存线性增长。
-                    scope.launch { realtimeCues = trimRealtimeCues(cues) }
-                    // v127：字幕一有新增就预读翻译游标前方的部分，
-                    // 显示时直接命中缓存，译文与原文同时出现（而不是等显示才开始翻）
-                    // （直播下 pretranslateAhead 内部直接 return）
-                    if (subtitleTranslator.config.isEnabled) {
-                        subtitleTranslator.pretranslateAhead(realtimeCues, currentPositionMs)
+                    scope.launch {
+                        val trimmed = trimRealtimeCues(cues)
+                        realtimeCues = trimmed
+                        // v127：字幕一有新增就预读翻译游标前方的部分，
+                        // 显示时直接命中缓存，译文与原文同时出现（而不是等显示才开始翻）
+                        // （直播下 pretranslateAhead 内部直接 return）
+                        if (subtitleTranslator.config.isEnabled) {
+                            subtitleTranslator.pretranslateAhead(trimmed, currentPositionMs)
+                        }
                     }
                 }
                 override fun onStatus(message: String) {
@@ -3115,15 +3123,16 @@ fun VRPlayerScreen(
         }
     }
 
-    // v2.6.9 P1 & P0：Cardboard 分屏模式联动
-    LaunchedEffect(isSplitScreenVR) {
+    // v2.6.9 P1 & P0：Cardboard 分屏模式与反畸变开关实时联动
+    LaunchedEffect(isSplitScreenVR, isCardboardDistortionEnabled) {
         if (isSplitScreenVR) {
             // 自动对齐传感器基准视线
             sensorManager?.recenter()
-            // 若开启了透镜反畸变且当前无变形，自动应用反向球面 0.35f 抵消凸透镜枕形拉伸
             if (isCardboardDistortionEnabled && warpMode == WarpMode.NONE) {
                 warpMode = WarpMode.ANTI_SPHERE
-                videoCurvature = 0.35f
+                if (videoCurvature <= 0.05f) videoCurvature = 0.35f
+            } else if (!isCardboardDistortionEnabled && warpMode == WarpMode.ANTI_SPHERE) {
+                warpMode = WarpMode.NONE
             }
         } else {
             // 退出分屏时，若当前是反向球面，恢复为 NONE
@@ -3715,7 +3724,7 @@ fun VRPlayerScreen(
 
         // 3.6 Bottom Controls Panel (Modern slide/fade non-linear easing animation)
         AnimatedVisibility(
-            visible = isUiVisible && !isSettingsDialogOpen && !isUiLocked,
+            visible = isUiVisible && !isSettingsDialogOpen && !isUiLocked && !isSplitScreenVR,
             enter = slideInVertically(animationSpec = tween(600, easing = EaseOutQuart)) { it } + 
                     fadeIn(animationSpec = tween(400, easing = EaseInOutCubic)),
             exit = slideOutVertically(animationSpec = tween(450, easing = EaseInOutCubic)) { it } + 
@@ -3990,6 +3999,33 @@ fun VRPlayerScreen(
                 }
             }
         }
+
+        // Google Cardboard SDK 标准 UI 叠层（中心分界线 + 底部居中对齐三角 + 返回/齿轮配置按钮）
+        CardboardVrOverlay(
+            isSplitScreenVR = isSplitScreenVR,
+            isCardboardDistortionEnabled = isCardboardDistortionEnabled,
+            onCardboardDistortionEnabledChange = { isCardboardDistortionEnabled = it },
+            videoCurvature = videoCurvature,
+            onVideoCurvatureChange = {
+                videoCurvature = it
+                currentGlSurfaceView?.renderer?.cylinderCurvature = it
+            },
+            vrIpdOffsetRatio = vrIpdOffsetRatio,
+            onVrIpdOffsetRatioChange = { vrIpdOffsetRatio = it },
+            vrCinemaScale = vrCinemaScale,
+            onVrCinemaScaleChange = { vrCinemaScale = it },
+            isEyesSwapped = isEyesSwapped,
+            onEyesSwappedChange = { isEyesSwapped = it },
+            isGazePointerEnabled = isGazePointerEnabled,
+            onGazePointerEnabledChange = { isGazePointerEnabled = it },
+            onRecenter = {
+                sensorManager?.recenter()
+                currentGlSurfaceView?.renderer?.run { manualYaw = 0f; manualPitch = 0f }
+            },
+            onExitVR = { isSplitScreenVR = false },
+            onKeepUiAlight = { keepUiAlight() },
+            accentColor = AccentColor,
+        )
 
         // v2.6.9 P0：Google Cardboard 免触控视线凝视交互层
         GazePointerOverlay(

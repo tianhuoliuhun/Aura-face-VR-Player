@@ -15,13 +15,45 @@ data class SubtitleCue(
     val text: String
 )
 
-enum class SubtitleFont(val displayName: String, @StringRes val labelRes: Int, val id: Int) {
+enum class SubtitleFont(
+    val displayName: String,
+    @StringRes val labelRes: Int,
+    val id: Int,
+    val fileName: String = "",
+    val downloadUrl: String = "",
+    val sizeMb: Int = 0,
+) {
     SYSTEM("系统默认", R.string.font_system, 0),
-    OPPO_SANS("OPPO Sans (默认)", R.string.font_oppo_sans, 1),
     SANS_SERIF("无衬线 (Sans-Serif)", R.string.font_sans_serif, 3),
     SERIF("衬线 (Serif)", R.string.font_serif, 4),
     MONOSPACE("等宽 (Monospace)", R.string.font_monospace, 5),
-    CURSIVE("手写花体 (Cursive)", R.string.font_cursive, 6)
+    CURSIVE("手写花体 (Cursive)", R.string.font_cursive, 6),
+    NOTO_SANS_SC(
+        "思源黑体",
+        R.string.font_noto_sans_sc,
+        10,
+        fileName = "NotoSansSC-Regular.otf",
+        downloadUrl = "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf",
+        sizeMb = 8
+    ),
+    NOTO_SERIF_SC(
+        "思源宋体",
+        R.string.font_noto_serif_sc,
+        11,
+        fileName = "NotoSerifSC-Regular.otf",
+        downloadUrl = "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Serif/SubsetOTF/SC/NotoSerifSC-Regular.otf",
+        sizeMb = 11
+    ),
+    LXGW_WENKAI(
+        "霞鹜文楷",
+        R.string.font_lxgw_wenkai,
+        12,
+        fileName = "LXGWWenKai-Regular.ttf",
+        downloadUrl = "https://github.com/lxgw/LxgwWenKai/releases/download/v1.530/LXGWWenKai-Regular.ttf",
+        sizeMb = 25
+    );
+
+    val isDownloadable: Boolean get() = downloadUrl.isNotEmpty()
 }
 
 enum class SubtitleColorOption(val displayName: String, @StringRes val labelRes: Int, val color: Color, val id: Int) {

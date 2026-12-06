@@ -307,13 +307,16 @@ internal object VRGLShaders {
                 coord.y = coord.y * clamp(1.0 + k * 1.5, 0.1, 2.5);
                 tc = center + coord * (0.5 * scale);
             }
-            else if (uWarpMode == 5) { // Anti-Sphere (反向球面/桶形)
+            else if (uWarpMode == 5) { // Anti-Sphere (Google Cardboard Brown-Conrady 桶形反畸变)
                 vec2 coord = (tc - center) / (0.5 * scale);
-                float r = length(coord);
-                if (r > 0.001) {
-                    // 桶形畸变：边缘向内收缩，clamp 保证非负（防纹理翻转）
-                    float rf = r * clamp(1.0 - curv * r * r * 1.2, 0.1, 1.5);
-                    tc = center + (coord / r) * rf * (0.5 * scale);
+                float r2 = dot(coord, coord);
+                if (r2 > 0.000001) {
+                    // 逆向采样映射：src = dst * (1 + k1*r^2 + k2*r^4)，边缘向内收缩并由越界黑边裁切
+                    // curv=0.35 对齐 Cardboard v2 标准系数近似 (k1≈0.34, k2≈0.18~0.55)
+                    float k1 = curv * 0.97;
+                    float k2 = curv * curv * 1.50;
+                    float scaleFactor = clamp(1.0 + k1 * r2 + k2 * r2 * r2, 1.0, 3.5);
+                    tc = center + coord * scaleFactor * (0.5 * scale);
                 }
             }
             else if (uWarpMode == 6) { // Anti-Curve (反向曲面)

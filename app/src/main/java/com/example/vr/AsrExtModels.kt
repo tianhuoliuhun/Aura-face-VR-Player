@@ -108,7 +108,7 @@ data class AsrExtModel(
      * 都只有**一个** `model.onnx`，没有 encoder/decoder/joiner 三件套；transducer 家族则需要。
      */
     val isSingleModel: Boolean get() =
-        modelType == "ctc" || modelType == "dolphin" || modelType == "sense_voice" || modelType == "paraformer"
+        modelType == "ctc" || modelType == "dolphin" || modelType == "sense_voice" || modelType == "paraformer" || modelType == "zipformer2_ctc"
 }
 
 /**
@@ -731,13 +731,271 @@ object AsrExtModels {
         )
     )
 
+    // =======================================================================
+    // 欧语轻量 Canary-180M-Flash / 全语种抗噪 Whisper-Base / 中英旗舰 FireRedASR-L
+    // =======================================================================
+
+    const val CANARY_180M_DIR = "nemo-canary-180m-flash-int8"
+    private const val CANARY_180M_REPO = "sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8"
+
+    private fun canary180m(key: String, labelResId: Int) = AsrExtModel(
+        key = key,
+        labelResId = labelResId,
+        dirName = CANARY_180M_DIR,
+        modelType = "canary",
+        encoder = "encoder.int8.onnx",
+        decoder = "decoder.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 198,
+        files = listOf(
+            f(CANARY_180M_REPO, "encoder.int8.onnx", 100_000_000L),
+            f(CANARY_180M_REPO, "decoder.int8.onnx", 50_000_000L),
+            f(CANARY_180M_REPO, "tokens.txt", 35_000L)
+        )
+    )
+
+    val CANARY_EN = canary180m("en", R.string.asr_lang_en)
+    val CANARY_DE = canary180m("de", R.string.asr_lang_de)
+    val CANARY_FR = canary180m("fr", R.string.asr_lang_fr)
+    val CANARY_ES = canary180m("es", R.string.asr_lang_es)
+
+    const val WHISPER_BASE_DIR = "whisper-base-int8"
+    private const val WHISPER_BASE_REPO = "sherpa-onnx-whisper-base"
+
+    private fun whisperBase(key: String, labelResId: Int) = AsrExtModel(
+        key = key,
+        labelResId = labelResId,
+        dirName = WHISPER_BASE_DIR,
+        modelType = "whisper",
+        encoder = "base-encoder.int8.onnx",
+        decoder = "base-decoder.int8.onnx",
+        tokens = "base-tokens.txt",
+        sizeMb = 153,
+        files = listOf(
+            f(WHISPER_BASE_REPO, "base-encoder.int8.onnx", 20_000_000L),
+            f(WHISPER_BASE_REPO, "base-decoder.int8.onnx", 100_000_000L),
+            f(WHISPER_BASE_REPO, "base-tokens.txt", 500_000L)
+        )
+    )
+
+    val WHISPER_ALL: List<AsrExtModel> = listOf(
+        whisperBase("auto", R.string.asr_lang_auto),
+        whisperBase("zh", R.string.asr_lang_zh),
+        whisperBase("en", R.string.asr_lang_en),
+        whisperBase("ja", R.string.asr_lang_ja),
+        whisperBase("ko", R.string.asr_lang_ko),
+        whisperBase("fr", R.string.asr_lang_fr),
+        whisperBase("de", R.string.asr_lang_de),
+        whisperBase("es", R.string.asr_lang_es),
+        whisperBase("ru", R.string.asr_lang_ru),
+        whisperBase("pt", R.string.asr_lang_pt),
+        whisperBase("it", R.string.asr_lang_it),
+        whisperBase("vi", R.string.asr_lang_vi),
+        whisperBase("th", R.string.asr_lang_th),
+        whisperBase("ar", R.string.asr_lang_ar),
+    )
+
+    const val FIRERED_ASR_DIR = "fire-red-asr-large-zh-en-int8"
+    private const val FIRERED_ASR_REPO = "sherpa-onnx-fire-red-asr-large-zh_en-2025-02-16"
+
+    private fun fireRedAsr(key: String, labelResId: Int) = AsrExtModel(
+        key = key,
+        labelResId = labelResId,
+        dirName = FIRERED_ASR_DIR,
+        modelType = "fire_red_asr",
+        encoder = "encoder.int8.onnx",
+        decoder = "decoder.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 1658,
+        files = listOf(
+            f(FIRERED_ASR_REPO, "encoder.int8.onnx", 1_000_000_000L),
+            f(FIRERED_ASR_REPO, "decoder.int8.onnx", 350_000_000L),
+            f(FIRERED_ASR_REPO, "tokens.txt", 50_000L)
+        )
+    )
+
+    val FIRERED_ZH = fireRedAsr("zh", R.string.asr_lang_zh)
+    val FIRERED_EN = fireRedAsr("en", R.string.asr_lang_en)
+
+    // =======================================================================
+    // 超轻量扩展：Whisper-Tiny / Moonshine-Tiny / Zipformer-Small / Zipformer-CTC 中文
+    // =======================================================================
+
+    const val WHISPER_TINY_DIR = "whisper-tiny-int8"
+    private const val WHISPER_TINY_REPO = "sherpa-onnx-whisper-tiny"
+
+    private fun whisperTiny(key: String, labelResId: Int) = AsrExtModel(
+        key = key,
+        labelResId = labelResId,
+        dirName = WHISPER_TINY_DIR,
+        modelType = "whisper",
+        encoder = "tiny-encoder.int8.onnx",
+        decoder = "tiny-decoder.int8.onnx",
+        tokens = "tiny-tokens.txt",
+        sizeMb = 99,
+        files = listOf(
+            f(WHISPER_TINY_REPO, "tiny-encoder.int8.onnx", 12_000_000L),
+            f(WHISPER_TINY_REPO, "tiny-decoder.int8.onnx", 85_000_000L),
+            f(WHISPER_TINY_REPO, "tiny-tokens.txt", 750_000L)
+        )
+    )
+
+    val WHISPER_TINY_ALL: List<AsrExtModel> = listOf(
+        whisperTiny("auto", R.string.asr_lang_auto),
+        whisperTiny("zh", R.string.asr_lang_zh),
+        whisperTiny("en", R.string.asr_lang_en),
+        whisperTiny("ja", R.string.asr_lang_ja),
+        whisperTiny("ko", R.string.asr_lang_ko),
+        whisperTiny("fr", R.string.asr_lang_fr),
+        whisperTiny("de", R.string.asr_lang_de),
+        whisperTiny("es", R.string.asr_lang_es),
+        whisperTiny("ru", R.string.asr_lang_ru),
+        whisperTiny("pt", R.string.asr_lang_pt),
+        whisperTiny("it", R.string.asr_lang_it),
+        whisperTiny("vi", R.string.asr_lang_vi),
+        whisperTiny("th", R.string.asr_lang_th),
+        whisperTiny("ar", R.string.asr_lang_ar),
+    )
+
+    const val MOONSHINE_TINY_EN_DIR = "moonshine-tiny-en-int8"
+    private const val MOONSHINE_TINY_EN_REPO = "sherpa-onnx-moonshine-tiny-en-int8"
+
+    /** 英语超轻量模型（Moonshine-Tiny int8，约 119MB） */
+    val MOONSHINE_TINY_EN = AsrExtModel(
+        key = "en",
+        labelResId = R.string.asr_lang_en,
+        dirName = MOONSHINE_TINY_EN_DIR,
+        modelType = "moonshine",
+        encoder = "encode.int8.onnx",
+        decoder = "uncached_decode.int8.onnx",
+        preprocessor = "preprocess.onnx",
+        cachedDecoder = "cached_decode.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 119,
+        files = listOf(
+            f(MOONSHINE_TINY_EN_REPO, "preprocess.onnx", 6_500_000L),
+            f(MOONSHINE_TINY_EN_REPO, "encode.int8.onnx", 17_000_000L),
+            f(MOONSHINE_TINY_EN_REPO, "uncached_decode.int8.onnx", 50_000_000L),
+            f(MOONSHINE_TINY_EN_REPO, "cached_decode.int8.onnx", 43_000_000L),
+            f(MOONSHINE_TINY_EN_REPO, "tokens.txt", 400_000L)
+        )
+    )
+
+    const val ZIPFORMER_SMALL_EN_DIR = "zipformer-small-en-int8"
+    private const val ZIPFORMER_SMALL_EN_REPO = "sherpa-onnx-zipformer-small-en-2023-06-26"
+
+    /** 英语极速超轻模型（Zipformer-Small int8，仅 27MB） */
+    val ZIPFORMER_SMALL_EN = AsrExtModel(
+        key = "en",
+        labelResId = R.string.asr_lang_en,
+        dirName = ZIPFORMER_SMALL_EN_DIR,
+        modelType = "transducer",
+        encoder = "encoder-epoch-99-avg-1.int8.onnx",
+        decoder = "decoder-epoch-99-avg-1.int8.onnx",
+        joiner = "joiner-epoch-99-avg-1.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 27,
+        files = listOf(
+            f(ZIPFORMER_SMALL_EN_REPO, "encoder-epoch-99-avg-1.int8.onnx", 25_000_000L),
+            f(ZIPFORMER_SMALL_EN_REPO, "decoder-epoch-99-avg-1.int8.onnx", 1_200_000L),
+            f(ZIPFORMER_SMALL_EN_REPO, "joiner-epoch-99-avg-1.int8.onnx", 250_000L),
+            f(ZIPFORMER_SMALL_EN_REPO, "tokens.txt", 4_000L)
+        )
+    )
+
+    const val ZIPFORMER_CTC_SMALL_ZH_DIR = "zipformer-ctc-small-zh-int8"
+    private const val ZIPFORMER_CTC_SMALL_ZH_REPO = "sherpa-onnx-zipformer-ctc-small-zh-int8-2025-07-16"
+
+    /** 中文轻量极速 CTC 模型（Zipformer-CTC Small int8，仅 60MB） */
+    val ZIPFORMER_CTC_SMALL_ZH = AsrExtModel(
+        key = "zh",
+        labelResId = R.string.asr_lang_zh,
+        dirName = ZIPFORMER_CTC_SMALL_ZH_DIR,
+        modelType = "zipformer2_ctc",
+        encoder = "model.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 60,
+        files = listOf(
+            f(ZIPFORMER_CTC_SMALL_ZH_REPO, "model.int8.onnx", 59_000_000L),
+            f(ZIPFORMER_CTC_SMALL_ZH_REPO, "tokens.txt", 12_000L)
+        )
+    )
+
+    // =======================================================================
+    // 日语专精高精 / 旗舰扩展：Whisper-Small / Parakeet 0.6B / Haas-ja v1.0
+    // =======================================================================
+
+    const val WHISPER_SMALL_DIR = "whisper-small-int8"
+    private const val WHISPER_SMALL_REPO = "sherpa-onnx-whisper-small"
+
+    /** 多语高精模型（Whisper-Small int8，约 359MB，日语带标点表现稳健） */
+    val WHISPER_SMALL_JA = AsrExtModel(
+        key = "ja",
+        labelResId = R.string.asr_lang_ja,
+        dirName = WHISPER_SMALL_DIR,
+        modelType = "whisper",
+        encoder = "small-encoder.int8.onnx",
+        decoder = "small-decoder.int8.onnx",
+        tokens = "small-tokens.txt",
+        sizeMb = 359,
+        files = listOf(
+            f(WHISPER_SMALL_REPO, "small-encoder.int8.onnx", 107_000_000L),
+            f(WHISPER_SMALL_REPO, "small-decoder.int8.onnx", 250_000_000L),
+            f(WHISPER_SMALL_REPO, "small-tokens.txt", 750_000L)
+        )
+    )
+
+    const val PARAKEET_JA_CTC_DIR = "nemo-parakeet-tdt-ctc-0.6b-ja-int8"
+    private const val PARAKEET_JA_CTC_REPO = "sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8"
+
+    /** 日语高精 CTC 模型（NVIDIA Parakeet TDT-CTC 0.6B int8，3.5 万小时训练，约 626MB） */
+    val PARAKEET_JA_CTC = AsrExtModel(
+        key = "ja",
+        labelResId = R.string.asr_lang_ja,
+        dirName = PARAKEET_JA_CTC_DIR,
+        modelType = "ctc",
+        encoder = "model.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 626,
+        files = listOf(
+            f(PARAKEET_JA_CTC_REPO, "model.int8.onnx", 620_000_000L),
+            f(PARAKEET_JA_CTC_REPO, "tokens.txt", 25_000L)
+        )
+    )
+
+    const val HAAS_JA_DIR = "nemo-haas-ja-v1.0-int8"
+    private const val HAAS_JA_REPO = "sherpa-onnx-nemo-haas-ja-v1.0-int8"
+
+    /** 日语旗舰 TDT 模型（Haas-ja v1.0 int8，FLEURS CER 4.78%，约 629MB） */
+    val HAAS_JA = AsrExtModel(
+        key = "ja",
+        labelResId = R.string.asr_lang_ja,
+        dirName = HAAS_JA_DIR,
+        modelType = "nemo_transducer",
+        encoder = "encoder.int8.onnx",
+        decoder = "decoder.int8.onnx",
+        joiner = "joiner.int8.onnx",
+        tokens = "tokens.txt",
+        sizeMb = 629,
+        files = listOf(
+            f(HAAS_JA_REPO, "encoder.int8.onnx", 620_000_000L),
+            f(HAAS_JA_REPO, "decoder.int8.onnx", 3_800_000L),
+            f(HAAS_JA_REPO, "joiner.int8.onnx", 2_900_000L),
+            f(HAAS_JA_REPO, "tokens.txt", 25_000L)
+        )
+    )
+
     /**
      * 全部已接入的扩展模型（顺序即 UI 中的显示顺序）。
      * 语言键直接复用 `sherpa_lang_code` 取值空间。
      */
     val ALL: List<AsrExtModel> = SENSE_VOICE_ALL + listOf(
         // 专精高精度/轻量优选
-        REAZON_JA, MOONSHINE_BASE_EN, PARAFORMER_ZH,
+        REAZON_JA, WHISPER_SMALL_JA, PARAKEET_JA_CTC, HAAS_JA,
+        ZIPFORMER_SMALL_EN, ZIPFORMER_CTC_SMALL_ZH, MOONSHINE_TINY_EN,
+        MOONSHINE_BASE_EN, PARAFORMER_ZH,
+        CANARY_EN, CANARY_DE, CANARY_FR, CANARY_ES,
+        FIRERED_ZH, FIRERED_EN,
         // 东南亚
         VIETNAMESE, THAI,
         // 欧洲（轻量档：102MB / 10 语）
@@ -755,7 +1013,7 @@ object AsrExtModels {
         //    全部 54 个条目共用同一个 dirName → 用户下载一次即可使用全部。
         // ⚠️ 原 IndicConformer 南亚 8 语方案已停用（见其定义处的说明），
         //    条目仍在文件中但**不在此列出**。
-    ) + DOLPHIN_ALL
+    ) + WHISPER_TINY_ALL + WHISPER_ALL + DOLPHIN_ALL
 
     /**
      * 取该语言键的**全部候选模型**（v2.0.208 起一个语言可对应多个模型）。
@@ -847,27 +1105,73 @@ object AsrExtModels {
      */
     fun isCommonKey(key: String): Boolean = key in COMMON_KEYS
 
+    /** 模型性能等级（用于 UI 直观区分速度与识别精度定位） */
+    enum class AsrModelTier(val badge: String) {
+        LIGHT("轻量"),
+        BALANCED("均衡"),
+        HIGH("高精"),
+        FLAGSHIP("旗舰"),
+    }
+
+    /** 根据 modelId / dirName 返回模型性能等级 */
+    fun modelTier(modelId: String): AsrModelTier = when {
+        modelId == "builtin" -> AsrModelTier.LIGHT
+        modelId.startsWith("dolphin") -> AsrModelTier.LIGHT
+        modelId.startsWith("whisper-tiny") -> AsrModelTier.LIGHT
+        modelId.startsWith("moonshine") -> AsrModelTier.LIGHT
+        modelId.startsWith("zipformer-small-en") -> AsrModelTier.LIGHT
+        modelId.startsWith("zipformer-ctc-small-zh") -> AsrModelTier.LIGHT
+        modelId.contains("fast-conformer") -> AsrModelTier.LIGHT
+        modelId.contains("zipformer-vi") -> AsrModelTier.LIGHT
+        modelId.contains("thai") -> AsrModelTier.LIGHT
+        modelId.contains("indicconformer") -> AsrModelTier.BALANCED
+        modelId.startsWith("reazonspeech") -> AsrModelTier.BALANCED
+        modelId.startsWith("whisper-base") -> AsrModelTier.BALANCED
+        modelId.startsWith("sense-voice") -> AsrModelTier.BALANCED
+        modelId.startsWith("nemo-canary") -> AsrModelTier.BALANCED
+        modelId.startsWith("paraformer") -> AsrModelTier.HIGH
+        modelId.startsWith("whisper-small") -> AsrModelTier.HIGH
+        modelId.startsWith("nemo-parakeet-tdt-ctc-0.6b-ja") -> AsrModelTier.HIGH
+        modelId.startsWith("parakeet") -> AsrModelTier.FLAGSHIP
+        modelId.startsWith("nemo-haas-ja") -> AsrModelTier.FLAGSHIP
+        modelId.startsWith("fire-red-asr") -> AsrModelTier.FLAGSHIP
+        else -> AsrModelTier.BALANCED
+    }
+
     /**
-     * v2.1.224：把内部 modelId / dirName 换成**用户可读的友好名**。
+     * v2.1.224：把内部 modelId / dirName 换成**用户可读的友好名**（含性能等级标注）。
      *
      * 这些 id 是仓库目录名（如 `dolphin-base-ctc-multi-lang-int8`），
      * 直接显示在「按模型分类」的组标题里会非常长且难懂。
      */
-    fun friendlyModelName(modelId: String): String = when {
-        // v2.6.11：Dolphin 已不再随包内置（改按需下载），「（内置）」字样会误导
-        //   （它出现在旧版本 prefs 里的 modelChoice="builtin" 上，也见于候选列表标题）。
-        modelId == "builtin" -> "Dolphin"
-        modelId.startsWith("dolphin") -> "Dolphin"
-        modelId.startsWith("sense-voice") -> "SenseVoice"
-        modelId.startsWith("reazonspeech") -> "ReazonSpeech 日语"
-        modelId.startsWith("moonshine") -> "Moonshine-Base"
-        modelId.startsWith("paraformer") -> "Paraformer 中文"
-        modelId.startsWith("parakeet") -> "Parakeet v3"
-        modelId.contains("fast-conformer") -> "FastConformer"
-        modelId.contains("thai") -> "Zipformer 泰语"
-        modelId.contains("zipformer-vi") -> "Zipformer 越南语"
-        modelId.contains("indicconformer") -> "IndicConformer"
-        else -> modelId.removePrefix("sherpa-onnx-")
+    fun friendlyModelName(modelId: String): String {
+        val base = when {
+            // v2.6.11：Dolphin 已不再随包内置（改按需下载），「（内置）」字样会误导
+            //   （它出现在旧版本 prefs 里的 modelChoice="builtin" 上，也见于候选列表标题）。
+            modelId == "builtin" -> "Dolphin"
+            modelId.startsWith("dolphin") -> "Dolphin"
+            modelId.startsWith("sense-voice") -> "SenseVoice"
+            modelId.startsWith("reazonspeech") -> "ReazonSpeech 日语"
+            modelId.startsWith("whisper-tiny") -> "Whisper-Tiny"
+            modelId.startsWith("whisper-small") -> "Whisper-Small"
+            modelId.startsWith("nemo-parakeet-tdt-ctc-0.6b-ja") -> "Parakeet 日语"
+            modelId.startsWith("nemo-haas-ja") -> "Haas-ja 日语"
+            modelId.startsWith("moonshine-tiny") -> "Moonshine-Tiny"
+            modelId.startsWith("moonshine") -> "Moonshine-Base"
+            modelId.startsWith("zipformer-small-en") -> "Zipformer 英语"
+            modelId.startsWith("zipformer-ctc-small-zh") -> "Zipformer 中文"
+            modelId.startsWith("paraformer") -> "Paraformer 中文"
+            modelId.startsWith("nemo-canary") -> "Canary-180M 欧语"
+            modelId.startsWith("whisper-base") -> "Whisper-Base"
+            modelId.startsWith("fire-red-asr") -> "FireRedASR"
+            modelId.startsWith("parakeet") -> "Parakeet v3"
+            modelId.contains("fast-conformer") -> "FastConformer"
+            modelId.contains("thai") -> "Zipformer 泰语"
+            modelId.contains("zipformer-vi") -> "Zipformer 越南语"
+            modelId.contains("indicconformer") -> "IndicConformer"
+            else -> modelId.removePrefix("sherpa-onnx-")
+        }
+        return "$base [${modelTier(modelId).badge}]"
     }
 
     private fun defaultGroupOf(key: String): AsrLangGroup = when {

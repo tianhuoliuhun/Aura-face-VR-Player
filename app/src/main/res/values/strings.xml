@@ -545,6 +545,9 @@
     <string name="font_system">系统默认</string>
     <string name="font_oppo_sans">OPPO Sans (默认)</string>
     <string name="font_sans_serif">无衬线 (Sans-Serif)</string>
+    <string name="font_noto_sans_sc">思源黑体</string>
+    <string name="font_noto_serif_sc">思源宋体</string>
+    <string name="font_lxgw_wenkai">霞鹜文楷</string>
     <string name="font_serif">衬线 (Serif)</string>
     <string name="font_monospace">等宽 (Monospace)</string>
     <string name="font_cursive">手写花体 (Cursive)</string>
@@ -989,6 +992,9 @@
     <string name="decoder_params_section">解码器参数（预留）</string>
     <string name="decoder_params_placeholder">该解码内核尚未接入，此处为后续调参预留（如缓冲区、探测尺寸、硬件解码策略等）。</string>
     <string name="asr_no_download_needed">已就绪</string>
+    <string name="asr_punct_title">标点补全模型（中/英）</string>
+    <string name="asr_punct_desc">为 Paraformer 等无标点长句模型自动补全断句标点</string>
+    <string name="asr_punct_download">下载 (%1$dMB)</string>
     <string name="theme_liquid_glass_26">iOS26 玻璃</string>
     <string name="danmu_enable_title">AI 弹幕</string>
     <string name="danmu_enable_desc">定时识别画面并自动生成弹幕</string>
@@ -1150,6 +1156,10 @@
     <string name="vr_ipd_preset_narrow">58mm 窄瞳距</string>
     <string name="vr_ipd_preset_standard">64mm 标准</string>
     <string name="vr_ipd_preset_wide">70mm 宽瞳距</string>
+    <string name="vr_lens_preset_box">通用 VR 盒</string>
+    <string name="vr_lens_preset_v2">Cardboard v2</string>
+    <string name="vr_lens_preset_v1">Cardboard v1</string>
+    <string name="cardboard_viewer_settings">Cardboard 眼镜设置</string>
     <!-- 8K H.265 软解调优（知乎专栏优化） -->
     <string name="decoder_threads_title">解码并发线程</string>
     <string name="decoder_threads_auto">自动</string>

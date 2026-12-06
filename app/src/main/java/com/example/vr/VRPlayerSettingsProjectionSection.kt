@@ -584,6 +584,48 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         accentColor = accentColor,
         accentOnColor = accentOnColor
     )
+    if (isCardboardDistortionEnabled) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                0.22f to R.string.vr_lens_preset_box,
+                0.35f to R.string.vr_lens_preset_v2,
+                0.45f to R.string.vr_lens_preset_v1,
+            ).forEach { (presetCurv, labelRes) ->
+                val isSelected = kotlin.math.abs(videoCurvature - presetCurv) < 0.03f
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isSelected) accentColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.06f))
+                        .border(
+                            1.dp,
+                            if (isSelected) accentColor else Color.White.copy(alpha = 0.12f),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .clickable {
+                            onVideoCurvatureChange(presetCurv)
+                            renderer?.cylinderCurvature = presetCurv
+                            onKeepUiAlight()
+                        }
+                        .padding(vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        color = if (isSelected) accentColor else Color.White.copy(alpha = 0.75f),
+                        fontSize = 10.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
     ExperimentalSwitchRow(
         title = stringResource(R.string.gaze_pointer_enabled),
         desc = stringResource(R.string.gaze_pointer_enabled_desc),

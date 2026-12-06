@@ -1329,8 +1329,11 @@ class SubtitleTranslator(private val context: Context) {
     private val scope = CoroutineScope(Dispatchers.IO)
     private var batchTranslationJob: Job? = null
 
-    /** v127：预读翻译任务（游标移动时取消重建） */
+    /** v127：预读翻译任务（游标大幅跳转或切换引擎/语言时取消重建） */
     private var prefetchTranslationJob: Job? = null
+    private var lastPrefetchCursorMs: Long = Long.MIN_VALUE
+    private var lastPrefetchEngine: TranslationEngine? = null
+    private var lastPrefetchLang: String = ""
 
     /**
      * v127e：翻译用量控制，防止把免费端点/API 额度一次性用光。
@@ -1599,11 +1602,16 @@ class SubtitleTranslator(private val context: Context) {
         //     `JobCancellationException: StandaloneCoroutine was cancelled` 就是这个）。
         //    改为：上一轮还在跑就**直接返回**，让它安心跑完 ——
         //    结果会进 translationCache，不会白费；新一轮只处理未缓存的条目（上面的 filter 已保证）。
-        if (isLocalEngine) {
-            if (prefetchTranslationJob?.isActive == true) return
-        } else {
+        val engineOrLangChanged = config.engine != lastPrefetchEngine || targetLang != lastPrefetchLang
+        val largeSeek = lastPrefetchCursorMs == Long.MIN_VALUE ||
+            kotlin.math.abs(cursorMs - lastPrefetchCursorMs) > 10_000L
+        if (prefetchTranslationJob?.isActive == true) {
+            if (isLocalEngine || (!engineOrLangChanged && !largeSeek)) return
             prefetchTranslationJob?.cancel()
         }
+        lastPrefetchCursorMs = cursorMs
+        lastPrefetchEngine = config.engine
+        lastPrefetchLang = targetLang
         prefetchTranslationJob = scope.launch {
             if (supportsConcurrentBatch()) {
                 coroutineScope {

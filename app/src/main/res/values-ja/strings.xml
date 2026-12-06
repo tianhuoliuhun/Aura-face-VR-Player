@@ -512,6 +512,9 @@
     <string name="font_system">システム標準</string>
     <string name="font_oppo_sans">OPPO Sans（標準）</string>
     <string name="font_sans_serif">サンセリフ</string>
+    <string name="font_noto_sans_sc">Noto Sans SC</string>
+    <string name="font_noto_serif_sc">Noto Serif SC</string>
+    <string name="font_lxgw_wenkai">霞鶩文楷</string>
     <string name="font_serif">セリフ</string>
     <string name="font_monospace">等幅</string>
     <string name="font_cursive">筆記体</string>
@@ -955,6 +958,9 @@
     <string name="decoder_params_section">デコーダ設定（予定）</string>
     <string name="decoder_params_placeholder">このデコーダはまだ組み込まれていません。後で調整できる項目（バッファ、probe サイズ、ハードウェアデコード設定など）のための予約枠です。</string>
     <string name="asr_no_download_needed">準備完了</string>
+    <string name="asr_punct_title">句読点補完モデル（中/英）</string>
+    <string name="asr_punct_desc">Paraformer 等の句読点なしモデルに自動補完</string>
+    <string name="asr_punct_download">取得 (%1$dMB)</string>
     <string name="theme_liquid_glass_26">iOS26 ガラス</string>
     <string name="danmu_enable_title">AI コメント</string>
     <string name="danmu_enable_desc">定期的に画面を解析してコメントを自動生成</string>
@@ -1116,6 +1122,10 @@
     <string name="vr_ipd_preset_narrow">58mm 狭い</string>
     <string name="vr_ipd_preset_standard">64mm 標準</string>
     <string name="vr_ipd_preset_wide">70mm 広い</string>
+    <string name="vr_lens_preset_box">汎用 VR ボックス</string>
+    <string name="vr_lens_preset_v2">Cardboard v2</string>
+    <string name="vr_lens_preset_v1">Cardboard v1</string>
+    <string name="cardboard_viewer_settings">Cardboard ビューア設定</string>
     <!-- 8K H.265 ソフトウェアデコード最適化 -->
     <string name="decoder_threads_title">デコードスレッド数</string>
     <string name="decoder_threads_auto">自動</string>

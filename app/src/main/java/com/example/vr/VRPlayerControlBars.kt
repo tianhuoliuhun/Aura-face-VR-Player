@@ -84,7 +84,7 @@ internal fun BoxScope.PlayerTopAndLockOverlay(
     onKeepUiAlight: () -> Unit,
 ) {
     AnimatedVisibility(
-        visible = isUiVisible,
+        visible = isUiVisible && !isSplitScreenVR,
         enter = slideInHorizontally(animationSpec = tween(500, easing = CustomEaseOutBack)) { -it } +
             fadeIn(animationSpec = tween(350, easing = EaseInOutCubic)),
         exit = slideOutHorizontally(animationSpec = tween(350, easing = EaseInOutCubic)) { -it } +
@@ -115,7 +115,7 @@ internal fun BoxScope.PlayerTopAndLockOverlay(
     }
 
     AnimatedVisibility(
-        visible = isUiVisible && !isSettingsDialogOpen && !isUiLocked,
+        visible = isUiVisible && !isSettingsDialogOpen && !isUiLocked && !isSplitScreenVR,
         enter = slideInVertically(animationSpec = tween(550, easing = EaseOutQuart)) { -it } +
             fadeIn(animationSpec = tween(400, easing = EaseInOutCubic)),
         exit = slideOutVertically(animationSpec = tween(400, easing = EaseInOutCubic)) { -it } +

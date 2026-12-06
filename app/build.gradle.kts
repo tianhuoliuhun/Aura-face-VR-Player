@@ -42,8 +42,8 @@ android {
     // 代价：不再支持 Android 7.x（7.0/7.1）。已与用户确认。
     minSdk = 26
     targetSdk = 37
-    versionCode = 362
-    versionName = "2.8.17"
+    versionCode = 363
+    versionName = "2.8.18"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -125,9 +125,19 @@ android {
         "META-INF/DEPENDENCIES",
         "META-INF/LICENSE",
         "META-INF/LICENSE.txt",
+        "META-INF/LICENSE.md",
         "META-INF/NOTICE",
         "META-INF/NOTICE.txt",
+        "META-INF/NOTICE.md",
         "META-INF/INDEX.LIST",
+        "META-INF/AL2.0",
+        "META-INF/LGPL2.1",
+        "META-INF/*.txt",
+        "OSGI-INF/**",
+        "jetty-dir.css",
+        "play-services-*.properties",
+        "firebase-*.properties",
+        "transport-*.properties",
       )
     }
   }
