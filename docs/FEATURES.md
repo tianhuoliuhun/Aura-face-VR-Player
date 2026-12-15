@@ -126,13 +126,14 @@
   - **模型约 100MB，不再随 APK 内置**（v2.6.11 起，安装包因此小约 100MB）：在字幕面板模型状态旁点「下载」即可，支持断点续传，**下完永久离线可用**；一次下载覆盖全部 62 项语言与方言
   - 语言选择里的**「自动」**走同一份本地模型（真·语种识别）；模型未下载时面板会显示「需下载」并给出下载入口，不会出现「不可用且无从下手」的死状态
   - Offline ASR: **Dolphin**, **downloaded on first use** — 40 Eastern languages + 22 Chinese dialects with auto language detection. Since v2.6.11 the ~100MB model is no longer bundled (keeping the APK ~100MB smaller); tap "Download" next to the model status in the subtitle panel (resumable), then it works fully offline. One download covers all 62 languages & dialects; the 「Auto」 entry uses the same local model and the panel always offers a download entry when it is missing
-- 🌍 **多语言扩展识别（共 17 种语言）/ Multi-language ASR (17 languages)**
-  - Dolphin 覆盖的 62 项语言/方言之外，可在设置里**按需下载**官方离线模型：越南语 / 俄语 / 法语 / 德语 / 西班牙语 / 白俄罗斯语 / 克罗地亚语 / 意大利语 / 波兰语 / 乌克兰语 / 泰语
-  - Beyond the 62 languages & dialects covered by Dolphin, more official offline models can be **downloaded on demand** in Settings: Vietnamese / Russian / French / German / Spanish / Belarusian / Croatian / Italian / Polish / Ukrainian / Thai
-  - **模型不打进 APK**（否则安装包会涨到 1GB+），下载到**应用私有目录**，因此**不需要任何存储权限**
-  - Models are **NOT bundled** (the APK would exceed 1GB) and are downloaded into the **app-private directory**, so **no storage permission is required**
-  - 11 种语言共用同一份 FastConformer 模型 → **下载一次，这 11 种语言全部可用**
-  - The 11 languages share a single FastConformer model — **download once, all 11 become available**
+- 🌍 **多梯队离线 ASR 模型扩展（性能等级标注：`[轻量]/[均衡]/[高精]/[旗舰]`）/ Multi-tier Offline ASR Models**
+  - 在 Dolphin（亚洲 40 语 + 中文 22 方言）之外，支持按需下载多梯队模型：
+    - **轻量 `[轻量]`**：Zipformer 英语（27MB）、Zipformer 中文（60MB）、Whisper-Tiny（99MB，14 语）、Moonshine-Tiny（119MB）、FastConformer（102MB，欧语）、Zipformer 越南语/泰语
+    - **均衡 `[均衡]`**：ReazonSpeech 日语（153MB）、Whisper-Base（153MB，14 语）、SenseVoice（161MB，中英日韩粤）、Canary-180M（198MB，英德法西）
+    - **高精 `[高精]`**：Paraformer 中文（217MB）、Whisper-Small（359MB）、Parakeet 0.6B 日语（626MB）
+    - **旗舰 `[旗舰]`**：Haas-ja 日语（629MB，CER 4.78%）、Parakeet v3（640MB，欧语 25 语）、FireRedASR 中英（1658MB）
+  - 支持离线标点模型（CT-Transformer）自动为长句/无标点输出补全标点，全部模型均从 `hf-mirror.com` 下载到**应用私有目录**，**不需要任何存储权限**
+  - All models are **downloaded on demand** from `hf-mirror.com` into the **app-private directory** with `[轻量]/[均衡]/[高精]/[旗舰]` tier badges and optional CT-Transformer punctuation restoration — **no storage permission required**
 - **实时 AI 字幕**：边播边生成，不写临时文件
   - 独立解码音频（AudioTee）+ **Silero VAD** 分段 + 按优先级全局生成
   - 优先补当前播放点（**含前 5 秒回补**）及其后内容，再回头补齐其余；跳转后可即时命中已生成部分
@@ -153,8 +154,8 @@
 - **模型下载**：进度显示、**断点续传（Range）**、**5 次重试**、读超时 90 秒自动重连；
   无「按文件」源的模型（如泰语）走 **tar.bz2 整包下载 + 流式解压**（只保留所需文件后删包）
   - Downloads: progress, resume, 5 retries, 90s read-timeout reconnect; tar.bz2 whole-package fallback with streaming extract
-- 字幕样式：字体/字号/位置/描边自定义，内置 MiSans、OPPO Sans 等中文字体；**字号为无级连续调节**
-  - Subtitle styles: font/size/position/outline customizable (stepless size slider); bundled MiSans / OPPO Sans
+- 字幕样式：字体/字号/位置/描边自定义；默认采用**零体积系统无衬线字体（`FontFamily.SansSerif`）**，并支持**思源黑体（8MB）/ 思源宋体（11MB）/ 霞鹜文楷（25MB）**按需断点下载；**字号为无级连续调节**
+  - Subtitle styles: font/size/position/outline customizable (stepless size slider); zero-size system `SansSerif` default plus on-demand Noto Sans/Serif SC & LXGW WenKai downloads
 - 📄 **字幕格式支持（v2.1.248 扩展）/ Subtitle formats**
   - **外挂文件**：SRT / VTT / **ASS / SSA** —— 自动按内容嗅探格式，无需手动指定
     （此前 `.ass` / `.ssa` 会被静默忽略：解析出 0 条且不提示）
@@ -510,6 +511,8 @@
   - Floating balls reuse the panel implementation (`glassBall` = `glassPanel` + `CircleShape`);
     circles draw with native `drawCircle` to avoid polygon faceting; the Liquid ball uses a
     deeper 88% tint so a high-contrast patch of the scene cannot shine through a 54dp disc
+- **悬浮球防堆叠与横竖屏自适应（v2.8.19）**：覆盖倍速 / 快进 / 快退 / 时间标记 / 时钟 / 电量 / 播放 / 性能 / **音量控制** / **美颜开关**共 10 个悬浮球槽位；横屏与竖屏各自记忆独立比例坐标并采用差异化默认排布，拖动松手或旋转屏幕时通过实时碰撞检测自动避让，确保任何悬浮球互不堆叠
+  - Anti-overlap & orientation-aware floating balls (v2.8.19): covers 10 slots including Volume and Beauty toggle balls, with separate landscape/portrait persistence and real-time collision avoidance
 - ⚠️ **模糊半径有实测上限**：`RenderEffect.createBlurEffect` 半径过大会**静默不绘制**
   （v2.1.221 实测 40dp 就「完全没模糊」），面板 32dp / 球 18dp 是验证过的区间
   - Blur radius has a real ceiling — too large and the effect is silently skipped

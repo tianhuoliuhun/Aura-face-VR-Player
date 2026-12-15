@@ -43,7 +43,7 @@ python scripts/fetch_asr_model.py --check  # 只检查是否就绪
 > 预置的模型优先级高于下载版：只要 assets 完好就一直用它，不走网络。
 >
 > Mirror: `hf-mirror.com`; the script prints a manual download URL when unreachable.
-> Of the 17 languages, **only SenseVoice ships inside the APK** — the other 11 are downloaded on demand at runtime.
+> All ASR models and custom subtitle fonts are downloaded on demand at runtime into `filesDir` (not bundled in the APK).
 
 ## 构建命令 / Commands
 
