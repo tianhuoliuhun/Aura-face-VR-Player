@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.vr.Ios26LiquidGlassTheme.ios26LiquidPanel
 
 /**
  * 播放器二级设置弹窗外壳与双列分组骨架（从 VRPlayerScreen.kt 拆出）。
@@ -57,6 +58,7 @@ internal fun BoxScope.PlayerSettingsDialogOverlay(
     isSettingsDialogOpen: Boolean,
     onDismiss: () -> Unit,
     accentColor: Color,
+    isIos26Glass: Boolean = false,
     expandedSettings: Set<String>,
     onToggleSettings: (String) -> Unit,
     onShowLicensesDialog: () -> Unit,
@@ -91,14 +93,21 @@ internal fun BoxScope.PlayerSettingsDialogOverlay(
         ) {
             Card(
                 shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                border = if (isIos26Glass) null else BorderStroke(1.dp, Color(0x22FFFFFF)),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFC18171C)
+                    containerColor = if (isIos26Glass) Color.Transparent else Color(0xFC18171C)
                 ),
                 modifier = Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .fillMaxHeight()
+                    .then(
+                        if (isIos26Glass) Modifier.ios26LiquidPanel(
+                            shape = RoundedCornerShape(24.dp),
+                            accentColor = accentColor,
+                            surfaceTint = Color(0xFF10131C)
+                        ) else Modifier
+                    )
                     .clickable(enabled = false) {}
                     .testTag("secondary_settings_dialog_card")
             ) {

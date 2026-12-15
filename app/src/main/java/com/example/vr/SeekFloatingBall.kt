@@ -124,26 +124,30 @@ fun SeekFloatingBall(
     var positionInitialized by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
     var lastTapAt by remember { mutableLongStateOf(0L) }
+    var lastLandscape by remember { mutableStateOf<Boolean?>(null) }
+    val ballDp = 54.dp
+    val ballPx = with(density) { ballDp.toPx() }
+    val isLandscape = maxX > maxY
 
-    // 首次布局：优先恢复到上次拖动到的位置（存的是 0~1 比例，乘当次的 maxX/maxY），
-    // 没有存档才回落到「贴右侧边缘 + initialYRatio 错开」的默认值。
-    // 存比例而非像素：横竖屏/分屏切换时容器尺寸变了，像素值会跑出屏幕。
+    androidx.compose.runtime.DisposableEffect(ballId) {
+        onDispose { if (ballId.isNotEmpty()) FloatingBallPositions.unregister(ballId) }
+    }
+
     LaunchedEffect(maxX, maxY) {
-        if (!positionInitialized && maxX > 0f && maxY > 0f) {
-            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId) else Float.NaN
-            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId) else Float.NaN
-            if (!sx.isNaN() && !sy.isNaN()) {
-                offsetX = (sx * maxX).coerceIn(0f, maxX)
-                offsetY = (sy * maxY).coerceIn(0f, maxY)
-            } else {
-                offsetX = maxX - with(density) { 20.dp.toPx() }
-                offsetY = (maxY * initialYRatio).coerceIn(0f, maxY)
-            }
+        if ((!positionInitialized || lastLandscape != isLandscape) && maxX > 0f && maxY > 0f) {
+            lastLandscape = isLandscape
+            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId, isLandscape) else Float.NaN
+            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId, isLandscape) else Float.NaN
+            val (defX, defY) = FloatingBallPositions.defaultRatio(ballId, isLandscape, 0.90f, initialYRatio)
+            val wantX = if (!sx.isNaN() && !sy.isNaN()) sx else defX
+            val wantY = if (!sx.isNaN() && !sy.isNaN()) sy else defY
+            val (rx, ry) = FloatingBallPositions.resolveAndRegister(ballId, wantX, wantY, maxX, maxY, ballPx)
+            offsetX = (rx * maxX).coerceIn(0f, maxX)
+            offsetY = (ry * maxY).coerceIn(0f, maxY)
             positionInitialized = true
         }
     }
 
-    val ballDp = 54.dp
     val icon = if (forward) Icons.Default.FastForward else Icons.Default.FastRewind
 
     Box(
@@ -212,9 +216,20 @@ fun SeekFloatingBall(
                     }
                     pressed = false
 
-                    // v2.1.231：拖动结束 → 把落点按「占可移动范围的比例」存盘，下次启动恢复
-                    if (dragging && persistPosition && maxX > 0f && maxY > 0f) {
-                        FloatingBallPositions.save(prefs!!, ballId, offsetX / maxX, offsetY / maxY)
+                    if (dragging && maxX > 0f && maxY > 0f) {
+                        val (rx, ry) = FloatingBallPositions.resolveAndRegister(
+                            ballId,
+                            offsetX / maxX,
+                            offsetY / maxY,
+                            maxX,
+                            maxY,
+                            ballPx
+                        )
+                        offsetX = (rx * maxX).coerceIn(0f, maxX)
+                        offsetY = (ry * maxY).coerceIn(0f, maxY)
+                        if (persistPosition) {
+                            FloatingBallPositions.save(prefs!!, ballId, rx, ry, isLandscape)
+                        }
                     }
 
                     // 抬手：未进入拖动才判定单击 / 双击（长按拖动不会触发单击）

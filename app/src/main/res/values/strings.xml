@@ -932,6 +932,16 @@
 
     <!-- v2.1.217：玻璃风格 4 档 -->
     <string name="theme_frosted_glass">磨砂</string>
+    <string name="theme_ios26_liquid_glass">iOS 26 液态玻璃</string>
+    <string name="volume_ball_enable">音量控制悬浮球</string>
+    <string name="volume_ball_desc">单击循环调节媒体音量，长按一键静音/恢复，可自由拖动</string>
+    <string name="volume_ball_hud">音量 %1$d%%</string>
+    <string name="volume_ball_muted">已静音</string>
+    <string name="beauty_ball_enable">美颜开关悬浮球</string>
+    <string name="beauty_ball_desc">一键开启或关闭美颜磨皮并记忆强度，可自由拖动</string>
+    <string name="beauty_ball_short">美颜</string>
+    <string name="beauty_ball_hud_on">美颜已开启</string>
+    <string name="beauty_ball_hud_off">美颜已关闭</string>
 <!-- v2.1.232：高斯模糊主题 / ijk 解码器 / 模型无需下载 -->
 <!-- v2.1.234：MPV 内核参数 + 视频信息面板 -->
     <string name="toast_mpv_fallback">MPV 解码失败，已切回 EXO 解码器</string>

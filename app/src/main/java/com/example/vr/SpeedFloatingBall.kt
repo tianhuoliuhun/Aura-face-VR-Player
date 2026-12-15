@@ -86,20 +86,27 @@ fun BoxScope.SpeedFloatingBall(
     var ballOffsetY by remember { mutableFloatStateOf(0f) }
     var isBallPositionInitialized by remember { mutableStateOf(false) }
     var showSpeedHud by remember { mutableStateOf(false) }
+    var lastLandscape by remember { mutableStateOf<Boolean?>(null) }
+    val ballPx = with(density) { 54.dp.toPx() }
+    val isLandscape = maxX > maxY
 
     val persistPosition = rememberPosition && prefs != null
 
+    androidx.compose.runtime.DisposableEffect(FloatingBallPositions.SPEED) {
+        onDispose { FloatingBallPositions.unregister(FloatingBallPositions.SPEED) }
+    }
+
     LaunchedEffect(maxX, maxY) {
-        if (!isBallPositionInitialized && maxX > 0f && maxY > 0f) {
-            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, FloatingBallPositions.SPEED) else Float.NaN
-            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, FloatingBallPositions.SPEED) else Float.NaN
-            if (!sx.isNaN() && !sy.isNaN()) {
-                ballOffsetX = (sx * maxX).coerceIn(0f, maxX)
-                ballOffsetY = (sy * maxY).coerceIn(0f, maxY)
-            } else {
-                ballOffsetX = maxX - with(density) { 20.dp.toPx() }
-                ballOffsetY = maxY / 2f
-            }
+        if ((!isBallPositionInitialized || lastLandscape != isLandscape) && maxX > 0f && maxY > 0f) {
+            lastLandscape = isLandscape
+            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, FloatingBallPositions.SPEED, isLandscape) else Float.NaN
+            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, FloatingBallPositions.SPEED, isLandscape) else Float.NaN
+            val (defX, defY) = FloatingBallPositions.defaultRatio(FloatingBallPositions.SPEED, isLandscape, 1f, 0.84f)
+            val wantX = if (!sx.isNaN() && !sy.isNaN()) sx else defX
+            val wantY = if (!sx.isNaN() && !sy.isNaN()) sy else defY
+            val (rx, ry) = FloatingBallPositions.resolveAndRegister(FloatingBallPositions.SPEED, wantX, wantY, maxX, maxY, ballPx)
+            ballOffsetX = (rx * maxX).coerceIn(0f, maxX)
+            ballOffsetY = (ry * maxY).coerceIn(0f, maxY)
             isBallPositionInitialized = true
         }
     }
@@ -199,13 +206,26 @@ fun BoxScope.SpeedFloatingBall(
                         }
                     } else {
                         lastTapUpTime = 0L
-                        if (persistPosition && maxX > 0f && maxY > 0f) {
-                            FloatingBallPositions.save(
-                                prefs!!,
+                        if (maxX > 0f && maxY > 0f) {
+                            val (rx, ry) = FloatingBallPositions.resolveAndRegister(
                                 FloatingBallPositions.SPEED,
                                 ballOffsetX / maxX,
-                                ballOffsetY / maxY
+                                ballOffsetY / maxY,
+                                maxX,
+                                maxY,
+                                ballPx
                             )
+                            ballOffsetX = (rx * maxX).coerceIn(0f, maxX)
+                            ballOffsetY = (ry * maxY).coerceIn(0f, maxY)
+                            if (persistPosition) {
+                                FloatingBallPositions.save(
+                                    prefs!!,
+                                    FloatingBallPositions.SPEED,
+                                    rx,
+                                    ry,
+                                    isLandscape
+                                )
+                            }
                         }
                     }
                 }

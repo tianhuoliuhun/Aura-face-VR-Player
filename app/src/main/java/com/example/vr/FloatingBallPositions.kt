@@ -1,68 +1,184 @@
 package com.example.vr
 
 import android.content.SharedPreferences
+import kotlin.math.hypot
 
 /**
- * v2.1.231：**悬浮球位置记忆**。
+ * 悬浮球位置记忆、横竖屏自适应布局与防堆叠碰撞协调器。
  *
- * ## 为什么存「比例」而不是「像素」
- * 悬浮球的可移动范围是 `[0, 容器宽 − 球直径]`，容器尺寸随设备、横竖屏、分屏变化。
- * 若直接存像素，横屏存的 x 用到竖屏上会跑出屏幕（或贴边），因此统一存
- * **相对可移动范围的 0~1 比例**，恢复时再乘以当次的 maxX/maxY。
- *
- * ## 为什么由组件自己读写 prefs，而不是走父级的写回 LaunchedEffect
- * 位置是**拖动结束时一次性提交**的高频交互值。若塞进父级那个巨大的
- * `LaunchedEffect(key 列表)`，一是要往 key 列表里加 8 个 key（本项目头号坑：
- * 漏 key = 永不落盘），二是拖动过程中每帧重组都会触发写回 effect。
- * 由组件在「抬手瞬间」直接 commit 更内聚、也更好排查。
- *
- * ⚠️ 读与写都必须受「记忆模式」门控：关闭记忆模式时既不读（用默认比例）也不写。
+ * - 存 0~1 比例并按横屏（`land`）/ 竖屏（`port`）分桶存档（兼容旧版无后缀 key）
+ * - 任意悬浮球初始化、横竖屏旋转或拖动松手时，通过 [resolveAndRegister] 自动避让其它可见悬浮球，
+ *   确保任何情况下都不重叠/堆叠。
  */
 object FloatingBallPositions {
-    /** 加速球（按住生效的倍速球） */
     const val SPEED = "speed"
-    /** 快进球 */
     const val SEEK_FWD = "seek_fwd"
-    /** 后退球 */
     const val SEEK_BWD = "seek_bwd"
-    /** 时间标记球 */
     const val MARKER = "marker"
-    /** 信息球：时钟 */
     const val CLOCK = "clock"
-    /** 信息球：电量 */
     const val BATTERY = "battery"
-    /** 播放控制球（播放/暂停） */
     const val PLAY = "play"
-    /** 性能球（CPU / 温度 / 帧率） */
     const val PERF = "perf"
+    const val VOLUME = "volume"
+    const val BEAUTY = "beauty"
+
+    private val activePixels = LinkedHashMap<String, Pair<Float, Float>>()
 
     private fun keyX(id: String) = "ball_pos_${id}_xr"
     private fun keyY(id: String) = "ball_pos_${id}_yr"
+    private fun keyX(id: String, isLandscape: Boolean) =
+        "ball_pos_${id}_${if (isLandscape) "land" else "port"}_xr"
+    private fun keyY(id: String, isLandscape: Boolean) =
+        "ball_pos_${id}_${if (isLandscape) "land" else "port"}_yr"
 
-    /** 无存档时返回 null（调用方回落到各自的默认比例） */
     fun hasSaved(prefs: SharedPreferences, id: String): Boolean =
         prefs.contains(keyX(id)) && prefs.contains(keyY(id))
 
-    fun loadX(prefs: SharedPreferences, id: String): Float =
-        prefs.getFloat(keyX(id), Float.NaN)
-
-    fun loadY(prefs: SharedPreferences, id: String): Float =
-        prefs.getFloat(keyY(id), Float.NaN)
-
-    fun save(prefs: SharedPreferences, id: String, xRatio: Float, yRatio: Float) {
-        // 钳制到 [0,1]：屏幕尺寸变化导致的越界会在下次恢复时被 coerceIn，但存档本身也别越界
-        prefs.edit()
-            .putFloat(keyX(id), xRatio.coerceIn(0f, 1f))
-            .putFloat(keyY(id), yRatio.coerceIn(0f, 1f))
-            .apply()
+    fun loadX(prefs: SharedPreferences, id: String, isLandscape: Boolean? = null): Float {
+        if (isLandscape != null && prefs.contains(keyX(id, isLandscape))) {
+            return prefs.getFloat(keyX(id, isLandscape), Float.NaN)
+        }
+        return prefs.getFloat(keyX(id), Float.NaN)
     }
 
-    /** 记忆模式关闭时清掉全部存档（与项目「关闭即 remove」的约定一致） */
+    fun loadY(prefs: SharedPreferences, id: String, isLandscape: Boolean? = null): Float {
+        if (isLandscape != null && prefs.contains(keyY(id, isLandscape))) {
+            return prefs.getFloat(keyY(id, isLandscape), Float.NaN)
+        }
+        return prefs.getFloat(keyY(id), Float.NaN)
+    }
+
+    fun save(
+        prefs: SharedPreferences,
+        id: String,
+        xRatio: Float,
+        yRatio: Float,
+        isLandscape: Boolean? = null,
+    ) {
+        val xr = xRatio.coerceIn(0f, 1f)
+        val yr = yRatio.coerceIn(0f, 1f)
+        prefs.edit().apply {
+            if (isLandscape != null) {
+                putFloat(keyX(id, isLandscape), xr)
+                putFloat(keyY(id, isLandscape), yr)
+            } else {
+                putFloat(keyX(id), xr)
+                putFloat(keyY(id), yr)
+            }
+        }.apply()
+    }
+
+    fun defaultRatio(
+        id: String,
+        isLandscape: Boolean,
+        fallbackX: Float,
+        fallbackY: Float,
+    ): Pair<Float, Float> = if (isLandscape) {
+        when (id) {
+            CLOCK -> 0f to 0.14f
+            PERF -> 0f to 0.38f
+            MARKER -> 0f to 0.62f
+            BEAUTY -> 0f to 0.84f
+            BATTERY -> 1f to 0.14f
+            VOLUME -> 1f to 0.38f
+            PLAY -> 1f to 0.62f
+            SPEED -> 1f to 0.84f
+            SEEK_FWD -> 0.90f to 0.26f
+            SEEK_BWD -> 0.90f to 0.54f
+            else -> fallbackX.coerceIn(0f, 1f) to fallbackY.coerceIn(0f, 1f)
+        }
+    } else {
+        when (id) {
+            CLOCK -> 0f to 0.12f
+            PERF -> 0f to 0.27f
+            MARKER -> 0f to 0.42f
+            BEAUTY -> 0f to 0.57f
+            BATTERY -> 1f to 0.12f
+            VOLUME -> 1f to 0.27f
+            PLAY -> 1f to 0.42f
+            SPEED -> 1f to 0.57f
+            SEEK_FWD -> 1f to 0.72f
+            SEEK_BWD -> 1f to 0.86f
+            else -> fallbackX.coerceIn(0f, 1f) to fallbackY.coerceIn(0f, 1f)
+        }
+    }
+
+    /**
+     * 解析不与任何已注册悬浮球堆叠的位置（返回 0~1 比例）并登记到当前活跃表。
+     */
+    @Synchronized
+    fun resolveAndRegister(
+        id: String,
+        desiredXRatio: Float,
+        desiredYRatio: Float,
+        maxX: Float,
+        maxY: Float,
+        ballPx: Float,
+    ): Pair<Float, Float> {
+        if (maxX <= 0f || maxY <= 0f) {
+            return desiredXRatio.coerceIn(0f, 1f) to desiredYRatio.coerceIn(0f, 1f)
+        }
+        val minSep = (ballPx * 1.15f).coerceAtLeast(1f)
+        val wantX = desiredXRatio.coerceIn(0f, 1f) * maxX
+        val wantY = desiredYRatio.coerceIn(0f, 1f) * maxY
+
+        fun isFree(px: Float, py: Float): Boolean {
+            for ((otherId, pos) in activePixels) {
+                if (otherId == id) continue
+                if (hypot((px - pos.first).toDouble(), (py - pos.second).toDouble()) < minSep) {
+                    return false
+                }
+            }
+            return true
+        }
+
+        var bestX = wantX
+        var bestY = wantY
+        if (!isFree(wantX, wantY)) {
+            var bestDist = Float.MAX_VALUE
+            val step = minSep
+            val inwardDir = if (wantX <= maxX * 0.5f) 1f else -1f
+            for (ring in 1..8) {
+                for (dyIdx in -ring..ring) {
+                    for (dxIdx in 0..ring) {
+                        for (dxSign in intArrayOf(1, -1)) {
+                            if (dxIdx == 0 && dxSign == -1) continue
+                            val cx = (wantX + dxIdx * dxSign * inwardDir * step).coerceIn(0f, maxX)
+                            val cy = (wantY + dyIdx * step).coerceIn(0f, maxY)
+                            if (isFree(cx, cy)) {
+                                val d = hypot((cx - wantX).toDouble(), (cy - wantY).toDouble()).toFloat()
+                                if (d < bestDist) {
+                                    bestDist = d
+                                    bestX = cx
+                                    bestY = cy
+                                }
+                            }
+                        }
+                    }
+                }
+                if (bestDist < Float.MAX_VALUE) break
+            }
+        }
+
+        activePixels[id] = bestX to bestY
+        return (bestX / maxX).coerceIn(0f, 1f) to (bestY / maxY).coerceIn(0f, 1f)
+    }
+
+    @Synchronized
+    fun unregister(id: String) {
+        activePixels.remove(id)
+    }
+
+    /** 记忆模式关闭时清掉全部存档（含横竖屏与旧版 key） */
     fun clearAll(prefs: SharedPreferences) {
         prefs.edit().apply {
-            listOf(SPEED, SEEK_FWD, SEEK_BWD, MARKER, CLOCK, BATTERY, PLAY, PERF).forEach { id ->
+            listOf(SPEED, SEEK_FWD, SEEK_BWD, MARKER, CLOCK, BATTERY, PLAY, PERF, VOLUME, BEAUTY).forEach { id ->
                 remove(keyX(id))
                 remove(keyY(id))
+                remove(keyX(id, true))
+                remove(keyY(id, true))
+                remove(keyX(id, false))
+                remove(keyY(id, false))
             }
         }.apply()
     }

@@ -40,6 +40,7 @@ internal fun BoxScope.PlayerFloatingBallsOverlay(
     ballsAllowed: Boolean,
     isMemoryModeEnabled: Boolean,
     isLiquidGlass: Boolean,
+    isIos26Glass: Boolean = false,
     ballMaterialModifier: Modifier,
     accentColor: Color,
     accentOnColor: Color,
@@ -57,6 +58,10 @@ internal fun BoxScope.PlayerFloatingBallsOverlay(
     isBatteryBallEnabled: Boolean,
     isPlayBallEnabled: Boolean,
     isPerfBallEnabled: Boolean,
+    isVolumeBallEnabled: Boolean = false,
+    isBeautyBallEnabled: Boolean = false,
+    beautyLevel: Float = 0f,
+    onBeautyLevelChange: (Float) -> Unit = {},
     isSeekForwardBallEnabled: Boolean,
     seekForwardStep: Int,
     onSeekForwardStepChange: (Int) -> Unit,
@@ -185,6 +190,42 @@ internal fun BoxScope.PlayerFloatingBallsOverlay(
             glassModifier = ballMaterialModifier,
             prefs = prefs,
             ballId = FloatingBallPositions.PERF,
+            rememberPosition = isMemoryModeEnabled
+        )
+    }
+
+    if (isVolumeBallEnabled && ballsAllowed) {
+        VolumeFloatingBall(
+            maxX = seekMaxX,
+            maxY = seekMaxY,
+            accentColor = accentColor,
+            onFeedback = onSeekHudTextChange,
+            initialXRatio = 1f,
+            initialYRatio = 0.26f,
+            isLiquidGlass = isLiquidGlass,
+            isIos26Glass = isIos26Glass,
+            glassModifier = ballMaterialModifier,
+            prefs = prefs,
+            ballId = FloatingBallPositions.VOLUME,
+            rememberPosition = isMemoryModeEnabled
+        )
+    }
+
+    if (isBeautyBallEnabled && ballsAllowed) {
+        BeautyFloatingBall(
+            beautyLevel = beautyLevel,
+            onBeautyLevelChange = onBeautyLevelChange,
+            maxX = seekMaxX,
+            maxY = seekMaxY,
+            accentColor = accentColor,
+            onFeedback = onSeekHudTextChange,
+            initialXRatio = 0f,
+            initialYRatio = 0.62f,
+            isLiquidGlass = isLiquidGlass,
+            isIos26Glass = isIos26Glass,
+            glassModifier = ballMaterialModifier,
+            prefs = prefs,
+            ballId = FloatingBallPositions.BEAUTY,
             rememberPosition = isMemoryModeEnabled
         )
     }

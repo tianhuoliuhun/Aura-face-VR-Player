@@ -138,12 +138,8 @@ Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     listOf(
         0 to stringResource(R.string.theme_solid),
         1 to stringResource(R.string.theme_liquid_glass),
-        // v2.1.218：v2.1.217 的 4 档并回 3 档 ——
-        // Liquid 与 Liquid26 观感接近、选择意义不大，
-        // 已合并为一档并采用 iOS 26 的增强参数。
-        // v2.4.68：**删掉「高斯模糊」档**（用户要求）——
-        // 它与磨砂的差别只有"无颗粒 + 更白"，观感几乎分不出来。
         2 to stringResource(R.string.theme_frosted_glass),
+        // 3 to stringResource(R.string.theme_ios26_liquid_glass),
     ).chunked(2).forEach { rowModes ->
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -259,6 +255,10 @@ internal fun PlayerSettingsFloatingBallSection(
     onPlayBallEnabledChange: (Boolean) -> Unit,
     isPerfBallEnabled: Boolean,
     onPerfBallEnabledChange: (Boolean) -> Unit,
+    isVolumeBallEnabled: Boolean,
+    onVolumeBallEnabledChange: (Boolean) -> Unit,
+    isBeautyBallEnabled: Boolean,
+    onBeautyBallEnabledChange: (Boolean) -> Unit,
     floatingBallSpeed: Float,
     onFloatingBallSpeedChange: (Float) -> Unit,
     basePlaybackSpeed: Float,
@@ -375,6 +375,26 @@ Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         checked = isPerfBallEnabled,
         onChange = { onPerfBallEnabledChange(it) },
         tag = "perf_ball_switch",
+        accentColor = accentColor,
+        accentOnColor = accentOnColor,
+        onInteract = { onKeepUiAlight() }
+    )
+    BallSwitchRow(
+        title = stringResource(R.string.volume_ball_enable),
+        desc = stringResource(R.string.volume_ball_desc),
+        checked = isVolumeBallEnabled,
+        onChange = { onVolumeBallEnabledChange(it) },
+        tag = "volume_ball_switch",
+        accentColor = accentColor,
+        accentOnColor = accentOnColor,
+        onInteract = { onKeepUiAlight() }
+    )
+    BallSwitchRow(
+        title = stringResource(R.string.beauty_ball_enable),
+        desc = stringResource(R.string.beauty_ball_desc),
+        checked = isBeautyBallEnabled,
+        onChange = { onBeautyBallEnabledChange(it) },
+        tag = "beauty_ball_switch",
         accentColor = accentColor,
         accentOnColor = accentOnColor,
         onInteract = { onKeepUiAlight() }

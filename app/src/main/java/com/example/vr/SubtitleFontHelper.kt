@@ -28,9 +28,14 @@ object SubtitleFontHelper {
                 SubtitleFont.NOTO_SERIF_SC,
                 SubtitleFont.LXGW_WENKAI -> {
                     val file = SubtitleFontManager.fontFileIfReady(context, fontOption)
-                    if (file != null) {
-                        FontFamily(Font(file))
-                    } else if (fontOption == SubtitleFont.NOTO_SERIF_SC) {
+                    val loaded = if (file != null) {
+                        try {
+                            FontFamily(Font(file))
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    } else null
+                    loaded ?: if (fontOption == SubtitleFont.NOTO_SERIF_SC) {
                         FontFamily.Serif
                     } else {
                         FontFamily.SansSerif

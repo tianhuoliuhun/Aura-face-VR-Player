@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -73,13 +75,27 @@ fun ControlFloatingBall(
     // 位置用比例持有（与 InfoFloatingBall 一致，理由见那边的长注释）
     var xRatio by remember { mutableFloatStateOf(Float.NaN) }
     var yRatio by remember { mutableFloatStateOf(Float.NaN) }
+    var lastLandscape by remember { mutableStateOf<Boolean?>(null) }
+    val ballDp = 54.dp
+    val ballPx = with(LocalDensity.current) { ballDp.toPx() }
+    val isLandscape = maxX > maxY
+    val effectiveId = ballId.ifEmpty { FloatingBallPositions.PLAY }
+
+    DisposableEffect(effectiveId) {
+        onDispose { FloatingBallPositions.unregister(effectiveId) }
+    }
 
     LaunchedEffect(maxX, maxY) {
-        if (xRatio.isNaN() && maxX > 0f && maxY > 0f) {
-            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId) else Float.NaN
-            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId) else Float.NaN
-            xRatio = (if (!sx.isNaN()) sx else initialXRatio).coerceIn(0f, 1f)
-            yRatio = (if (!sy.isNaN()) sy else initialYRatio).coerceIn(0f, 1f)
+        if ((xRatio.isNaN() || lastLandscape != isLandscape) && maxX > 0f && maxY > 0f) {
+            lastLandscape = isLandscape
+            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId, isLandscape) else Float.NaN
+            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId, isLandscape) else Float.NaN
+            val (defX, defY) = FloatingBallPositions.defaultRatio(effectiveId, isLandscape, initialXRatio, initialYRatio)
+            val wantX = if (!sx.isNaN() && !sy.isNaN()) sx else defX
+            val wantY = if (!sx.isNaN() && !sy.isNaN()) sy else defY
+            val (rx, ry) = FloatingBallPositions.resolveAndRegister(effectiveId, wantX, wantY, maxX, maxY, ballPx)
+            xRatio = rx
+            yRatio = ry
         }
     }
 
@@ -87,7 +103,6 @@ fun ControlFloatingBall(
     val hudPlaying = stringResource(R.string.control_ball_hud_playing)
     val hudPaused = stringResource(R.string.control_ball_hud_paused)
 
-    val ballDp = 54.dp
     val icon: ImageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
 
     Box(
@@ -139,8 +154,13 @@ fun ControlFloatingBall(
                 },
                 onPressed = { pressed = it },
                 onDragEnd = {
-                    if (persistPosition && !xRatio.isNaN() && !yRatio.isNaN()) {
-                        FloatingBallPositions.save(prefs!!, ballId, xRatio, yRatio)
+                    if (maxX > 0f && maxY > 0f) {
+                        val (rx, ry) = FloatingBallPositions.resolveAndRegister(effectiveId, xRatio, yRatio, maxX, maxY, ballPx)
+                        xRatio = rx
+                        yRatio = ry
+                        if (persistPosition) {
+                            FloatingBallPositions.save(prefs!!, ballId, xRatio, yRatio, isLandscape)
+                        }
                     }
                 },
                 onSingleTap = {

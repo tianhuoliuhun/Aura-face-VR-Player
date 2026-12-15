@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -137,13 +138,26 @@ fun PerfFloatingBall(
 
     var xRatio by remember { mutableFloatStateOf(Float.NaN) }
     var yRatio by remember { mutableFloatStateOf(Float.NaN) }
+    var lastLandscape by remember { mutableStateOf<Boolean?>(null) }
+    val ballPx = with(LocalDensity.current) { 54.dp.toPx() }
+    val isLandscape = maxX > maxY
+    val effectiveId = ballId.ifEmpty { FloatingBallPositions.PERF }
+
+    DisposableEffect(effectiveId) {
+        onDispose { FloatingBallPositions.unregister(effectiveId) }
+    }
 
     LaunchedEffect(maxX, maxY) {
-        if (xRatio.isNaN() && maxX > 0f && maxY > 0f) {
-            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId) else Float.NaN
-            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId) else Float.NaN
-            xRatio = (if (!sx.isNaN()) sx else initialXRatio).coerceIn(0f, 1f)
-            yRatio = (if (!sy.isNaN()) sy else initialYRatio).coerceIn(0f, 1f)
+        if ((xRatio.isNaN() || lastLandscape != isLandscape) && maxX > 0f && maxY > 0f) {
+            lastLandscape = isLandscape
+            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId, isLandscape) else Float.NaN
+            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId, isLandscape) else Float.NaN
+            val (defX, defY) = FloatingBallPositions.defaultRatio(effectiveId, isLandscape, initialXRatio, initialYRatio)
+            val wantX = if (!sx.isNaN() && !sy.isNaN()) sx else defX
+            val wantY = if (!sx.isNaN() && !sy.isNaN()) sy else defY
+            val (rx, ry) = FloatingBallPositions.resolveAndRegister(effectiveId, wantX, wantY, maxX, maxY, ballPx)
+            xRatio = rx
+            yRatio = ry
         }
     }
 
@@ -305,8 +319,13 @@ fun PerfFloatingBall(
                 },
                 onPressed = { pressed = it },
                 onDragEnd = {
-                    if (persistPosition && !xRatio.isNaN() && !yRatio.isNaN()) {
-                        FloatingBallPositions.save(prefs!!, ballId, xRatio, yRatio)
+                    if (maxX > 0f && maxY > 0f) {
+                        val (rx, ry) = FloatingBallPositions.resolveAndRegister(effectiveId, xRatio, yRatio, maxX, maxY, ballPx)
+                        xRatio = rx
+                        yRatio = ry
+                        if (persistPosition) {
+                            FloatingBallPositions.save(prefs!!, ballId, xRatio, yRatio, isLandscape)
+                        }
                     }
                 },
                 onSingleTap = {

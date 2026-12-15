@@ -310,6 +310,6 @@ object UiThemes {
         return if (mode in 0..MAX_GLASS_MODE) mode else 0
     }
 
-    /** 当前支持的最大玻璃档位（新增/删除档位时记得同步，避免在这里又写死一个数字） */
-    const val MAX_GLASS_MODE = 2
+    /** 当前支持的最大玻璃档位（0=纯色，1=液态玻璃，2=磨砂；3=iOS 26 液态玻璃暂注释） */
+    const val MAX_GLASS_MODE = 2 // 3
 }

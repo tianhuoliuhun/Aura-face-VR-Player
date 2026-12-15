@@ -183,7 +183,12 @@ internal object VRPlayerTrackAndAsrOps {
             return
         }
         var gotAny = false
-        val playerVideoInfo = currentVideoInfo(playerInstance, Uri.parse(uriStr), isSoftwareDecoding)
+        val parsedUri = try { Uri.parse(uriStr) } catch (_: Exception) { null }
+        val playerVideoInfo = try {
+            currentVideoInfo(playerInstance, parsedUri, isSoftwareDecoding)
+        } catch (_: Throwable) {
+            null
+        }
         if (playerVideoInfo != null) {
             gotAny = true
             if (playerVideoInfo.width > 0 && playerVideoInfo.height > 0) {
@@ -211,6 +216,7 @@ internal object VRPlayerTrackAndAsrOps {
                 if (groups != null && groups.isNotEmpty()) {
                     gotAny = true
                     for (g in groups) {
+                        if (g.mediaTrackGroup.length <= 0) continue
                         val f = g.mediaTrackGroup.getFormat(0)
                         val mime = f.sampleMimeType ?: context.getString(R.string.unknown)
                         if (mime.startsWith("video/")) {
@@ -278,7 +284,11 @@ internal object VRPlayerTrackAndAsrOps {
                     val fps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
                     if (fps != null && fps != "-1" && !sb.contains(context.getString(R.string.label_fps))) sb.append(context.getString(R.string.info_fps2, fps))
                     val bitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
-                    if (bitrate != null && !sb.contains(context.getString(R.string.label_bitrate))) sb.append(context.getString(R.string.info_bitrate2, bitrate.toLong() / 1000))
+                    bitrate?.toLongOrNull()?.let { br ->
+                        if (!sb.contains(context.getString(R.string.label_bitrate))) {
+                            sb.append(context.getString(R.string.info_bitrate2, br / 1000))
+                        }
+                    }
                     val mime = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
                     if (mime != null && !sb.contains(context.getString(R.string.label_codec))) sb.append(context.getString(R.string.info_codec, mime))
                 }

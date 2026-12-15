@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -205,20 +206,26 @@ fun InfoFloatingBall(
     // NaN = 尚未初始化（此时不绘制偏移，等 LaunchedEffect 读到尺寸再定）。
     var xRatio by remember { mutableFloatStateOf(Float.NaN) }
     var yRatio by remember { mutableFloatStateOf(Float.NaN) }
+    var lastLandscape by remember { mutableStateOf<Boolean?>(null) }
+    val ballPx = with(LocalDensity.current) { 54.dp.toPx() }
+    val isLandscape = maxX > maxY
+    val effectiveId = ballId.ifEmpty { kind.name }
+
+    DisposableEffect(effectiveId) {
+        onDispose { FloatingBallPositions.unregister(effectiveId) }
+    }
 
     LaunchedEffect(maxX, maxY) {
-        // 只初始化一次；比例与尺寸无关，所以首帧 maxX 偏小也不会把位置定歪
-        if (xRatio.isNaN() && maxX > 0f && maxY > 0f) {
-            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId) else Float.NaN
-            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId) else Float.NaN
-            if (!sx.isNaN() && !sy.isNaN()) {
-                // 有存档 → 恢复用户上次拖到的比例
-                xRatio = sx.coerceIn(0f, 1f)
-                yRatio = sy.coerceIn(0f, 1f)
-            } else {
-                xRatio = initialXRatio.coerceIn(0f, 1f)
-                yRatio = initialYRatio.coerceIn(0f, 1f)
-            }
+        if ((xRatio.isNaN() || lastLandscape != isLandscape) && maxX > 0f && maxY > 0f) {
+            lastLandscape = isLandscape
+            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, ballId, isLandscape) else Float.NaN
+            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, ballId, isLandscape) else Float.NaN
+            val (defX, defY) = FloatingBallPositions.defaultRatio(effectiveId, isLandscape, initialXRatio, initialYRatio)
+            val wantX = if (!sx.isNaN() && !sy.isNaN()) sx else defX
+            val wantY = if (!sx.isNaN() && !sy.isNaN()) sy else defY
+            val (rx, ry) = FloatingBallPositions.resolveAndRegister(effectiveId, wantX, wantY, maxX, maxY, ballPx)
+            xRatio = rx
+            yRatio = ry
         }
     }
 
@@ -353,9 +360,13 @@ fun InfoFloatingBall(
                 },
                 onPressed = { pressed = it },
                 onDragEnd = {
-                    // 抬手即存 —— 存档单位就是比例，不需要再换算
-                    if (persistPosition && !xRatio.isNaN() && !yRatio.isNaN()) {
-                        FloatingBallPositions.save(prefs!!, ballId, xRatio, yRatio)
+                    if (maxX > 0f && maxY > 0f) {
+                        val (rx, ry) = FloatingBallPositions.resolveAndRegister(effectiveId, xRatio, yRatio, maxX, maxY, ballPx)
+                        xRatio = rx
+                        yRatio = ry
+                        if (persistPosition) {
+                            FloatingBallPositions.save(prefs!!, ballId, xRatio, yRatio, isLandscape)
+                        }
                     }
                 },
                 onSingleTap = {

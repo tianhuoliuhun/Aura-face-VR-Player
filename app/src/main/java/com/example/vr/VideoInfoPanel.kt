@@ -55,7 +55,11 @@ fun VideoInfoPanel(
         }
     }
     val info: VideoInfo? = remember(player, isSoftwareDecoding, tick) {
-        currentVideoInfo(player, uri, isSoftwareDecoding)
+        try {
+            currentVideoInfo(player, uri, isSoftwareDecoding)
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     Column(
@@ -101,7 +105,7 @@ fun VideoInfoPanel(
         InfoRow(label = stringResource(R.string.video_info_vcodec), value = info.videoCodec)
         InfoRow(
             label = stringResource(R.string.video_info_fps),
-            value = if (info.frameRate > 0.0) String.format("%.2f fps", info.frameRate) else null
+            value = if (info.frameRate.isFinite() && info.frameRate > 0.0) String.format("%.2f fps", info.frameRate) else null
         )
         InfoRow(
             label = stringResource(R.string.video_info_bitrate),

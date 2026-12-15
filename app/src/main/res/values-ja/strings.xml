@@ -899,6 +899,16 @@
 
     <!-- v2.1.217：玻璃风格 4 档 -->
     <string name="theme_frosted_glass">フ ロ ス ト</string>
+    <string name="theme_ios26_liquid_glass">iOS 26 液体ガラス</string>
+    <string name="volume_ball_enable">音量フローティングボール</string>
+    <string name="volume_ball_desc">タップで音量切替、長押しでミュート切替、ドラッグ移動可能</string>
+    <string name="volume_ball_hud">音量 %1$d%%</string>
+    <string name="volume_ball_muted">ミュート</string>
+    <string name="beauty_ball_enable">美顔フローティングボール</string>
+    <string name="beauty_ball_desc">ワンタップで美肌をオン/オフ切替（強度保持）</string>
+    <string name="beauty_ball_short">美顔</string>
+    <string name="beauty_ball_hud_on">美顔オン</string>
+    <string name="beauty_ball_hud_off">美顔オフ</string>
 <!-- v2.1.232：高斯模糊主题 / ijk 解码器 / 模型无需下载 -->
 <!-- v2.1.234：MPV 内核参数 + 视频信息面板 -->
     <string name="toast_mpv_fallback">MPV の再生に失敗したため EXO に戻しました</string>

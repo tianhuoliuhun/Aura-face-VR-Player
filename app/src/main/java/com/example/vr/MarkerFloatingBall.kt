@@ -105,20 +105,26 @@ fun MarkerFloatingBall(
     var offsetY by remember { mutableFloatStateOf(0f) }
     var positionInitialized by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
+    var lastLandscape by remember { mutableStateOf<Boolean?>(null) }
+    val ballDp = 54.dp
+    val ballPx = with(androidx.compose.ui.platform.LocalDensity.current) { ballDp.toPx() }
+    val isLandscape = maxX > maxY
 
-    // 首次布局：优先恢复到上次拖动到的位置（存档是 0~1 比例 × 当次 maxX/maxY），
-    // 没有存档才回落到「贴左边缘 + initialYRatio」的默认值。
+    androidx.compose.runtime.DisposableEffect(FloatingBallPositions.MARKER) {
+        onDispose { FloatingBallPositions.unregister(FloatingBallPositions.MARKER) }
+    }
+
     LaunchedEffect(maxX, maxY) {
-        if (!positionInitialized && maxX > 0f && maxY > 0f) {
-            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, FloatingBallPositions.MARKER) else Float.NaN
-            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, FloatingBallPositions.MARKER) else Float.NaN
-            if (!sx.isNaN() && !sy.isNaN()) {
-                offsetX = (sx * maxX).coerceIn(0f, maxX)
-                offsetY = (sy * maxY).coerceIn(0f, maxY)
-            } else {
-                offsetX = (maxX * initialXRatio).coerceIn(0f, maxX)
-                offsetY = (maxY * initialYRatio).coerceIn(0f, maxY)
-            }
+        if ((!positionInitialized || lastLandscape != isLandscape) && maxX > 0f && maxY > 0f) {
+            lastLandscape = isLandscape
+            val sx = if (persistPosition) FloatingBallPositions.loadX(prefs!!, FloatingBallPositions.MARKER, isLandscape) else Float.NaN
+            val sy = if (persistPosition) FloatingBallPositions.loadY(prefs!!, FloatingBallPositions.MARKER, isLandscape) else Float.NaN
+            val (defX, defY) = FloatingBallPositions.defaultRatio(FloatingBallPositions.MARKER, isLandscape, initialXRatio, initialYRatio)
+            val wantX = if (!sx.isNaN() && !sy.isNaN()) sx else defX
+            val wantY = if (!sx.isNaN() && !sy.isNaN()) sy else defY
+            val (rx, ry) = FloatingBallPositions.resolveAndRegister(FloatingBallPositions.MARKER, wantX, wantY, maxX, maxY, ballPx)
+            offsetX = (rx * maxX).coerceIn(0f, maxX)
+            offsetY = (ry * maxY).coerceIn(0f, maxY)
             positionInitialized = true
         }
     }
@@ -126,8 +132,6 @@ fun MarkerFloatingBall(
     // —— 差值：直接由受控参数推导，上游每写一次 currentPositionMs 就重算一次 ——
     val deltaSec = ((currentPositionMs - markerMs) / 1000.0).roundToInt()
     val aligned = abs(deltaSec) <= thresholdSec
-
-    val ballDp = 54.dp
 
     Box(
         modifier = modifier
@@ -178,13 +182,26 @@ fun MarkerFloatingBall(
                 onPressed = { pressed = it },
                 // v2.1.231：拖动结束 → 按「占可移动范围的比例」存盘，下次启动恢复
                 onDragEnd = {
-                    if (persistPosition && maxX > 0f && maxY > 0f) {
-                        FloatingBallPositions.save(
-                            prefs!!,
+                    if (maxX > 0f && maxY > 0f) {
+                        val (rx, ry) = FloatingBallPositions.resolveAndRegister(
                             FloatingBallPositions.MARKER,
                             offsetX / maxX,
-                            offsetY / maxY
+                            offsetY / maxY,
+                            maxX,
+                            maxY,
+                            ballPx
                         )
+                        offsetX = (rx * maxX).coerceIn(0f, maxX)
+                        offsetY = (ry * maxY).coerceIn(0f, maxY)
+                        if (persistPosition) {
+                            FloatingBallPositions.save(
+                                prefs!!,
+                                FloatingBallPositions.MARKER,
+                                rx,
+                                ry,
+                                isLandscape
+                            )
+                        }
                     }
                 },
                 onSingleTap = {

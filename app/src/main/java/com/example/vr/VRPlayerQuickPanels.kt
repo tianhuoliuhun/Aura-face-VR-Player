@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.vr.Ios26LiquidGlassTheme.ios26LiquidPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -63,6 +64,7 @@ internal fun BoxScope.PlayerSubtitleQuickPanel(
     isSubtitleQuickPanelOpen: Boolean,
     onClosePanel: () -> Unit,
     themePanelBgColor: Color,
+    isIos26Glass: Boolean = false,
     accentColor: Color,
     accentOnColor: Color,
     isMemoryModeEnabled: Boolean,
@@ -136,13 +138,20 @@ internal fun BoxScope.PlayerSubtitleQuickPanel(
         contentAlignment = Alignment.TopEnd
     ) {
         Surface(
-            color = themePanelBgColor,
+            color = if (isIos26Glass) Color.Transparent else themePanelBgColor,
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Color(0x22FFFFFF)),
-            shadowElevation = 8.dp,
+            border = if (isIos26Glass) null else BorderStroke(1.dp, Color(0x22FFFFFF)),
+            shadowElevation = if (isIos26Glass) 0.dp else 8.dp,
             modifier = Modifier
                 .padding(top = 24.dp, end = 16.dp)
                 .width(320.dp)
+                .then(
+                    if (isIos26Glass) Modifier.ios26LiquidPanel(
+                        shape = RoundedCornerShape(14.dp),
+                        accentColor = accentColor,
+                        surfaceTint = themePanelBgColor
+                    ) else Modifier
+                )
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }

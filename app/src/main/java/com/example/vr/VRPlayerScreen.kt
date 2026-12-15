@@ -90,6 +90,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import com.example.vr.Ios26LiquidGlassTheme.ios26LiquidPanel
 import com.example.vr.cast.CastCommand
 import com.example.vr.cast.CastMediaBus
 import com.example.vr.cast.CastReceiverService
@@ -497,6 +498,16 @@ fun VRPlayerScreen(
     var isPerfBallEnabled by remember {
         mutableStateOf(
             if (isMemoryModeEnabled) prefs.getBoolean("is_perf_ball_enabled", false) else false
+        )
+    }
+    var isVolumeBallEnabled by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) prefs.getBoolean("is_volume_ball_enabled", false) else false
+        )
+    }
+    var isBeautyBallEnabled by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) prefs.getBoolean("is_beauty_ball_enabled", false) else false
         )
     }
     // v2.6.4：URL 直接播放对话框
@@ -1302,6 +1313,8 @@ fun VRPlayerScreen(
         // v2.6.4：播放控制球 / 性能球 ⚠️ 同样必须进 key 列表，否则切换后不落盘
         isPlayBallEnabled,
         isPerfBallEnabled,
+        isVolumeBallEnabled,
+        isBeautyBallEnabled,
         seekForwardStep,
         seekBackwardStep,
         floatingBallSpeed,
@@ -1432,6 +1445,8 @@ fun VRPlayerScreen(
                 putBoolean("is_battery_ball_enabled", isBatteryBallEnabled)
                 putBoolean("is_play_ball_enabled", isPlayBallEnabled)
                 putBoolean("is_perf_ball_enabled", isPerfBallEnabled)
+                putBoolean("is_volume_ball_enabled", isVolumeBallEnabled)
+                putBoolean("is_beauty_ball_enabled", isBeautyBallEnabled)
                 putInt("seek_forward_step", seekForwardStep)
                 putInt("seek_backward_step", seekBackwardStep)
                 putFloat("floating_ball_speed", floatingBallSpeed)
@@ -1531,6 +1546,8 @@ fun VRPlayerScreen(
                 remove("is_battery_ball_enabled")
                 remove("is_play_ball_enabled")
                 remove("is_perf_ball_enabled")
+                remove("is_volume_ball_enabled")
+                remove("is_beauty_ball_enabled")
                 // v2.6.7：补齐快进/后退球开关与步长（与上面同批漏掉的另外 4 个 key）
                 remove("is_seek_forward_ball_enabled")
                 remove("is_seek_backward_ball_enabled")
@@ -3277,8 +3294,9 @@ fun VRPlayerScreen(
             // 用它旋转会让所有控件都点不中（v2.0.166/167 的「旋转后不能触摸」）。
             .testTag("player_root_container")
     ) {
-        // Liquid glass backdrop：捕获视频层 + 主题底色，供玻璃面板绘制（Backdrop 库，Android 12+）
-        val isLiquidGlass = glassMode > 0 && Build.VERSION.SDK_INT >= 31
+        // Liquid glass backdrop：1=液态 / 2=磨砂；3=iOS 26 液态玻璃已暂注释
+        val isLiquidGlass = (glassMode == 1 || glassMode == 2) && Build.VERSION.SDK_INT >= 31
+        val isIos26Glass = false // glassMode == 3
         // v2.4.68：0=纯色(无 backdrop) / 1=Liquid(真半透明，透出全分辨率视频) / 2=磨砂(采样+模糊)
         // （原 3=高斯模糊 已按用户要求删除，见 UiThemes.MAX_GLASS_MODE）
         val glassStyle: GlassStyle = when (glassMode) {
@@ -3743,27 +3761,34 @@ fun VRPlayerScreen(
             ) {
 
 
-                    // Floating Main Controls Bar（液态玻璃效果，glassMode=1 时启用）
+                    // Floating Main Controls Bar
                     Card(
                         shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isLiquidGlass) Color.Transparent else ThemePanelBgColor
+                            containerColor = if (isLiquidGlass /* || isIos26Glass */) Color.Transparent else ThemePanelBgColor
                         ),
                         border = BorderStroke(1.dp, Color(0x11FFFFFF)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
                             .then(
-                                if (isLiquidGlass) Modifier.glassPanel(
-                                    backdrop = liquidBackdrop,
-                                    shape = { RoundedCornerShape(24.dp) },
-                                    style = glassStyle,
-                                    // v2.1.218：不传 blurRadius —— 显式传值会**覆盖风格的默认值**，
-                                    // 导致磨砂虽配了 40dp 模糊、实际仍用旧值，与液态玻璃看不出差别。
-                                    // null = 由 glassStyle 决定（面板 Liquid 22/Frosted 40，球体 Liquid 11/Frosted 20）。
-                                    blurRadius = null,
-                                onDrawSurface = { drawRect(ThemePanelBgColor.copy(alpha = 0.22f)) }
-                                ) else Modifier
+                                when {
+                                    /*
+                                    isIos26Glass -> Modifier.ios26LiquidPanel(
+                                        shape = RoundedCornerShape(24.dp),
+                                        accentColor = AccentColor,
+                                        surfaceTint = ThemePanelBgColor
+                                    )
+                                    */
+                                    isLiquidGlass -> Modifier.glassPanel(
+                                        backdrop = liquidBackdrop,
+                                        shape = { RoundedCornerShape(24.dp) },
+                                        style = glassStyle,
+                                        blurRadius = null,
+                                        onDrawSurface = { drawRect(ThemePanelBgColor.copy(alpha = 0.22f)) }
+                                    )
+                                    else -> Modifier
+                                }
                             )
                     ) {
                         Column(
@@ -4089,6 +4114,7 @@ fun VRPlayerScreen(
             isSubtitleQuickPanelOpen = isSubtitleQuickPanelOpen,
             onClosePanel = { isSubtitleQuickPanelOpen = false },
             themePanelBgColor = ThemePanelBgColor,
+            isIos26Glass = isIos26Glass,
             accentColor = AccentColor,
             accentOnColor = AccentOnColor,
             isMemoryModeEnabled = isMemoryModeEnabled,
@@ -4160,6 +4186,7 @@ fun VRPlayerScreen(
             isSettingsDialogOpen = isSettingsDialogOpen,
             onDismiss = { isSettingsDialogOpen = false },
             accentColor = AccentColor,
+            isIos26Glass = isIos26Glass,
             expandedSettings = expandedSettings,
             onToggleSettings = { toggleSettings(it) },
             onShowLicensesDialog = { showLicensesDialog = true },
@@ -4341,6 +4368,10 @@ fun VRPlayerScreen(
                     onPlayBallEnabledChange = { isPlayBallEnabled = it },
                     isPerfBallEnabled = isPerfBallEnabled,
                     onPerfBallEnabledChange = { isPerfBallEnabled = it },
+                    isVolumeBallEnabled = isVolumeBallEnabled,
+                    onVolumeBallEnabledChange = { isVolumeBallEnabled = it },
+                    isBeautyBallEnabled = isBeautyBallEnabled,
+                    onBeautyBallEnabledChange = { isBeautyBallEnabled = it },
                     floatingBallSpeed = floatingBallSpeed,
                     onFloatingBallSpeedChange = { floatingBallSpeed = it },
                     basePlaybackSpeed = basePlaybackSpeed,
@@ -4588,6 +4619,7 @@ fun VRPlayerScreen(
             ballsAllowed = !showWebSniffer && !isSplitScreenVR,
             isMemoryModeEnabled = isMemoryModeEnabled,
             isLiquidGlass = isLiquidGlass,
+            isIos26Glass = isIos26Glass,
             ballMaterialModifier = ballMaterialModifier,
             accentColor = AccentColor,
             accentOnColor = AccentOnColor,
@@ -4605,6 +4637,10 @@ fun VRPlayerScreen(
             isBatteryBallEnabled = isBatteryBallEnabled,
             isPlayBallEnabled = isPlayBallEnabled,
             isPerfBallEnabled = isPerfBallEnabled,
+            isVolumeBallEnabled = isVolumeBallEnabled,
+            isBeautyBallEnabled = isBeautyBallEnabled,
+            beautyLevel = beautyLevel,
+            onBeautyLevelChange = { beautyLevel = it },
             isSeekForwardBallEnabled = isSeekForwardBallEnabled,
             seekForwardStep = seekForwardStep,
             onSeekForwardStepChange = { seekForwardStep = it },

@@ -899,6 +899,16 @@
 
     <!-- v2.1.217：玻璃风格 4 档 -->
     <string name="theme_frosted_glass">프로스티드</string>
+    <string name="theme_ios26_liquid_glass">iOS 26 리퀴드 글래스</string>
+    <string name="volume_ball_enable">볼륨 플로팅 볼</string>
+    <string name="volume_ball_desc">탭하여 볼륨 조절, 길게 눌러 음소거 전환, 드래그 가능</string>
+    <string name="volume_ball_hud">볼륨 %1$d%%</string>
+    <string name="volume_ball_muted">음소거</string>
+    <string name="beauty_ball_enable">뷰티 스위치 볼</string>
+    <string name="beauty_ball_desc">탭하여 뷰티 효과 켜기/끄기 전환(강도 기억)</string>
+    <string name="beauty_ball_short">뷰티</string>
+    <string name="beauty_ball_hud_on">뷰티 켜짐</string>
+    <string name="beauty_ball_hud_off">뷰티 꺼짐</string>
 <!-- v2.1.232：高斯模糊主题 / ijk 解码器 / 模型无需下载 -->
 <!-- v2.1.234：MPV 内核参数 + 视频信息面板 -->
     <string name="toast_mpv_fallback">MPV 재생 실패, EXO로 전환했습니다</string>
