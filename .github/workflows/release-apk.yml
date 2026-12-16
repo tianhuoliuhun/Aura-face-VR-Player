@@ -58,6 +58,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/release.jks"
+            keytool -list -keystore "${{ runner.temp }}/release.jks" -storepass "$STORE_PASSWORD" >/dev/null
             echo "KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
             echo "signed_with=official" >> "$GITHUB_OUTPUT"
           else
@@ -75,10 +76,16 @@ jobs:
           fi
 
       - name: Run Unit Tests & Build Standard Release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle :app:testStandardDebugUnitTest :app:assembleStandardRelease -x lintVitalStandardRelease --no-daemon
 
       - name: Build Play Store AAB (optional)
         if: ${{ inputs.play_store == true }}
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle :app:bundleStandardRelease -PplayStore=true -x lintVitalStandardRelease --no-daemon
 
       - name: Resolve Release Tag & APK Path
