@@ -1,0 +1,128 @@
+name: Build & Release APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      play_store:
+        description: 'Build Google Play compliant AAB (-PplayStore=true)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK (API 37, NDK 30.0.16248370, CMake 4.1.2)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platforms;android-37
+            build-tools;37.0.0
+            ndk;30.0.16248370
+            cmake;4.1.2
+
+      - name: Set up Gradle 9.6.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.1'
+
+      - name: Prepare Release Keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/release.jks"
+            echo "KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
+            echo "signed_with=official" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD secrets not set; generating temporary CI keystore."
+            keytool -genkeypair -v \
+              -keystore "${{ runner.temp }}/ci-temp.jks" \
+              -alias upload \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -storepass android -keypass android \
+              -dname "CN=AuraLens CI, OU=Dev, O=AuraLens, L=Unknown, ST=Unknown, C=US"
+            echo "KEYSTORE_PATH=${{ runner.temp }}/ci-temp.jks" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "signed_with=ci_temp" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Unit Tests
+        run: gradle :app:testStandardDebugUnitTest --no-daemon
+
+      - name: Build Standard Release APK
+        run: gradle :app:assembleStandardRelease -x lintVitalStandardRelease --no-daemon
+
+      - name: Build Play Store AAB (optional)
+        if: ${{ inputs.play_store == true }}
+        run: gradle :app:bundleStandardRelease -PplayStore=true -x lintVitalStandardRelease --no-daemon
+
+      - name: Resolve Release Tag & APK Path
+        id: meta
+        run: |
+          VER=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v${VER}"
+          fi
+          APK=$(ls -1 app/build/outputs/apk/standard/release/*.apk | head -n1)
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=${APK}" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag=${TAG}, apk=${APK}"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aura-Lens-${{ steps.meta.outputs.tag }}-standard-release
+          path: app/build/outputs/apk/standard/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload Play Store AAB Artifact
+        if: ${{ inputs.play_store == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aura-Lens-${{ steps.meta.outputs.tag }}-playstore-aab
+          path: app/build/outputs/bundle/standardRelease/*.aab
+          if-no-files-found: error
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Aura Lens ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            app/build/outputs/apk/standard/release/*.apk
