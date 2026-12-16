@@ -330,6 +330,14 @@
     <string name="licenses_group_maven">其餘依賴（Maven）</string>
     <string name="licenses_lgpl_notice">上述 LGPL 元件以獨立動態函式庫形式使用，未修改原始碼；點擊項目可開啟上游倉庫查看原始碼與授權全文。使用者可自行替換這些函式庫。</string>
     <string name="licenses_title">開源軟件許可</string>
+    <string name="update_check_title">檢測更新</string>
+    <string name="update_check_action">檢測</string>
+    <string name="update_current_version_fmt">目前版本 v%1$s（GitHub Releases）</string>
+    <string name="update_checking">正在檢查 GitHub 最新版本…</string>
+    <string name="update_found_title">發現新版本 %1$s</string>
+    <string name="update_latest_fmt">已是最新版本（v%1$s）</string>
+    <string name="update_failed_fmt">檢測更新失敗：%1$s</string>
+    <string name="update_download_now">前往下載</string>
     <string name="licenses_desc">查看本項目使用的開源組件、字體與模型</string>
     <string name="action_view">查看</string>
     <string name="track_dialog_title">音軌與字幕軌</string>

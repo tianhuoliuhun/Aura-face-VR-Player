@@ -22,6 +22,9 @@ plugins {
 // ⚠️ 默认值必须是 arm64-v8a：这是用户确认的"仅 arm64"主线策略，参数只是临时出口。
 val targetAbi: String = (project.findProperty("targetAbi") as String?)
   ?.trim()?.takeIf { it.isNotEmpty() } ?: "arm64-v8a"
+// Google Play 合规渠道开关：传 -PplayStore=true 时自动屏蔽 GitHub 自更新与网页嗅探入口
+val playStoreMode: Boolean = (project.findProperty("playStore") as String?)
+  ?.trim()?.equals("true", ignoreCase = true) == true
 // 产物名后缀：主线 arm64 保持原名（与历史 Release 一致），非默认 ABI 才加短标记
 val abiSuffix: String = when (targetAbi) {
   "arm64-v8a" -> ""
@@ -42,8 +45,12 @@ android {
     // 代价：不再支持 Android 7.x（7.0/7.1）。已与用户确认。
     minSdk = 26
     targetSdk = 37
-    versionCode = 364
-    versionName = "2.8.19"
+    versionCode = 365
+    versionName = "2.8.20"
+
+    buildConfigField("boolean", "PLAY_STORE_BUILD", playStoreMode.toString())
+    buildConfigField("boolean", "ENABLE_GITHUB_UPDATE", (!playStoreMode).toString())
+    buildConfigField("boolean", "ENABLE_WEB_SNIFFER", (!playStoreMode).toString())
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

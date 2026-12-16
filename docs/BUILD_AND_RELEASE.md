@@ -55,6 +55,9 @@ gradle.bat assembleDebug
 # 主线仅发 standard，产物：app\build\outputs\apk\standard\release\Aura-Lens-v<版本>-standard.apk（单 APK，arm64-v8a）
 gradle.bat :app:assembleStandardRelease -x lintVitalStandardRelease
 
+# Google Play 合规构建（关闭应用内 GitHub 更新检查与网页直链嗅探入口）
+gradle.bat :app:bundleStandardRelease -PplayStore=true -x lintVitalStandardRelease
+
 # 依赖许可证清单导出
 gradle.bat :app:dumpDependencies
 python scripts/gen_licenses.py

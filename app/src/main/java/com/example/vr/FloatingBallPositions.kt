@@ -21,6 +21,7 @@ object FloatingBallPositions {
     const val PERF = "perf"
     const val VOLUME = "volume"
     const val BEAUTY = "beauty"
+    const val WATCH_TIME = "watch_time"
 
     private val activePixels = LinkedHashMap<String, Pair<Float, Float>>()
 
@@ -85,6 +86,7 @@ object FloatingBallPositions {
             SPEED -> 1f to 0.84f
             SEEK_FWD -> 0.90f to 0.26f
             SEEK_BWD -> 0.90f to 0.54f
+            WATCH_TIME -> 0.10f to 0.26f
             else -> fallbackX.coerceIn(0f, 1f) to fallbackY.coerceIn(0f, 1f)
         }
     } else {
@@ -93,6 +95,7 @@ object FloatingBallPositions {
             PERF -> 0f to 0.27f
             MARKER -> 0f to 0.42f
             BEAUTY -> 0f to 0.57f
+            WATCH_TIME -> 0f to 0.72f
             BATTERY -> 1f to 0.12f
             VOLUME -> 1f to 0.27f
             PLAY -> 1f to 0.42f
@@ -172,7 +175,7 @@ object FloatingBallPositions {
     /** 记忆模式关闭时清掉全部存档（含横竖屏与旧版 key） */
     fun clearAll(prefs: SharedPreferences) {
         prefs.edit().apply {
-            listOf(SPEED, SEEK_FWD, SEEK_BWD, MARKER, CLOCK, BATTERY, PLAY, PERF, VOLUME, BEAUTY).forEach { id ->
+            listOf(SPEED, SEEK_FWD, SEEK_BWD, MARKER, CLOCK, BATTERY, PLAY, PERF, VOLUME, BEAUTY, WATCH_TIME).forEach { id ->
                 remove(keyX(id))
                 remove(keyY(id))
                 remove(keyX(id, true))

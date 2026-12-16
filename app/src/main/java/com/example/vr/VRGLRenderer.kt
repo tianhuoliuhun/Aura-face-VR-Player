@@ -891,6 +891,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         //    ⚠️ 只清 id、**不要 delete**：上下文已经丢了，对那些 id 调 glDelete* 无意义，
         //       还可能污染错误状态。
         backdropAndDanmu.onSurfaceCreatedReset()
+        cardboardOpticalPass.onSurfaceCreatedReset()
 
         GLES20.glClearColor(0.04f, 0.05f, 0.07f, 1.0f) // Dark night canvas background Hex #0a0c12
         GLES20.glDisable(GLES20.GL_DEPTH_TEST) // 2D or spherically projected mapping, depth test is unneeded
@@ -1171,6 +1172,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // v2.0.177：磨皮半分辨率 pass 激活时，主渲染写到 downFbo（全分辨率纹理）而非屏幕，
         // 之后跑 down→blur 两个 pass 再合成上屏。
         val halfActive = isHalfPassActive()
+        val cardboardMeshActive = isSplitScreenVR && warpMode == WarpMode.ANTI_SPHERE
         // 主 shader 的磨皮段是否要让位给离屏 pass（见下方 hBeautyStrength 同步处）
         val halfPassThisFrame = halfActive
         if (gpActive) {
@@ -1182,6 +1184,9 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         } else if (halfActive) {
             ensureHalfPassFbos(displayWidth, displayHeight)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, downFboId)
+        } else if (cardboardMeshActive) {
+            val cbFbo = cardboardOpticalPass.ensureFbo(displayWidth, displayHeight)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, cbFbo)
         }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
@@ -1278,7 +1283,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         uniform1f(prog.hBrightness, brightnessLevel)
         uniform1f(prog.hContrast, contrastLevel)
         uniform1i(prog.hIsMirrored, if (isMirrored) 1 else 0)
-        uniform1i(prog.hWarpMode, warpMode.id)
+        uniform1i(prog.hWarpMode, if (cardboardMeshActive) WarpMode.NONE.id else warpMode.id)
         uniform1f(prog.hCurvature, cylinderCurvature)
         uniform1f(prog.hFisheyeFov, fisheyeFov)
 
@@ -1422,7 +1427,27 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
             // ⚠️ 主渲染的磨皮段必须已被 uBeautyStrength = 0 关掉（见 uniform 同步处），
             //    否则会「主 shader 糊一次 + 半分辨率再糊一次」双重磨皮。
             runHalfSmoothingPasses()
-            blendHalfPassToScreen()
+            if (cardboardMeshActive) {
+                val cbFbo = cardboardOpticalPass.ensureFbo(displayWidth, displayHeight)
+                blendHalfPassToScreen(cbFbo)
+                cardboardOpticalPass.drawEyes(
+                    srcTex = cardboardOpticalPass.fboTexId,
+                    displayWidth = displayWidth,
+                    displayHeight = displayHeight,
+                    curvature = cylinderCurvature,
+                    ipdOffsetRatio = vrIpdOffsetRatio,
+                )
+            } else {
+                blendHalfPassToScreen()
+            }
+        } else if (cardboardMeshActive) {
+            cardboardOpticalPass.drawEyes(
+                srcTex = cardboardOpticalPass.fboTexId,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                curvature = cylinderCurvature,
+                ipdOffsetRatio = vrIpdOffsetRatio,
+            )
         }
 
         // v2.1.233：本帧已经画完、尚未 swap —— 此刻把画面降采样一份给 Compose 的
@@ -1924,6 +1949,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         try {
             // v2.0.177：半分辨率磨皮 pass 的 FBO / program 清理
             halfPassBeauty.releasePrograms()
+            cardboardOpticalPass.release()
             // v2.0.206：画质增强（MEMC / FSR）的 program 与 FBO 清理
             releaseVideoEnhance()
         } catch (e: Throwable) {
@@ -2627,7 +2653,9 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private fun releaseHalfPassFbos() = halfPassBeauty.releaseFbos()
     private fun isHalfPassActive(): Boolean = halfPassBeauty.isActive()
     private fun runHalfSmoothingPasses() = halfPassBeauty.runSmoothingPasses()
-    private fun blendHalfPassToScreen() = halfPassBeauty.blendToScreen()
+    private fun blendHalfPassToScreen(targetFboId: Int = 0) = halfPassBeauty.blendToScreen(targetFboId)
+
+    private val cardboardOpticalPass = CardboardOpticalPass()
     //
     // ⚠️ 【一律不在此链路里做截图/回读】，只有 scene-cut 那一处 1x1 回读是必需的。
     //    全屏 glReadPixels 的教训见项目记忆（v2.0.182/183 的错位事故）。
@@ -2677,8 +2705,18 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
      *   从而复现上一张已美颜画面，避免「美颜帧 ↔ 原始帧」交替闪烁。
      */
     private fun blitToScreen(srcTex: Int = gpFboTexId) {
-        if (gpBlitProgram == 0 || gpBlitQuad == null) return
         if (srcTex == 0) return
+        if (isSplitScreenVR && warpMode == WarpMode.ANTI_SPHERE) {
+            cardboardOpticalPass.drawEyes(
+                srcTex = srcTex,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                curvature = cylinderCurvature,
+                ipdOffsetRatio = vrIpdOffsetRatio,
+            )
+            return
+        }
+        if (gpBlitProgram == 0 || gpBlitQuad == null) return
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, gpFboW, gpFboH)
         // v2.0.186（P2-E3）：全屏 quad 完整铺满 viewport 时无需 glClear —— 这是每帧一次

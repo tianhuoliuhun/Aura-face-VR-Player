@@ -68,7 +68,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -510,6 +516,14 @@ fun VRPlayerScreen(
             if (isMemoryModeEnabled) prefs.getBoolean("is_beauty_ball_enabled", false) else false
         )
     }
+    var isWatchTimeBallEnabled by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) prefs.getBoolean("is_watch_time_ball_enabled", false) else false
+        )
+    }
+    val watchSessionKey = selectedMediaItem.uri ?: selectedMediaItem.title
+    var watchedSeconds by remember(watchSessionKey) { mutableLongStateOf(0L) }
+    var isWatchPlaying by remember { mutableStateOf(false) }
     // v2.6.4：URL 直接播放对话框
     var showUrlPlayDialog by remember { mutableStateOf(false) }
     // v2.9.0：网页直链播放（v2.6.5 曾按用户要求移除入口，仅保留 WebSnifferScreen 实现）。
@@ -1315,6 +1329,7 @@ fun VRPlayerScreen(
         isPerfBallEnabled,
         isVolumeBallEnabled,
         isBeautyBallEnabled,
+        isWatchTimeBallEnabled,
         seekForwardStep,
         seekBackwardStep,
         floatingBallSpeed,
@@ -1447,6 +1462,7 @@ fun VRPlayerScreen(
                 putBoolean("is_perf_ball_enabled", isPerfBallEnabled)
                 putBoolean("is_volume_ball_enabled", isVolumeBallEnabled)
                 putBoolean("is_beauty_ball_enabled", isBeautyBallEnabled)
+                putBoolean("is_watch_time_ball_enabled", isWatchTimeBallEnabled)
                 putInt("seek_forward_step", seekForwardStep)
                 putInt("seek_backward_step", seekBackwardStep)
                 putFloat("floating_ball_speed", floatingBallSpeed)
@@ -1548,6 +1564,7 @@ fun VRPlayerScreen(
                 remove("is_perf_ball_enabled")
                 remove("is_volume_ball_enabled")
                 remove("is_beauty_ball_enabled")
+                remove("is_watch_time_ball_enabled")
                 // v2.6.7：补齐快进/后退球开关与步长（与上面同批漏掉的另外 4 个 key）
                 remove("is_seek_forward_ball_enabled")
                 remove("is_seek_backward_ball_enabled")
@@ -3255,6 +3272,19 @@ fun VRPlayerScreen(
         if (recenterViewSignal > 0) sensorManager?.recenter()
     }
 
+    LaunchedEffect(playerInstance, watchSessionKey) {
+        while (true) {
+            val playing = playerInstance?.isPlaying == true
+            isWatchPlaying = playing
+            kotlinx.coroutines.delay(1000L)
+            val stillPlaying = playerInstance?.isPlaying == true
+            isWatchPlaying = stillPlaying
+            if (stillPlaying) {
+                watchedSeconds++
+            }
+        }
+    }
+
     LaunchedEffect(isGyroEnabled, sensorManager) {
         if (isGyroEnabled) {
             sensorManager?.start()
@@ -3288,6 +3318,68 @@ fun VRPlayerScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF1C1B1F)) // High Density Theme deep background color
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown || isSettingsDialogOpen || showUrlPlayDialog || smbDialogOpen || showWebSniffer) {
+                    return@onPreviewKeyEvent false
+                }
+                when (keyEvent.key) {
+                    Key.ButtonA, Key.DirectionCenter, Key.Enter -> {
+                        val p = playerInstance
+                        if (p != null) {
+                            if (p.isPlaying) p.pause() else p.play()
+                            seekHudText = if (p.isPlaying) "▶" else "⏸"
+                        }
+                        true
+                    }
+                    Key.DirectionLeft, Key.ButtonL1 -> {
+                        if (!isLiveStream && playerInstance != null) {
+                            val target = (currentPositionMs - 10_000L).coerceAtLeast(0L)
+                            playerInstance?.seekTo(target)
+                            seekHudText = "⏪ -10s"
+                        }
+                        true
+                    }
+                    Key.DirectionRight, Key.ButtonR1 -> {
+                        if (!isLiveStream && playerInstance != null) {
+                            val dur = playerInstance?.duration?.takeIf { it > 0L } ?: Long.MAX_VALUE
+                            val target = (currentPositionMs + 10_000L).coerceAtMost(dur)
+                            playerInstance?.seekTo(target)
+                            seekHudText = "⏩ +10s"
+                        }
+                        true
+                    }
+                    Key.DirectionUp, Key.DirectionDown -> {
+                        val am = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+                        if (am != null) {
+                            val dir = if (keyEvent.key == Key.DirectionUp) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER
+                            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, dir, 0)
+                            val cur = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+                            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            seekHudText = context.getString(R.string.volume_ball_hud, (cur * 100f / max).roundToInt())
+                        }
+                        true
+                    }
+                    Key.ButtonX -> {
+                        sensorManager?.recenter()
+                        currentGlSurfaceView?.renderer?.run { manualYaw = 0f; manualPitch = 0f }
+                        true
+                    }
+                    Key.ButtonY -> {
+                        if (isSplitScreenVR) {
+                            isEyesSwapped = !isEyesSwapped
+                        }
+                        isSplitScreenVR
+                    }
+                    Key.ButtonB -> {
+                        if (isSplitScreenVR) {
+                            isSplitScreenVR = false
+                            true
+                        } else false
+                    }
+                    else -> false
+                }
+            }
             // v2.0.168：此处**不再做 Compose 图层旋转** —— 旋转 180° 已改为系统级
             // 反向屏幕方向（见上方 LaunchedEffect 的 SCREEN_ORIENTATION_REVERSE_*）。
             // 原因：graphicsLayer 的变换只在绘制阶段生效、**不参与命中测试**，
@@ -4372,6 +4464,8 @@ fun VRPlayerScreen(
                     onVolumeBallEnabledChange = { isVolumeBallEnabled = it },
                     isBeautyBallEnabled = isBeautyBallEnabled,
                     onBeautyBallEnabledChange = { isBeautyBallEnabled = it },
+                    isWatchTimeBallEnabled = isWatchTimeBallEnabled,
+                    onWatchTimeBallEnabledChange = { isWatchTimeBallEnabled = it },
                     floatingBallSpeed = floatingBallSpeed,
                     onFloatingBallSpeedChange = { floatingBallSpeed = it },
                     basePlaybackSpeed = basePlaybackSpeed,
@@ -4639,6 +4733,10 @@ fun VRPlayerScreen(
             isPerfBallEnabled = isPerfBallEnabled,
             isVolumeBallEnabled = isVolumeBallEnabled,
             isBeautyBallEnabled = isBeautyBallEnabled,
+            isWatchTimeBallEnabled = isWatchTimeBallEnabled,
+            watchedSeconds = watchedSeconds,
+            isWatchPlaying = isWatchPlaying,
+            onResetWatchTime = { watchedSeconds = 0L },
             beautyLevel = beautyLevel,
             onBeautyLevelChange = { beautyLevel = it },
             isSeekForwardBallEnabled = isSeekForwardBallEnabled,

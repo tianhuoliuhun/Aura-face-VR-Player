@@ -259,6 +259,8 @@ internal fun PlayerSettingsFloatingBallSection(
     onVolumeBallEnabledChange: (Boolean) -> Unit,
     isBeautyBallEnabled: Boolean,
     onBeautyBallEnabledChange: (Boolean) -> Unit,
+    isWatchTimeBallEnabled: Boolean = false,
+    onWatchTimeBallEnabledChange: (Boolean) -> Unit = {},
     floatingBallSpeed: Float,
     onFloatingBallSpeedChange: (Float) -> Unit,
     basePlaybackSpeed: Float,
@@ -395,6 +397,16 @@ Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         checked = isBeautyBallEnabled,
         onChange = { onBeautyBallEnabledChange(it) },
         tag = "beauty_ball_switch",
+        accentColor = accentColor,
+        accentOnColor = accentOnColor,
+        onInteract = { onKeepUiAlight() }
+    )
+    BallSwitchRow(
+        title = stringResource(R.string.info_ball_watch_time_enable),
+        desc = stringResource(R.string.info_ball_watch_time_desc),
+        checked = isWatchTimeBallEnabled,
+        onChange = { onWatchTimeBallEnabledChange(it) },
+        tag = "watch_time_ball_switch",
         accentColor = accentColor,
         accentOnColor = accentOnColor,
         onInteract = { onKeepUiAlight() }

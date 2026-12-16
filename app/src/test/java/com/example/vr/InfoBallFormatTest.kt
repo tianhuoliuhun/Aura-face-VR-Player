@@ -159,4 +159,25 @@ class InfoBallFormatTest {
         // 容器缩到 600 宽 → 像素应变成 540，而不是仍停在 900（越界）
         assertEquals(540f, InfoBallGeometry.pixel(ratio, 600f), 1e-6f)
     }
+
+    // ---------------- 本次视频播放时长 ----------------
+
+    @Test
+    fun `watchDuration formats sub-hour as MM SS`() {
+        assertEquals("00:00", InfoBallFormat.watchDuration(0L))
+        assertEquals("00:59", InfoBallFormat.watchDuration(59L))
+        assertEquals("01:00", InfoBallFormat.watchDuration(60L))
+        assertEquals("59:59", InfoBallFormat.watchDuration(3599L))
+    }
+
+    @Test
+    fun `watchDuration switches to H MM SS at one hour`() {
+        assertEquals("1:00:00", InfoBallFormat.watchDuration(3600L))
+        assertEquals("2:05:09", InfoBallFormat.watchDuration(2 * 3600L + 5 * 60L + 9L))
+    }
+
+    @Test
+    fun `watchDuration clamps negative input to zero`() {
+        assertEquals("00:00", InfoBallFormat.watchDuration(-42L))
+    }
 }

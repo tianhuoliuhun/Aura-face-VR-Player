@@ -320,6 +320,14 @@
     <string name="licenses_group_maven">其余依赖（Maven）</string>
     <string name="licenses_lgpl_notice">上述 LGPL 组件以独立动态库形式使用，未修改源码；点击条目可打开上游仓库查看源码与许可证全文。你可自行替换这些库文件。</string>
     <string name="licenses_title">开源软件许可</string>
+    <string name="update_check_title">检测更新</string>
+    <string name="update_check_action">检测</string>
+    <string name="update_current_version_fmt">当前版本 v%1$s（GitHub Releases）</string>
+    <string name="update_checking">正在检查 GitHub 最新版本…</string>
+    <string name="update_found_title">发现新版本 %1$s</string>
+    <string name="update_latest_fmt">已是最新版本（v%1$s）</string>
+    <string name="update_failed_fmt">检测更新失败：%1$s</string>
+    <string name="update_download_now">前往下载</string>
     <string name="licenses_desc">查看本项目使用的开源组件、字体与模型</string>
     <string name="action_view">查看</string>
     <string name="track_dialog_title">音轨与字幕轨</string>
@@ -866,6 +874,12 @@
     <string name="marker_ball_enable">时间标记球</string>
     <string name="info_ball_clock_enable">时钟悬浮球</string>
     <string name="info_ball_clock_desc">显示当前时间；单击切 12/24 小时制，双击切显示秒</string>
+    <string name="info_ball_watch_time_enable">播放时长悬浮球</string>
+    <string name="info_ball_watch_time_desc">显示本次视频已播放时长；单击播报，双击重置计时</string>
+    <string name="info_ball_watch_time_sub_playing">已播</string>
+    <string name="info_ball_watch_time_sub_paused">暂停</string>
+    <string name="info_ball_hud_watch_time">本次已播：%1$s</string>
+    <string name="info_ball_hud_watch_time_reset">已重置本次播放计时</string>
     <string name="info_ball_battery_enable">电量悬浮球</string>
     <string name="url_play_title">URL 播放</string>
     <string name="url_play_entry_desc">粘贴视频直链（m3u8 / mp4 / flv）直接播放</string>

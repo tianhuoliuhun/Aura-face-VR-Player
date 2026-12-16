@@ -54,6 +54,7 @@ internal class VRGLHalfPassBeauty(
     private var downLocs: QuadLocs? = null
     private var blurLocs: QuadLocs? = null
     private var blendLocs: QuadLocs? = null
+    private val fboPool = GLFrameBufferPool()
     private var downTexId = 0        // 主渲染结果的**全分辨率**拷贝
     var downFboId = 0
         private set
@@ -63,8 +64,6 @@ internal class VRGLHalfPassBeauty(
     private var halfFboId = 0
     private var halfW = 0
     private var halfH = 0
-    private var halfFboW = 0
-    private var halfFboH = 0
     private var downFboW = 0
     private var downFboH = 0
 
@@ -249,32 +248,27 @@ internal class VRGLHalfPassBeauty(
 
     fun ensureFbos(w: Int, h: Int) {
         if (downTexId != 0 && downFboW == w && downFboH == h) return
-        releaseFbos()
-        downTexId = VRGLShaders.createFboTexture(w, h)
-        downFboId = VRGLShaders.createFboFor(downTexId)
+        val full = fboPool.acquire("beauty_full", w, h)
         halfW = (w / 2).coerceAtLeast(1)
         halfH = (h / 2).coerceAtLeast(1)
-        halfTexId = VRGLShaders.createFboTexture(halfW, halfH)
-        halfFboId = VRGLShaders.createFboFor(halfTexId)
-        halfLowTexId = VRGLShaders.createFboTexture(halfW, halfH)
-        halfLowFboId = VRGLShaders.createFboFor(halfLowTexId)
+        val half = fboPool.acquire("beauty_half", halfW, halfH)
+        val low = fboPool.acquire("beauty_low", halfW, halfH)
+        downTexId = full.texId
+        downFboId = full.fboId
+        halfTexId = half.texId
+        halfFboId = half.fboId
+        halfLowTexId = low.texId
+        halfLowFboId = low.fboId
         downFboW = w
         downFboH = h
-        halfFboW = halfW
-        halfFboH = halfH
     }
 
     fun releaseFbos() {
-        if (downTexId != 0) GLES20.glDeleteTextures(1, intArrayOf(downTexId), 0)
-        if (downFboId != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(downFboId), 0)
-        if (halfTexId != 0) GLES20.glDeleteTextures(1, intArrayOf(halfTexId), 0)
-        if (halfFboId != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(halfFboId), 0)
-        if (halfLowTexId != 0) GLES20.glDeleteTextures(1, intArrayOf(halfLowTexId), 0)
-        if (halfLowFboId != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(halfLowFboId), 0)
+        fboPool.releaseAll()
         downTexId = 0; downFboId = 0
         halfTexId = 0; halfFboId = 0
         halfLowTexId = 0; halfLowFboId = 0
-        downFboW = 0; downFboH = 0; halfFboW = 0; halfFboH = 0
+        downFboW = 0; downFboH = 0
     }
 
     /**
@@ -360,10 +354,10 @@ internal class VRGLHalfPassBeauty(
      *
      * 全程 `glDisable(GL_BLEND)`：主渲染用的是直写（不混合），而 FBO 预乘/混合语义易踩坑。
      */
-    fun blendToScreen() {
+    fun blendToScreen(targetFboId: Int = 0) {
         if (!halfPassReady || pBlendProgram == 0 || downTexId == 0 || halfLowTexId == 0) return
         val locs = blendLocs ?: return
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, targetFboId)
         GLES20.glViewport(0, 0, displayWidth, displayHeight)
         GLES20.glDisable(GLES20.GL_BLEND)
         val prog = pBlendProgram

@@ -545,7 +545,8 @@ fun PickerSourceDialog(
                     )
                 }
 
-                // ── 入口 4：网页直链播放（v2.9.0，粘页面地址自动抓流）──
+                // ── 入口 4：网页直链播放（Play 渠道自动关闭）──
+                if (com.example.BuildConfig.ENABLE_WEB_SNIFFER) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -583,6 +584,7 @@ fun PickerSourceDialog(
                         tint = Color.White.copy(alpha = 0.45f),
                         modifier = Modifier.size(18.dp)
                     )
+                }
                 }
 
                 // ── 支持的格式一览（让用户事先知道能放什么）──

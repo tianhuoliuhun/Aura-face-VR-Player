@@ -303,6 +303,14 @@
     <string name="licenses_group_maven">その他の依存関係（Maven）</string>
     <string name="licenses_lgpl_notice">上記の LGPL コンポーネントは独立した動的ライブラリとして使用しており、ソースは改変していません。項目をタップすると上流リポジトリ（ソースコードとライセンス全文）が開きます。これらのライブラリはご自身で差し替えできます。</string>
     <string name="licenses_title">オープンソースライセンス</string>
+    <string name="update_check_title">アップデート確認</string>
+    <string name="update_check_action">確認</string>
+    <string name="update_current_version_fmt">現在 v%1$s（GitHub Releases）</string>
+    <string name="update_checking">GitHub 最新版を確認中…</string>
+    <string name="update_found_title">新バージョン %1$s が利用可能</string>
+    <string name="update_latest_fmt">最新バージョンです（v%1$s）</string>
+    <string name="update_failed_fmt">確認に失敗しました：%1$s</string>
+    <string name="update_download_now">ダウンロード</string>
     <string name="licenses_desc">本アプリが利用しているオープンソース、フォント、モデルを確認できます</string>
     <string name="action_view">表示</string>
     <string name="track_dialog_title">音声トラックと字幕トラック</string>

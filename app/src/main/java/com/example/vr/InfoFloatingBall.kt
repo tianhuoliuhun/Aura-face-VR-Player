@@ -52,6 +52,9 @@ enum class InfoBallKind {
 
     /** 电量 */
     BATTERY,
+
+    /** 本次视频播放时长 */
+    WATCH_TIME,
 }
 
 /**
@@ -97,6 +100,22 @@ object InfoBallFormat {
             "24H"
         }
         return main to sub
+    }
+
+    /**
+     * 本次视频播放时长格式化（纯函数，可直接单测）。
+     * 小于 1 小时返回 `MM:SS`，大于等于 1 小时返回 `H:MM:SS`。
+     */
+    fun watchDuration(elapsedSeconds: Long): String {
+        val total = elapsedSeconds.coerceAtLeast(0L)
+        val hours = total / 3600L
+        val minutes = (total % 3600L) / 60L
+        val seconds = total % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        }
     }
 
     /** 电量主行：`85%`，或电压模式下的 `4.05V`；未知时用占位而不是负数 */
@@ -191,6 +210,9 @@ fun InfoFloatingBall(
     prefs: SharedPreferences? = null,
     ballId: String = "",
     rememberPosition: Boolean = false,
+    watchedSeconds: Long = 0L,
+    isWatchPlaying: Boolean = false,
+    onResetWatchTime: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // 位置存档：prefs + id + 记忆开关三者齐备才读写（与 SeekFloatingBall / MarkerFloatingBall 一致）
@@ -302,6 +324,9 @@ fun InfoFloatingBall(
     val hudRefreshed = stringResource(R.string.info_ball_hud_battery_refresh)
     val hudVolt = stringResource(R.string.info_ball_hud_battery_volt)
     val hudPct = stringResource(R.string.info_ball_hud_battery_pct)
+    val hudWatchReset = stringResource(R.string.info_ball_hud_watch_time_reset)
+    val watchSubPlaying = stringResource(R.string.info_ball_watch_time_sub_playing)
+    val watchSubPaused = stringResource(R.string.info_ball_watch_time_sub_paused)
 
     val ballDp = 54.dp
 
@@ -379,6 +404,14 @@ fun InfoFloatingBall(
                             refreshTick++
                             onFeedback(hudRefreshed)
                         }
+                        InfoBallKind.WATCH_TIME -> {
+                            onFeedback(
+                                context.getString(
+                                    R.string.info_ball_hud_watch_time,
+                                    InfoBallFormat.watchDuration(watchedSeconds)
+                                )
+                            )
+                        }
                     }
                 },
                 onDoubleTap = {
@@ -390,6 +423,10 @@ fun InfoFloatingBall(
                         InfoBallKind.BATTERY -> {
                             showVolt = !showVolt
                             onFeedback(if (showVolt) hudVolt else hudPct)
+                        }
+                        InfoBallKind.WATCH_TIME -> {
+                            onResetWatchTime()
+                            onFeedback(hudWatchReset)
                         }
                     }
                 },
@@ -456,6 +493,26 @@ fun InfoFloatingBall(
                             maxLines = 1,
                         )
                     }
+                }
+
+                InfoBallKind.WATCH_TIME -> {
+                    val main = InfoBallFormat.watchDuration(watchedSeconds)
+                    val sub = if (isWatchPlaying) watchSubPlaying else watchSubPaused
+                    Text(
+                        text = main,
+                        color = if (pressed) accentOnColor else Color.White,
+                        fontSize = if (main.length >= 7) 10.sp else 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = sub,
+                        color = if (pressed) accentOnColor else accentColor,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
                 }
             }
         }

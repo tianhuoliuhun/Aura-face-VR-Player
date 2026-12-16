@@ -511,8 +511,8 @@
   - Floating balls reuse the panel implementation (`glassBall` = `glassPanel` + `CircleShape`);
     circles draw with native `drawCircle` to avoid polygon faceting; the Liquid ball uses a
     deeper 88% tint so a high-contrast patch of the scene cannot shine through a 54dp disc
-- **悬浮球防堆叠与横竖屏自适应（v2.8.19）**：覆盖倍速 / 快进 / 快退 / 时间标记 / 时钟 / 电量 / 播放 / 性能 / **音量控制** / **美颜开关**共 10 个悬浮球槽位；横屏与竖屏各自记忆独立比例坐标并采用差异化默认排布，拖动松手或旋转屏幕时通过实时碰撞检测自动避让，确保任何悬浮球互不堆叠
-  - Anti-overlap & orientation-aware floating balls (v2.8.19): covers 10 slots including Volume and Beauty toggle balls, with separate landscape/portrait persistence and real-time collision avoidance
+- **悬浮球防堆叠与横竖屏自适应（v2.8.19–v2.8.20）**：覆盖倍速 / 快进 / 快退 / 时间标记 / 时钟 / **播放时长** / 电量 / 播放 / 性能 / **音量控制** / **美颜开关**共 11 个悬浮球槽位；横屏与竖屏各自记忆独立比例坐标并采用差异化默认排布，拖动松手或旋转屏幕时通过实时碰撞检测自动避让，确保任何悬浮球互不堆叠
+  - Anti-overlap & orientation-aware floating balls (v2.8.19–v2.8.20): covers 11 slots including Watch-Time, Volume, and Beauty toggle balls, with separate landscape/portrait persistence and real-time collision avoidance
 - ⚠️ **模糊半径有实测上限**：`RenderEffect.createBlurEffect` 半径过大会**静默不绘制**
   （v2.1.221 实测 40dp 就「完全没模糊」），面板 32dp / 球 18dp 是验证过的区间
   - Blur radius has a real ceiling — too large and the effect is silently skipped

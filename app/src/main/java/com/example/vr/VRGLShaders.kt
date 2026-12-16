@@ -307,7 +307,7 @@ internal object VRGLShaders {
                 coord.y = coord.y * clamp(1.0 + k * 1.5, 0.1, 2.5);
                 tc = center + coord * (0.5 * scale);
             }
-            else if (uWarpMode == 5) { // Anti-Sphere (Google Cardboard Brown-Conrady 桶形反畸变)
+            else if (uWarpMode == 5) { // Anti-Sphere (Google Cardboard Brown-Conrady 桶形反畸变 + 镜片边缘暗角)
                 vec2 coord = (tc - center) / (0.5 * scale);
                 float r2 = dot(coord, coord);
                 if (r2 > 0.000001) {

@@ -1,14 +1,19 @@
 package com.example.vr
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
 import android.opengl.Matrix
 import android.util.Log
+import android.view.Display
 import android.view.Surface
-import android.view.WindowManager
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 /**
  * 头部姿态追踪（陀螺仪 / 旋转向量）。
@@ -66,21 +71,18 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
     private var isListening = false
 
     // ---- 复用缓冲：传感器回调频率约 50Hz，避免每次分配对象 ----
-    /** getRotationMatrixFromVector 的输出（device→world） */
+    /** getRotationMatrixFromVector 的输出（Android 世界坐标 → 设备坐标） */
     private val tempMatrix = FloatArray(16)
     /** remapCoordinateSystem 的输出 */
     private val remappedMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
-    /** R_基准ᵀ */
-    private val baselineTransposed = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+    /** 转换到 OpenGL 世界坐标（Y 朝上，-Z 朝前）后的姿态矩阵 */
+    private val glPoseMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+    /** 仅绕重力 Y 轴旋转的水平归中矩阵 */
+    private val baselineMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
     /** 最终输出给渲染端的矩阵 */
     private val outputMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
 
-    /** 姿态基准 R_基准；hasBaseline=false 时表示尚未捕获 */
-    private val baselineMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
     private var hasBaseline = false
-
-    /** 欧拉角复用缓冲：避免在 50Hz 回调中产生堆分配 [0=yaw, 1=pitch, 2=roll] */
-    private val orientationAngles = FloatArray(3)
 
     /** 当前相对于基准视角的平滑偏航角（度） */
     @Volatile
@@ -112,36 +114,38 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
     private val smoothAlpha = 0.25f // 平滑系数（越小越平滑，响应越慢）
 
     private fun getDisplayRotation(): Int {
-        val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            try {
-                context.display?.rotation ?: Surface.ROTATION_0
-            } catch (e: Exception) {
-                windowManager?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            var ctx: Context? = context
+            while (ctx is ContextWrapper) {
+                try {
+                    ctx.display?.let { return it.rotation }
+                } catch (_: Exception) {
+                    // 非视觉 Context 时继续向上解包或回退 DisplayManager
+                }
+                ctx = ctx.baseContext
             }
-        } else {
-            @Suppress("DEPRECATION")
-            windowManager?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+            try {
+                context.display?.let { return it.rotation }
+            } catch (_: Exception) {
+            }
         }
+        val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        return dm?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
     }
 
     /**
-     * 根据朝向模式与当前屏幕旋转，决定 remapCoordinateSystem 的轴向。
+     * 根据当前屏幕旋转决定 remapCoordinateSystem 的设备轴向。
      *
-     * - VR_BOX：对应官方"透过屏幕看"（AR/VR）用法，固定 (X, Z)，**不随屏幕旋转变化**。
-     * - HANDHELD：标准映射（全为 X/Y 组合），随屏幕旋转变化。
+     * 无论是手持还是 VR 盒子模式，屏幕始终随当前显示旋转方向朝前，
+     * 因此统一按实际屏幕旋转映射设备轴，再通过 [VRSensorMath.androidWorldToGl]
+     * 将 Android 世界坐标 (East, North, Up) 转为 OpenGL 世界坐标 (Right, Up, Back)。
      */
-    private fun axesForMode(mode: OrientationMode, rotation: Int): Pair<Int, Int> =
-        when (mode) {
-            OrientationMode.VR_BOX ->
-                SensorManager.AXIS_X to SensorManager.AXIS_Z
-
-            OrientationMode.HANDHELD -> when (rotation) {
-                Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
-                Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
-                Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
-                else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
-            }
+    private fun axesForRotation(rotation: Int): Pair<Int, Int> =
+        when (rotation) {
+            Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+            Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+            Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+            else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
         }
 
     /** 把当前姿态设为"正前方"。开启陀螺仪、切模式、或用户主动重置视角时调用。 */
@@ -223,9 +227,8 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
             // 用平滑后的四元数生成旋转矩阵（device → world）
             SensorManager.getRotationMatrixFromVector(tempMatrix, smoothQuat)
 
-            // 按朝向模式重映射坐标系
-            val mode = orientationMode
-            val (axisX, axisY) = axesForMode(mode, getDisplayRotation())
+            // 按当前屏幕旋转重映射设备坐标系
+            val (axisX, axisY) = axesForRotation(getDisplayRotation())
             if (!SensorManager.remapCoordinateSystem(tempMatrix, axisX, axisY, remappedMatrix)) {
                 // remap 失败时不修改输出矩阵，可能残留旧值（首次为全 0 会让画面消失），
                 // 因此丢弃这一帧，等下一次采样。
@@ -233,34 +236,27 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
                 return
             }
 
-            // ---- 姿态基准对齐（recenter）----
+            // 将 Android 世界坐标系 (East, North, Up) 转为 OpenGL 世界坐标系 (Right, Up, Back)
+            VRSensorMath.androidWorldToGl(remappedMatrix, glPoseMatrix)
+
+            // ---- 姿态基准对齐（recenter）：仅绕重力 Y 轴归中偏航角，严格保留物理地平线 ----
             synchronized(baselineLock) {
                 if (recenterRequested || !hasBaseline) {
-                    // 参考 vrplayer-gemini 算法优化：仅重置水平偏航角(Yaw)，
-                    // 使当前朝向对齐 0° 正前方视线，同时严格保留物理重力地平线基准(Pitch/Roll)，
-                    // 彻底消除头显归中时的地平线倾斜与轴向扭曲。
-                    val tempAngles = FloatArray(3)
-                    SensorManager.getOrientation(remappedMatrix, tempAngles)
-                    val yawRad = tempAngles[0]
-                    val yawDeg = Math.toDegrees(yawRad.toDouble()).toFloat()
-
-                    Matrix.setRotateM(baselineMatrix, 0, yawDeg, 0f, 1f, 0f)
-                    Matrix.transposeM(baselineTransposed, 0, baselineMatrix, 0)
+                    val yawDeg = VRSensorMath.extractGlYawDeg(glPoseMatrix)
+                    Matrix.setRotateM(baselineMatrix, 0, -yawDeg, 0f, 1f, 0f)
                     hasBaseline = true
                     recenterRequested = false
                 }
             }
 
-            // 输出 = R_当前 × R_基准ᵀ
-            // （渲染端还会 transpose 一次，最终得到 R_基准 × R_当前ᵀ）
-            Matrix.multiplyMM(outputMatrix, 0, remappedMatrix, 0, baselineTransposed, 0)
+            // output = glPose * rotateY(-baselineYaw)：零偏航且严格保留重力地平线
+            Matrix.multiplyMM(outputMatrix, 0, glPoseMatrix, 0, baselineMatrix, 0)
 
             renderer.updateGyroRotationMatrix(outputMatrix)
 
             // v2.6.9 P0：提取相对姿态欧拉角供免触屏 Gaze 视线准星使用
-            SensorManager.getOrientation(outputMatrix, orientationAngles)
-            val yawDeg = Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
-            val pitchDeg = Math.toDegrees(orientationAngles[1].toDouble()).toFloat()
+            val yawDeg = VRSensorMath.extractGlYawDeg(outputMatrix)
+            val pitchDeg = VRSensorMath.extractGlPitchDeg(outputMatrix)
             currentYawDeg = yawDeg
             currentPitchDeg = pitchDeg
             onGazePoseChanged?.invoke(yawDeg, pitchDeg)
@@ -271,5 +267,58 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
         // Unused
+    }
+}
+
+/**
+ * 陀螺仪坐标系转换与水平归中纯数学工具（无 Android/GL 依赖，可直接单测）。
+ */
+object VRSensorMath {
+
+    /**
+     * 将 `SensorManager.remapCoordinateSystem` 输出的 4×4 矩阵
+     * （Android 世界坐标: X=东, Y=北, Z=天）转换为 OpenGL 世界坐标（X=右/东, Y=上/天, Z=后/-北）。
+     */
+    fun androidWorldToGl(remapped: FloatArray, outGl: FloatArray) {
+        // col 0 <- col 0
+        outGl[0] = remapped[0]
+        outGl[1] = remapped[1]
+        outGl[2] = remapped[2]
+        outGl[3] = 0f
+
+        // col 1 (GL +Y = 天) <- col 2 (Android +Z = 天)
+        outGl[4] = remapped[8]
+        outGl[5] = remapped[9]
+        outGl[6] = remapped[10]
+        outGl[7] = 0f
+
+        // col 2 (GL +Z = -北) <- -col 1 (Android -Y = -北)
+        outGl[8] = -remapped[4]
+        outGl[9] = -remapped[5]
+        outGl[10] = -remapped[6]
+        outGl[11] = 0f
+
+        // col 3
+        outGl[12] = 0f
+        outGl[13] = 0f
+        outGl[14] = 0f
+        outGl[15] = 1f
+    }
+
+    /**
+     * 从 OpenGL 世界→屏幕姿态矩阵中提取绕重力 Y 轴的偏航角（度）。
+     */
+    fun extractGlYawDeg(glMat: FloatArray): Float {
+        // 当 glMat = rotateY(theta) 时，glMat[2] = -sin(theta), glMat[10] = cos(theta)
+        val yawRad = atan2(-glMat[2].toDouble(), glMat[10].toDouble())
+        return Math.toDegrees(yawRad).toFloat()
+    }
+
+    /**
+     * 从 OpenGL 世界→屏幕姿态矩阵中提取俯仰角（度，抬头为正）。
+     */
+    fun extractGlPitchDeg(glMat: FloatArray): Float {
+        val sinPitch = (-glMat[6]).coerceIn(-1f, 1f)
+        return Math.toDegrees(asin(sinPitch.toDouble())).toFloat()
     }
 }

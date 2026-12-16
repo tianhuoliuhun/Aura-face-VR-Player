@@ -34,15 +34,31 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.ViewInAr
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import com.example.BuildConfig
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -141,6 +157,137 @@ internal fun BoxScope.PlayerSettingsDialogOverlay(
                             SettingsGroup(stringResource(R.string.group_title_enhance), "enhance", Icons.Default.AutoAwesome, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionEnhance() }
                             SettingsGroup(stringResource(R.string.group_title_8k_hw), "8k", Icons.Default.HighQuality, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { section8K() }
                             SettingsGroup(stringResource(R.string.group_title_about), "about", Icons.Default.Info, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) {
+                                if (BuildConfig.ENABLE_GITHUB_UPDATE) {
+                                val aboutCtx = LocalContext.current
+                                val aboutScope = rememberCoroutineScope()
+                                var checkingUpdate by remember { mutableStateOf(false) }
+                                var updateStatusText by remember { mutableStateOf<String?>(null) }
+                                var pendingRelease by remember { mutableStateOf<GitHubUpdateChecker.ReleaseInfo?>(null) }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.White.copy(alpha = 0.04f))
+                                        .clickable(enabled = !checkingUpdate) {
+                                            onKeepUiAlight()
+                                            checkingUpdate = true
+                                            updateStatusText = aboutCtx.getString(R.string.update_checking)
+                                            aboutScope.launch {
+                                                when (val res = GitHubUpdateChecker.checkLatest()) {
+                                                    is GitHubUpdateChecker.CheckResult.UpdateAvailable -> {
+                                                        updateStatusText = aboutCtx.getString(R.string.update_found_title, res.release.tagName)
+                                                        pendingRelease = res.release
+                                                    }
+                                                    is GitHubUpdateChecker.CheckResult.UpToDate -> {
+                                                        val msg = aboutCtx.getString(R.string.update_latest_fmt, res.currentVersion)
+                                                        updateStatusText = msg
+                                                        Toast.makeText(aboutCtx, msg, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    is GitHubUpdateChecker.CheckResult.Error -> {
+                                                        val msg = aboutCtx.getString(R.string.update_failed_fmt, res.message)
+                                                        updateStatusText = msg
+                                                        Toast.makeText(aboutCtx, msg, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                                checkingUpdate = false
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .testTag("settings_check_update_row"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.update_check_title),
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            fontSize = 11.sp
+                                        )
+                                        Text(
+                                            text = updateStatusText ?: stringResource(R.string.update_current_version_fmt, BuildConfig.VERSION_NAME),
+                                            color = Color.White.copy(alpha = 0.45f),
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    if (checkingUpdate) {
+                                        CircularProgressIndicator(
+                                            color = accentColor,
+                                            strokeWidth = 1.8.dp,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = stringResource(R.string.update_check_action),
+                                            color = accentColor,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                pendingRelease?.let { rel ->
+                                    AlertDialog(
+                                        onDismissRequest = { pendingRelease = null },
+                                        containerColor = Color(0xFC18171C),
+                                        title = {
+                                            Text(
+                                                text = stringResource(R.string.update_found_title, rel.tagName),
+                                                color = Color.White,
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                text = rel.notes.ifBlank { rel.htmlUrl },
+                                                color = Color.White.copy(alpha = 0.85f),
+                                                fontSize = 12.sp,
+                                                lineHeight = 18.sp,
+                                                modifier = Modifier
+                                                    .heightIn(max = 280.dp)
+                                                    .verticalScroll(rememberScrollState())
+                                            )
+                                        },
+                                        confirmButton = {
+                                            TextButton(
+                                                onClick = {
+                                                    val targetUrl = rel.apkDownloadUrl ?: rel.htmlUrl
+                                                    runCatching {
+                                                        aboutCtx.startActivity(
+                                                            Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+                                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        )
+                                                    }
+                                                    pendingRelease = null
+                                                }
+                                            ) {
+                                                Text(stringResource(R.string.update_download_now), color = accentColor)
+                                            }
+                                        },
+                                        dismissButton = {
+                                            TextButton(onClick = { pendingRelease = null }) {
+                                                Text(stringResource(R.string.action_cancel), color = Color.White.copy(alpha = 0.7f))
+                                            }
+                                        }
+                                    )
+                                }
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color.White.copy(alpha = 0.04f))
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "v${BuildConfig.VERSION_NAME}",
+                                            color = Color.White.copy(alpha = 0.7f),
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()

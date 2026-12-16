@@ -320,6 +320,14 @@
     <string name="licenses_group_maven">Other dependencies (Maven)</string>
     <string name="licenses_lgpl_notice">The LGPL components above are used as separate dynamic libraries with no source modifications. Tap an entry to open its upstream repository for the source code and full license text. You may replace these libraries yourself.</string>
     <string name="licenses_title">Open source licenses</string>
+    <string name="update_check_title">Check for updates</string>
+    <string name="update_check_action">Check</string>
+    <string name="update_current_version_fmt">Current v%1$s (GitHub Releases)</string>
+    <string name="update_checking">Checking GitHub releases…</string>
+    <string name="update_found_title">New version %1$s available</string>
+    <string name="update_latest_fmt">Up to date (v%1$s)</string>
+    <string name="update_failed_fmt">Update check failed: %1$s</string>
+    <string name="update_download_now">Download</string>
     <string name="licenses_desc">Libraries, fonts and models used by this project</string>
     <string name="action_view">View</string>
     <string name="track_dialog_title">Audio &amp; subtitle tracks</string>
@@ -866,6 +874,12 @@
     <string name="marker_ball_enable">Time marker ball</string>
     <string name="info_ball_clock_enable">Clock bubble</string>
     <string name="info_ball_clock_desc">Shows current time; tap for 12/24-hour, double-tap for seconds</string>
+    <string name="info_ball_watch_time_enable">Watch time bubble</string>
+    <string name="info_ball_watch_time_desc">Shows how long the current video has played; tap to announce, double-tap to reset</string>
+    <string name="info_ball_watch_time_sub_playing">PLAY</string>
+    <string name="info_ball_watch_time_sub_paused">PAUSE</string>
+    <string name="info_ball_hud_watch_time">Played: %1$s</string>
+    <string name="info_ball_hud_watch_time_reset">Watch timer reset</string>
     <string name="info_ball_battery_enable">Battery bubble</string>
     <string name="url_play_title">Play from URL</string>
     <string name="url_play_entry_desc">Paste a video stream URL (m3u8 / mp4 / flv) to play directly</string>

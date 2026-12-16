@@ -60,6 +60,10 @@ internal fun BoxScope.PlayerFloatingBallsOverlay(
     isPerfBallEnabled: Boolean,
     isVolumeBallEnabled: Boolean = false,
     isBeautyBallEnabled: Boolean = false,
+    isWatchTimeBallEnabled: Boolean = false,
+    watchedSeconds: Long = 0L,
+    isWatchPlaying: Boolean = false,
+    onResetWatchTime: () -> Unit = {},
     beautyLevel: Float = 0f,
     onBeautyLevelChange: (Float) -> Unit = {},
     isSeekForwardBallEnabled: Boolean,
@@ -132,6 +136,27 @@ internal fun BoxScope.PlayerFloatingBallsOverlay(
             prefs = prefs,
             ballId = FloatingBallPositions.CLOCK,
             rememberPosition = isMemoryModeEnabled
+        )
+    }
+
+    if (isWatchTimeBallEnabled && ballsAllowed) {
+        InfoFloatingBall(
+            kind = InfoBallKind.WATCH_TIME,
+            maxX = seekMaxX,
+            maxY = seekMaxY,
+            accentColor = accentColor,
+            accentOnColor = accentOnColor,
+            onFeedback = onSeekHudTextChange,
+            initialXRatio = 0f,
+            initialYRatio = 0.72f,
+            isLiquidGlass = isLiquidGlass,
+            glassModifier = ballMaterialModifier,
+            prefs = prefs,
+            ballId = FloatingBallPositions.WATCH_TIME,
+            rememberPosition = isMemoryModeEnabled,
+            watchedSeconds = watchedSeconds,
+            isWatchPlaying = isWatchPlaying,
+            onResetWatchTime = onResetWatchTime,
         )
     }
 
