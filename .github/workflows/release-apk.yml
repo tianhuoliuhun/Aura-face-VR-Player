@@ -74,11 +74,8 @@ jobs:
             echo "signed_with=ci_temp" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run Unit Tests
-        run: gradle :app:testStandardDebugUnitTest --no-daemon
-
-      - name: Build Standard Release APK
-        run: gradle :app:assembleStandardRelease -x lintVitalStandardRelease --no-daemon
+      - name: Run Unit Tests & Build Standard Release APK
+        run: gradle :app:testStandardDebugUnitTest :app:assembleStandardRelease -x lintVitalStandardRelease --no-daemon
 
       - name: Build Play Store AAB (optional)
         if: ${{ inputs.play_store == true }}
