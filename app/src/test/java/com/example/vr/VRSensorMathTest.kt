@@ -33,6 +33,18 @@ class VRSensorMathTest {
         )
     }
 
+    private fun rotateX(deg: Float): FloatArray {
+        val rad = Math.toRadians(deg.toDouble())
+        val c = cos(rad).toFloat()
+        val s = sin(rad).toFloat()
+        return floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, c, s, 0f,
+            0f, -s, c, 0f,
+            0f, 0f, 0f, 1f,
+        )
+    }
+
     @Test
     fun `upright device facing north maps to identity in OpenGL`() {
         // SensorManager row-major: East=(1,0,0), North=(0,0,-1), Up=(0,1,0)
@@ -78,5 +90,35 @@ class VRSensorMathTest {
         assertEquals(0f, output[6], 1e-5f)
         assertEquals(1f, output[10], 1e-5f)
         assertEquals(0f, VRSensorMath.extractGlYawDeg(output), 1e-4f)
+    }
+
+    @Test
+    fun `recenter while reclined resets both yaw and pitch while preserving level horizon`() {
+        // 模拟躺姿/仰视：朝东 90° 且抬头 45°
+        val glPose = mulMat4(rotateX(45f), rotateY(90f))
+        val yawDeg = VRSensorMath.extractGlYawDeg(glPose)
+        val pitchDeg = VRSensorMath.extractGlPitchDeg(glPose)
+        assertEquals(90f, yawDeg, 1e-4f)
+        assertEquals(45f, pitchDeg, 1e-4f)
+
+        val yawAligned = mulMat4(glPose, rotateY(-yawDeg))
+        val output = mulMat4(rotateX(-pitchDeg), yawAligned)
+
+        // 归中后无论水平还是上下均回到正前方 (Identity)，且地平线无侧倾
+        assertEquals(1f, output[0], 1e-5f)
+        assertEquals(0f, output[1], 1e-5f)
+        assertEquals(0f, output[4], 1e-5f)
+        assertEquals(1f, output[5], 1e-5f)
+        assertEquals(0f, output[6], 1e-5f)
+        assertEquals(1f, output[10], 1e-5f)
+        assertEquals(0f, VRSensorMath.extractGlYawDeg(output), 1e-4f)
+        assertEquals(0f, VRSensorMath.extractGlPitchDeg(output), 1e-4f)
+
+        // 保持 45° 仰角向右转头 30° -> 仅产生纯水平偏航 +30°，地平线依然水平
+        val turnedPose = mulMat4(rotateX(45f), rotateY(120f))
+        val turnedOut = mulMat4(rotateX(-pitchDeg), mulMat4(turnedPose, rotateY(-yawDeg)))
+        assertEquals(30f, VRSensorMath.extractGlYawDeg(turnedOut), 1e-4f)
+        assertEquals(0f, VRSensorMath.extractGlPitchDeg(turnedOut), 1e-4f)
+        assertEquals(1f, turnedOut[5], 1e-5f)
     }
 }

@@ -78,7 +78,11 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
     /** 转换到 OpenGL 世界坐标（Y 朝上，-Z 朝前）后的姿态矩阵 */
     private val glPoseMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
     /** 仅绕重力 Y 轴旋转的水平归中矩阵 */
-    private val baselineMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+    private val baselineYawMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+    /** 绕屏幕局部 X 轴旋转的俯仰归中矩阵（支持躺姿/仰视上下重定位，同时保持 Roll=0 地平线水平） */
+    private val baselinePitchMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+    /** 中间复用矩阵 */
+    private val yawAlignedMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
     /** 最终输出给渲染端的矩阵 */
     private val outputMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
 
@@ -239,18 +243,22 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
             // 将 Android 世界坐标系 (East, North, Up) 转为 OpenGL 世界坐标系 (Right, Up, Back)
             VRSensorMath.androidWorldToGl(remappedMatrix, glPoseMatrix)
 
-            // ---- 姿态基准对齐（recenter）：仅绕重力 Y 轴归中偏航角，严格保留物理地平线 ----
+            // ---- 姿态基准对齐（recenter）：归中偏航(Yaw)与俯仰(Pitch)，同时锁定 Roll=0 保持地平线水平 ----
             synchronized(baselineLock) {
                 if (recenterRequested || !hasBaseline) {
                     val yawDeg = VRSensorMath.extractGlYawDeg(glPoseMatrix)
-                    Matrix.setRotateM(baselineMatrix, 0, -yawDeg, 0f, 1f, 0f)
+                    val pitchDeg = VRSensorMath.extractGlPitchDeg(glPoseMatrix)
+                    Matrix.setRotateM(baselineYawMatrix, 0, -yawDeg, 0f, 1f, 0f)
+                    Matrix.setRotateM(baselinePitchMatrix, 0, -pitchDeg, 1f, 0f, 0f)
                     hasBaseline = true
                     recenterRequested = false
                 }
             }
 
-            // output = glPose * rotateY(-baselineYaw)：零偏航且严格保留重力地平线
-            Matrix.multiplyMM(outputMatrix, 0, glPoseMatrix, 0, baselineMatrix, 0)
+            // output = rotateX(-baselinePitch) * glPose * rotateY(-baselineYaw)
+            // 既支持任意仰俯角重定位（躺看/低头/抬头），又严格保留重力水平线（无 Roll 侧倾）
+            Matrix.multiplyMM(yawAlignedMatrix, 0, glPoseMatrix, 0, baselineYawMatrix, 0)
+            Matrix.multiplyMM(outputMatrix, 0, baselinePitchMatrix, 0, yawAlignedMatrix, 0)
 
             renderer.updateGyroRotationMatrix(outputMatrix)
 
@@ -309,16 +317,22 @@ object VRSensorMath {
      * 从 OpenGL 世界→屏幕姿态矩阵中提取绕重力 Y 轴的偏航角（度）。
      */
     fun extractGlYawDeg(glMat: FloatArray): Float {
-        // 当 glMat = rotateY(theta) 时，glMat[2] = -sin(theta), glMat[10] = cos(theta)
-        val yawRad = atan2(-glMat[2].toDouble(), glMat[10].toDouble())
+        // 当 glMat = rotateX(p) * rotateY(y) 时，Row2 = (-cos(p)*sin(y), sin(p), cos(p)*cos(y))
+        val horizLen = hypot(glMat[2].toDouble(), glMat[10].toDouble())
+        val yawRad = if (horizLen > 0.05) {
+            atan2(-glMat[2].toDouble(), glMat[10].toDouble())
+        } else {
+            // 仰角接近 ±90° 时改用 Row0 = (cos(y), 0, sin(y))，避免万向锁噪声
+            atan2(glMat[8].toDouble(), glMat[0].toDouble())
+        }
         return Math.toDegrees(yawRad).toFloat()
     }
 
     /**
-     * 从 OpenGL 世界→屏幕姿态矩阵中提取俯仰角（度，抬头为正）。
+     * 从 OpenGL 世界→屏幕姿态矩阵中提取俯仰角（度，抬头为正，匹配 `rotateX(+pitch)`）。
      */
     fun extractGlPitchDeg(glMat: FloatArray): Float {
-        val sinPitch = (-glMat[6]).coerceIn(-1f, 1f)
+        val sinPitch = glMat[6].coerceIn(-1f, 1f)
         return Math.toDegrees(asin(sinPitch.toDouble())).toFloat()
     }
 }
