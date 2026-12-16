@@ -88,7 +88,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle :app:bundleStandardRelease -PplayStore=true -x lintVitalStandardRelease --no-daemon
 
-      - name: Resolve Release Tag & APK Path
+      - name: Resolve Release Tag, Notes & APK Path
         id: meta
         run: |
           VER=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
@@ -98,6 +98,17 @@ jobs:
             TAG="v${VER}"
           fi
           APK=$(ls -1 app/build/outputs/apk/standard/release/*.apk | head -n1)
+          python3 - <<PY
+          import re
+          tag = "${TAG}"
+          with open("docs/CHANGELOG.md", "r", encoding="utf-8") as f:
+              text = f.read()
+          m = re.search(rf"^\|\s*\*\*{re.escape(tag)}\*\*\s*\|\s*(.+?)\s*\|$", text, re.M)
+          notes = m.group(1).strip() if m else f"Aura Lens {tag}"
+          notes = notes.replace(" / ", "\n\n---\n\n")
+          with open("${{ runner.temp }}/release_notes.md", "w", encoding="utf-8") as out:
+              out.write(f"## {tag} 更新说明 / Release Notes\n\n{notes}\n")
+          PY
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk_path=${APK}" >> "$GITHUB_OUTPUT"
@@ -123,6 +134,7 @@ jobs:
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Aura Lens ${{ steps.meta.outputs.tag }}
+          body_path: ${{ runner.temp }}/release_notes.md
           generate_release_notes: true
           make_latest: true
           files: |
