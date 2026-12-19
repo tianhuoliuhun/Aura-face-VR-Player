@@ -73,10 +73,10 @@ python scripts/gen_licenses.py
 ## 🤖 GitHub Actions 云端自动构建与发布 / CI Auto-Release
 
 已配置 [`.github/workflows/release-apk.yml`](../.github/workflows/release-apk.yml)，在以下情况自动触发：
-- `push` 到 `main` 分支，或推送 `v*` 标签（如 `v2.8.20`）
+- `push` 到 `main` 分支，或推送 `v*` 标签（如 `v2.8.21`）
 - GitHub Actions 页面手动触发 `workflow_dispatch`（可选勾选 `play_store=true` 顺带产出 Google Play 合规 AAB）
 
-流水线会自动完成：拉取子模块 → 安装 JDK 21 + Android SDK 37（NDK `30.0.16248370` / CMake `4.1.2`）+ Gradle `9.6.1` → 运行 `:app:testStandardDebugUnitTest` → 构建 `:app:assembleStandardRelease` → 上传 Workflow Artifact 并创建/更新对应版本的 **GitHub Release**。
+流水线会自动完成：拉取子模块 → 安装 JDK 21 + Android SDK 37.0（NDK `30.0.16248370` / CMake `4.1.2`）+ Gradle `9.6.1` → 单条命令执行 `:app:testStandardDebugUnitTest :app:assembleStandardRelease` → 自动从 [`docs/CHANGELOG.md`](CHANGELOG.md) 提取对应版本更新说明 → 上传 Workflow Artifact 并创建/更新对应版本的 **GitHub Release**。
 
 ### 正式签名 Secrets 配置（推荐）
 在 GitHub 仓库 `Settings → Secrets and variables → Actions` 添加以下 3 个 Repository Secrets 后，云端包将使用你的正式上传密钥签名（未配置时会自动生成临时密钥保证构建不中断）：

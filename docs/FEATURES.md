@@ -24,6 +24,14 @@
   - Touch: drag to look around, pinch to zoom, UI auto-hides after 2s idle
 - 曲面沉浸：圆柱面曲率可调，双中心变形（Warp Dual Center）优化
   - Immersive: adjustable cylinder curvature, dual-center warp distortion
+- **【实验功能】裸眼 VR180 双目 → 单目主观视角 + 3D 视差（v2.8.21）**：手持单屏裸眼播放 `VR180 + SBS` 视频时自动去掉分屏、跳过 MEMC/SGSR/FSR/美颜离屏链，直接零 8K 拷贝采样 `samplerExternalOES` 合成正中主观视角；采用 **AD-Census 鲁棒代价**（抗左右镜片曝光/色偏/暗角）+ **PatchMatch 4 方向时空传播** + 抛物线亚像素拟合 + **2-Ring 扩张联合双边保边滤波** + **单调色盒钳制主导眼合成**（无细轮廓线、无果冻扭曲、无 50/50 双影）。支持 `标准 (32×32)` / `高精 (128×128，默认)` / `极致 (160×160)` 三档精度与 `陀螺仪 / 正中 / 手动滑块 / 前摄人脸(高耗)` 四种驱动源（按字符串 `id` 持久化），并内置持续 `<55fps` / `<48fps` 自适应温控降频。
+  - **[Experimental] VR180 Stereo-to-Mono Center View + 3D Parallax (v2.8.21)**: zero-8K-copy OES path for single-screen `VR180 + SBS` (auto-skips MEMC/SR/beauty) featuring AD-Census robust cost, PatchMatch 4-direction propagation, parabolic sub-pixel refinement, 2-ring dilated joint bilateral filtering, monotone color-box dominant-eye synthesis, 3 precision tiers, 4 driver sources (persisted by string `id`), and thermal throttling.
+- **Cardboard 40×40 光学网格与双目畸变精准化（v2.8.20）**：分屏 VR 开启反畸变时以标准 `40×40` 双目光学网格替代 4 顶点 Quad 扭曲，按物理纵横比计算校准后的 Brown-Conrady 参数（Box / Cardboard v2 / v1），结合瞳距 `vrIpdOffsetRatio` 对称偏移光轴中心，附带轻量径向色差补偿、抗锯齿越界黑边裁切与光学暗角，统一覆盖 2D / 180° / 360° / EAC / Dome / 鱼眼 / SBS / TAB 全模式。
+  - **Cardboard 40×40 optical distortion mesh (v2.8.20)**: calibrated Brown-Conrady distortion in aspect-corrected space with IPD-linked optical centers, radial CA compensation, anti-aliased border clipping, and vignette across all projection modes.
+- **陀螺仪自由上下 + 水平线归中修复（v2.8.20）**：统一按实际屏幕旋转映射设备轴（兼容 `targetSdk 37` 多向旋转），将 Android 世界坐标 `(East, North, Up)` 转换至 OpenGL `(Right, Up, Back)`；重定位同时归中偏航（Yaw）与仰俯（Pitch，支持躺姿/仰视自由归中），并锁定 `Roll = 0` 保证地平线始终严格水平。
+  - **Gyro pitch+horizon recenter fix (v2.8.20)**: display-rotation-aware remapping (`targetSdk 37`), Android-to-GL world conversion, and yaw+pitch recentering with zero roll tilt.
+- **GitHub 应用内检测更新与 Google Play 合规开关（v2.8.20）**：设置「关于」内置 `GitHubUpdateChecker` 版本检查弹窗（可直跳最新 Release APK 下载）；支持通过 `-PplayStore=true` 构建参数一键屏蔽 GitHub 应用内更新与网页直链嗅探入口。
+  - **GitHub update checker & Play compliance switch (v2.8.20)**: in-app update check dialog in Settings → About, plus `-PplayStore=true` build flag to disable self-update and web-sniffer entry points.
 - **容器与格式兼容（v2.1.241 起，v2.1.242 全量补齐，v2.1.243 修正归属）**：WMV / ASF、RM / RMVB、ISO 镜像等「非常规」片源
   - **全量白名单**（按实测各内核真实能力分类，单一入口 `MediaFormats.kt`）：
     - 双内核通用：`mp4 / m4v / mov / 3gp / 3g2 / f4v / mkv / webm / flv / ts / m2ts / mts /

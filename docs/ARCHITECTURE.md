@@ -34,7 +34,12 @@
 
 | 模块 | 技术 | 说明 |
 |---|---|---|
-| `VRGLRenderer.kt` | OpenGL ES 2.0 Shader | 核心渲染：投影、变形、美颜、LUT、合成 |
+| `VRGLRenderer.kt` | OpenGL ES 2.0/3.0 Shader | 核心渲染：投影、变形、美颜、LUT、合成，并统一调度 Cardboard 光学网格与 VR180 单目视差通道 |
+| `CardboardOpticalPass.kt` | GLES 2.0 + 纯数学 | Cardboard `40×40` 双目光学畸变网格（Brown-Conrady 校准、瞳距光心、色差补偿与暗角） |
+| `GLFrameBufferPool.kt` | GLES 2.0 | 离屏 FBO 与纹理复用池（按 key/尺寸缓存，消除反复创建抖动） |
+| `StereoMonoParallaxConfig.kt` / `StereoMonoParallaxShaders.kt` / `VRGLStereoMonoParallax.kt` | ESSL 100 | **【实验】**VR180 SBS 单目主观视角 + 3D 视差（AD-Census + PatchMatch + 2-Ring 联合双边滤波，零 8K 拷贝直采 OES） |
+| `VRSensorManager.kt` | SensorManager | 陀螺仪姿态追踪：Android→GL 世界坐标转换、Yaw+Pitch 自由归中与水平线锁定、Roll 驱动单目视差 |
+| `GitHubUpdateChecker.kt` | HTTP / JSON | 设置「关于」GitHub Releases 更新检测（受 `-PplayStore=true` 合规开关控制） |
 | `VRPlayerScreen.kt` | Compose | 播放器主界面 + 设置面板（v120/v121 已按功能拆分） |
 | `AsrBatchSection.kt` | Compose | 后台转写区块（设置面板与字幕快捷面板复用，v121 拆出） |
 | `PlayerControlBar.kt` | Compose | 播放控制栏三组按钮 + 宽窄屏自适应布局（v121 拆出） |
@@ -70,7 +75,7 @@ Aura-face-VR-Player/
 │       │   │                      # 注：ASR 模型（Dolphin ~100MB）v2.6.11 起**不再随包**，首次使用按需下载
 │       │   └── licenses.json      # 开源许可清单（自动生成）
 │       ├── cpp/                   # 华为 VR Glass 的 OpenXR 原生会话层
-│       └── res/                   # 资源与字体（MiSans/OPPO Sans）
+│       └── res/                   # 资源与字符串（内置特殊字体已移除，改为按需下载）
 ├── third_party/gpupixel/          # GPUPixel（git submodule，源码级集成；其 src/res 亦为 assets/gpupixel 的来源）
 ├── docs/                          # 专题文档（见下方「文档索引」）
 ├── gradle/libs.versions.toml      # 依赖版本目录

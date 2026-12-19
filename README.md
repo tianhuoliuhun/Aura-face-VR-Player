@@ -29,7 +29,7 @@
 
 | 功能 / Feature | 亮点 / Highlights |
 |---|---|
-| 🥽 **VR 播放**<br>VR Playback | 360°/180° 全景、鱼眼、标准平面四种投影，**普通 2D 视频开箱即播**；3D SBS/TAB 立体；陀螺仪跟随与手动偏移；圆柱曲面沉浸；8K 硬解实验（默认关）<br>Four projection modes — **plain 2D videos play out of the box**; SBS/TAB stereo, gyro tracking, cylinder curvature, experimental 8K decoding |
+| 🥽 **VR 播放**<br>VR Playback | 360°/180° 全景、鱼眼、标准平面四种投影，**普通 2D 视频开箱即播**；3D SBS/TAB 立体；陀螺仪跟随与自由上下/水平线归中；**Cardboard 40×40 光学网格反畸变**；**【实验功能】裸眼 VR180 单目主观 3D 视差（AD-Census + PatchMatch，零 8K 拷贝）**；圆柱曲面沉浸；8K 硬解实验（默认关）<br>Four projection modes — **plain 2D videos play out of the box**; SBS/TAB stereo, gyro pitch+horizon recenter, **Cardboard 40×40 optical distortion mesh**, **[Experimental] VR180 mono 3D parallax (AD-Census + PatchMatch, zero 8K copy)**, cylinder curvature, experimental 8K decoding |
 | 🕶️ **VR 眼镜 / OpenXR**<br>VR Glasses & OpenXR | 🚧 **未完成（开发中）** —— 目标支持 **Pico / Quest** 等 VR 眼镜（OpenXR 会话与立体渲染）；已按 **flavor 分包**（主线 `standard`（不编 OpenXR、体积最小）/ 全兼容 `all`（发版）/ 单眼镜 `pico`·`quest`），眼镜包在普通手机上同样可运行；**真机上的渲染与交互验收尚未完成，暂不作为正式功能**<br>🚧 **Work in progress** — intended OpenXR support for Pico / Quest, split into **per-flavor builds** (mainline `standard` / all-in-one `all` / single-glasses `pico`·`quest`); on-device rendering and interaction are not yet validated, so it is not a shipped feature |
 | ⚡ **画质增强**<br>Video Enhancement | **MEMC 运动补偿插帧**（48/60/72/90/120 fps）+ **FSR / 高通 SGSR1（单 Pass）/ 高通 SGSR2（2-Pass 时域超分，支持与 MEMC 运动矢量联动）**（三者并列互斥，默认规则与自定义 6 档，自定义完全接管）<br>Motion-compensated interpolation plus FSR / Qualcomm SGSR1 (1-pass) / SGSR2 (2-pass temporal with MEMC MV reprojection) upscaling (mutually exclusive) |
 | ✨ **实时 AI 美颜**<br>Real-time AI Beauty | **GLSL / GPUPixel 双引擎**可切换；478 点人像精修（瘦脸/大眼/去黑眼圈/鼻梁/嘴型/牙齿/口红/腮红/眉毛）；v2.8.9 升级 GLSL 双环保边磨皮 + YCbCr 软肤色掩膜 + 防过曝美白，以及 GPUPixel 锐化与防抖<br>Dual switchable engines, 478-landmark portrait retouch, upgraded with dual-ring smoothing, YCbCr soft skin mask, highlight-protected whitening & GPUPixel sharpen/stability |
@@ -85,8 +85,8 @@
 
 | 项目 | 说明 / Notes |
 |---|---|
-| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v2.8.19-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
-| 体积 | 约 **60MB**（`v2.8.19` `standard` 主线正式包实测 **59.93 MB**，含原生解码 / 推理库；内置字体已改为零体积系统默认字体，ASR 模型与特殊字体按需下载）/ ~60MB (`v2.8.19` mainline release APK is **59.93 MB**; system default font saves ~15.6 MB, while ASR models and custom fonts download on demand) |
+| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v2.8.21-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
+| 体积 | 约 **60MB**（`v2.8.21` `standard` 主线正式包实测 **59.98 MB**，含原生解码 / 推理库；内置字体已改为零体积系统默认字体，ASR 模型与特殊字体按需下载）/ ~60MB (`v2.8.21` mainline release APK is **59.98 MB**; system default font saves ~15.6 MB, while ASR models and custom fonts download on demand) |
 | 包含 ABI | **仅 `arm64-v8a`**（v2.4.10 起）。闭源预编译库（旷视 Mars-Face / MediaPipe / VR SDK）只提供 arm64 / v7a，`CMakeLists.txt` 对缺失 ABI 是 `FATAL_ERROR`，故 **x86 / x86_64 物理上无法构建** / **`arm64-v8a` only** (since v2.4.10): the closed-source prebuilt libs ship only arm64 / v7a and CMake fails hard on a missing ABI, so x86 / x86_64 cannot be built at all |
 | 安装 | 普通手机与 VR 眼镜均直接安装，系统自动选原生库 / Installs directly on both phones and VR glasses; the OS picks the native libs |
 
