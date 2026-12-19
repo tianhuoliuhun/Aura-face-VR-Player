@@ -98,6 +98,11 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
     var currentPitchDeg: Float = 0f
         private set
 
+    /** 当前相对于重力地平线的滚转角（度，用于裸眼 VR180 单目视差微晃驱动） */
+    @Volatile
+    var currentRollDeg: Float = 0f
+        private set
+
     /** v2.6.9 P0：Gaze 视线姿态回调 (yawDeg, pitchDeg) */
     var onGazePoseChanged: ((yawDeg: Float, pitchDeg: Float) -> Unit)? = null
 
@@ -265,8 +270,11 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
             // v2.6.9 P0：提取相对姿态欧拉角供免触屏 Gaze 视线准星使用
             val yawDeg = VRSensorMath.extractGlYawDeg(outputMatrix)
             val pitchDeg = VRSensorMath.extractGlPitchDeg(outputMatrix)
+            val rollDeg = Math.toDegrees(atan2(outputMatrix[1].toDouble(), outputMatrix[5].toDouble())).toFloat()
             currentYawDeg = yawDeg
             currentPitchDeg = pitchDeg
+            currentRollDeg = rollDeg
+            renderer.stereoMonoGyroRollDeg = rollDeg
             onGazePoseChanged?.invoke(yawDeg, pitchDeg)
         } catch (e: Exception) {
             Log.e("VRSensorManager", "Error updating rotation from vector", e)

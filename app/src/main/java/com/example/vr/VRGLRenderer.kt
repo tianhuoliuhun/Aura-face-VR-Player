@@ -69,6 +69,23 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     @Volatile var vrCinemaScale = 0.82f // v2.6.9 P2：Cardboard 分屏适眼巨幕缩放（0.6f ~ 1.0f）
     @Volatile var isEyesSwapped = false // 3D 眼序对调（左右眼/上下眼对调，适配交叉眼 3D）
 
+    // ===== VR180 双目 → 单目主观视角 + 3D 视差（裸眼 3D 窗）=====
+    @Volatile var stereoMonoParallaxEnabled = false
+    @Volatile var stereoMonoParallaxSource: EyeShiftSource = EyeShiftSource.GYRO
+    @Volatile var stereoMonoParallaxQuality: ParallaxQuality = ParallaxQuality.HIGH
+    @Volatile var stereoMonoParallaxStrength: Float = 0.85f
+    @Volatile var stereoMonoManualEyeShift: Float = 0.5f
+    @Volatile var stereoMonoFaceEyeShift: Float = 0.5f
+    @Volatile var stereoMonoGyroRollDeg: Float = 0.0f
+    private val stereoMonoStMatrix = FloatArray(16).apply { android.opengl.Matrix.setIdentityM(this, 0) }
+    private var smoothedStereoMonoEyeShift = 0.5f
+    private var lastStereoMonoActive = false
+    private val stereoMonoParallax by lazy { VRGLStereoMonoParallax(halfQuad) }
+
+    fun resetStereoMonoParallaxHistory() {
+        stereoMonoParallax.invalidateHistory()
+    }
+
     @Volatile var gyroEnabled = true
     @Volatile var isVideoActive = false
     @Volatile var isMirrored = false
@@ -892,6 +909,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         //       还可能污染错误状态。
         backdropAndDanmu.onSurfaceCreatedReset()
         cardboardOpticalPass.onSurfaceCreatedReset()
+        stereoMonoParallax.onSurfaceCreatedReset()
 
         GLES20.glClearColor(0.04f, 0.05f, 0.07f, 1.0f) // Dark night canvas background Hex #0a0c12
         GLES20.glDisable(GLES20.GL_DEPTH_TEST) // 2D or spherically projected mapping, depth test is unneeded
@@ -1103,6 +1121,78 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // 必须在主渲染之前跑完：它返回一张可供主 shader 直接采样的纹理
         // （0 表示未启用增强，走原始通路）。内部已把 framebuffer / viewport
         // 恢复原状，并持有上一帧结果的引用。
+        // 互斥保护：VR180 单目主观 3D 视差激活时，跳过 MEMC/SGSR/FSR/美颜等 8K 离屏拷贝链，
+        // 保证骁龙 865 上 8K60 零拷贝流畅渲染。
+        val stereoMonoActive = StereoMonoParallaxMath.isActiveFor(
+            enabled = stereoMonoParallaxEnabled,
+            projectionMode = projectionMode,
+            stereoMode = stereoMode,
+            isSplitScreenVR = isSplitScreenVR,
+            isVideoActive = isVideoActive,
+        )
+        if (stereoMonoActive != lastStereoMonoActive) {
+            if (stereoMonoActive) {
+                stereoMonoParallax.invalidateHistory()
+                smoothedStereoMonoEyeShift = 0.5f
+            }
+            lastStereoMonoActive = stereoMonoActive
+        }
+        if (stereoMonoActive) {
+            val posBuf = sphere180Positions
+            val texBuf = sphere180TexCoords
+            if (posBuf != null && texBuf != null && sphere180VertexCount > 0 && videoTextureId != -1) {
+                val st = videoSurfaceTexture
+                if (st != null) {
+                    st.getTransformMatrix(stereoMonoStMatrix)
+                } else {
+                    Matrix.setIdentityM(stereoMonoStMatrix, 0)
+                }
+                val targetShift = when (stereoMonoParallaxSource) {
+                    EyeShiftSource.FIXED_CENTER -> 0.5f
+                    EyeShiftSource.GYRO -> StereoMonoParallaxMath.mapGyroToEyeShift(stereoMonoGyroRollDeg)
+                    EyeShiftSource.TOUCH -> stereoMonoManualEyeShift.coerceIn(0f, 1f)
+                    EyeShiftSource.FACE -> stereoMonoFaceEyeShift.coerceIn(0f, 1f)
+                }
+                smoothedStereoMonoEyeShift = StereoMonoParallaxMath.smoothEyeShift(
+                    current = smoothedStereoMonoEyeShift,
+                    target = targetShift,
+                    alpha = 0.15f,
+                )
+                calculateAndApplyMatrices(
+                    isLeft = true,
+                    aspect = displayWidth.toFloat() / displayHeight.coerceAtLeast(1).toFloat(),
+                    mvpLoc = -1,
+                )
+                stereoMonoParallax.updateDisparityAndDraw(
+                    config = StereoMonoParallaxConfig(
+                        enabled = true,
+                        source = stereoMonoParallaxSource,
+                        quality = stereoMonoParallaxQuality,
+                        strength = stereoMonoParallaxStrength,
+                    ),
+                    videoTexId = videoTextureId,
+                    stMatrix = stereoMonoStMatrix,
+                    spherePosBuf = posBuf,
+                    sphereTexBuf = texBuf,
+                    sphereVertexCount = sphere180VertexCount,
+                    mvpMatrix = mvpMatrix,
+                    displayWidth = displayWidth,
+                    displayHeight = displayHeight,
+                    eyeShift = smoothedStereoMonoEyeShift,
+                    swapEyes = isEyesSwapped,
+                    isMirrored = isMirrored,
+                )
+                captureBackdropIfNeeded()
+                captureDanmuFrameIfNeeded()
+                RenderStats.onFrameEnd(
+                    frameBeginNs,
+                    maxFps,
+                    isVideoFrame = newVideoFrameThisFrame,
+                    videoActive = isVideoActive,
+                )
+                return
+            }
+        }
         val enhanceTexId = runVideoEnhance(newVideoFrameThisFrame)
 
         /* 暂时下线去马赛克功能
@@ -1663,7 +1753,9 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, mvMatrix, 0)
 
         // Pass MVP matrix uniform to shaders
-        uniformMatrix4fv(mvpLoc, 1, false, mvpMatrix, 0)
+        if (mvpLoc != -1) {
+            uniformMatrix4fv(mvpLoc, 1, false, mvpMatrix, 0)
+        }
     }
 
     /**
@@ -1950,6 +2042,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
             // v2.0.177：半分辨率磨皮 pass 的 FBO / program 清理
             halfPassBeauty.releasePrograms()
             cardboardOpticalPass.release()
+            stereoMonoParallax.release()
             // v2.0.206：画质增强（MEMC / FSR）的 program 与 FBO 清理
             releaseVideoEnhance()
         } catch (e: Throwable) {

@@ -76,32 +76,32 @@ object FloatingBallPositions {
         fallbackY: Float,
     ): Pair<Float, Float> = if (isLandscape) {
         when (id) {
-            CLOCK -> 0f to 0.14f
-            PERF -> 0f to 0.38f
-            MARKER -> 0f to 0.62f
-            BEAUTY -> 0f to 0.84f
-            BATTERY -> 1f to 0.14f
-            VOLUME -> 1f to 0.38f
-            PLAY -> 1f to 0.62f
-            SPEED -> 1f to 0.84f
-            SEEK_FWD -> 0.90f to 0.26f
-            SEEK_BWD -> 0.90f to 0.54f
-            WATCH_TIME -> 0.10f to 0.26f
+            CLOCK -> 0f to 0.08f
+            PERF -> 0f to 0.25f
+            MARKER -> 0f to 0.42f
+            BEAUTY -> 0f to 0.59f
+            WATCH_TIME -> 0f to 0.76f
+            BATTERY -> 1f to 0.08f
+            VOLUME -> 1f to 0.25f
+            PLAY -> 1f to 0.42f
+            SPEED -> 1f to 0.59f
+            SEEK_FWD -> 1f to 0.76f
+            SEEK_BWD -> 1f to 0.93f
             else -> fallbackX.coerceIn(0f, 1f) to fallbackY.coerceIn(0f, 1f)
         }
     } else {
         when (id) {
-            CLOCK -> 0f to 0.12f
-            PERF -> 0f to 0.27f
-            MARKER -> 0f to 0.42f
-            BEAUTY -> 0f to 0.57f
-            WATCH_TIME -> 0f to 0.72f
-            BATTERY -> 1f to 0.12f
-            VOLUME -> 1f to 0.27f
-            PLAY -> 1f to 0.42f
-            SPEED -> 1f to 0.57f
-            SEEK_FWD -> 1f to 0.72f
-            SEEK_BWD -> 1f to 0.86f
+            CLOCK -> 0f to 0.08f
+            PERF -> 0f to 0.20f
+            MARKER -> 0f to 0.32f
+            BEAUTY -> 0f to 0.44f
+            WATCH_TIME -> 0f to 0.56f
+            BATTERY -> 1f to 0.08f
+            VOLUME -> 1f to 0.20f
+            PLAY -> 1f to 0.32f
+            SPEED -> 1f to 0.44f
+            SEEK_FWD -> 1f to 0.56f
+            SEEK_BWD -> 1f to 0.68f
             else -> fallbackX.coerceIn(0f, 1f) to fallbackY.coerceIn(0f, 1f)
         }
     }
@@ -121,7 +121,7 @@ object FloatingBallPositions {
         if (maxX <= 0f || maxY <= 0f) {
             return desiredXRatio.coerceIn(0f, 1f) to desiredYRatio.coerceIn(0f, 1f)
         }
-        val minSep = (ballPx * 1.15f).coerceAtLeast(1f)
+        val minSep = (ballPx * 1.04f).coerceAtLeast(1f)
         val wantX = desiredXRatio.coerceIn(0f, 1f) * maxX
         val wantY = desiredYRatio.coerceIn(0f, 1f) * maxY
 
@@ -139,9 +139,9 @@ object FloatingBallPositions {
         var bestY = wantY
         if (!isFree(wantX, wantY)) {
             var bestDist = Float.MAX_VALUE
-            val step = minSep
+            val step = minSep * 0.5f
             val inwardDir = if (wantX <= maxX * 0.5f) 1f else -1f
-            for (ring in 1..8) {
+            for (ring in 1..16) {
                 for (dyIdx in -ring..ring) {
                     for (dxIdx in 0..ring) {
                         for (dxSign in intArrayOf(1, -1)) {

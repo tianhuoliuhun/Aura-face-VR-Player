@@ -423,6 +423,29 @@ fun VRPlayerScreen(
         )
     }
     // v2.6.9 P2：适眼视距巨幕缩放（默认 0.82f，范围 0.60f ~ 1.0f）
+    var isStereoMonoParallaxEnabled by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) prefs.getBoolean("stereo_mono_parallax_enabled", false) else false
+        )
+    }
+    var stereoMonoParallaxSource by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) EyeShiftSource.fromId(prefs.getString("stereo_mono_parallax_source", null))
+            else EyeShiftSource.GYRO
+        )
+    }
+    var stereoMonoParallaxQuality by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) ParallaxQuality.fromId(prefs.getString("stereo_mono_parallax_quality", null))
+            else ParallaxQuality.HIGH
+        )
+    }
+    var stereoMonoParallaxStrength by remember {
+        mutableFloatStateOf(
+            if (isMemoryModeEnabled) prefs.getFloat("stereo_mono_parallax_strength", 0.85f) else 0.85f
+        )
+    }
+    var stereoMonoManualEyeShift by remember { mutableFloatStateOf(0.5f) }
     var vrCinemaScale by remember {
         mutableFloatStateOf(
             if (isMemoryModeEnabled) prefs.getFloat("vr_cinema_scale", 0.82f) else 0.82f
@@ -1316,6 +1339,10 @@ fun VRPlayerScreen(
         vrCinemaScale,
         isGazePointerEnabled,
         isEyesSwapped,
+        isStereoMonoParallaxEnabled,
+        stereoMonoParallaxSource,
+        stereoMonoParallaxQuality,
+        stereoMonoParallaxStrength,
         maxResolution,
         isFloatingBallEnabled,
         isSeekForwardBallEnabled,
@@ -1463,6 +1490,10 @@ fun VRPlayerScreen(
                 putBoolean("is_volume_ball_enabled", isVolumeBallEnabled)
                 putBoolean("is_beauty_ball_enabled", isBeautyBallEnabled)
                 putBoolean("is_watch_time_ball_enabled", isWatchTimeBallEnabled)
+                putBoolean("stereo_mono_parallax_enabled", isStereoMonoParallaxEnabled)
+                putString("stereo_mono_parallax_source", stereoMonoParallaxSource.id)
+                putString("stereo_mono_parallax_quality", stereoMonoParallaxQuality.id)
+                putFloat("stereo_mono_parallax_strength", stereoMonoParallaxStrength)
                 putInt("seek_forward_step", seekForwardStep)
                 putInt("seek_backward_step", seekBackwardStep)
                 putFloat("floating_ball_speed", floatingBallSpeed)
@@ -1565,6 +1596,10 @@ fun VRPlayerScreen(
                 remove("is_volume_ball_enabled")
                 remove("is_beauty_ball_enabled")
                 remove("is_watch_time_ball_enabled")
+                remove("stereo_mono_parallax_enabled")
+                remove("stereo_mono_parallax_source")
+                remove("stereo_mono_parallax_quality")
+                remove("stereo_mono_parallax_strength")
                 // v2.6.7：补齐快进/后退球开关与步长（与上面同批漏掉的另外 4 个 key）
                 remove("is_seek_forward_ball_enabled")
                 remove("is_seek_backward_ball_enabled")
@@ -3285,8 +3320,29 @@ fun VRPlayerScreen(
         }
     }
 
-    LaunchedEffect(isGyroEnabled, sensorManager) {
-        if (isGyroEnabled) {
+    LaunchedEffect(
+        currentGlSurfaceView,
+        isStereoMonoParallaxEnabled,
+        stereoMonoParallaxSource,
+        stereoMonoParallaxQuality,
+        stereoMonoParallaxStrength,
+        stereoMonoManualEyeShift,
+    ) {
+        currentGlSurfaceView?.renderer?.let { r ->
+            r.stereoMonoParallaxEnabled = isStereoMonoParallaxEnabled
+            r.stereoMonoParallaxSource = stereoMonoParallaxSource
+            r.stereoMonoParallaxQuality = stereoMonoParallaxQuality
+            r.stereoMonoParallaxStrength = stereoMonoParallaxStrength
+            r.stereoMonoManualEyeShift = stereoMonoManualEyeShift
+        }
+    }
+
+    LaunchedEffect(selectedMediaItem.uri) {
+        currentGlSurfaceView?.renderer?.resetStereoMonoParallaxHistory()
+    }
+
+    LaunchedEffect(isGyroEnabled, isStereoMonoParallaxEnabled, stereoMonoParallaxSource, sensorManager) {
+        if (isGyroEnabled || (isStereoMonoParallaxEnabled && stereoMonoParallaxSource == EyeShiftSource.GYRO)) {
             sensorManager?.start()
         } else {
             sensorManager?.stop()
@@ -4352,6 +4408,16 @@ fun VRPlayerScreen(
                     onForceVideoTypeChange = { forceVideoType = it },
                     maxResolution = maxResolution,
                     onMaxResolutionChange = { maxResolution = it },
+                    isStereoMonoParallaxEnabled = isStereoMonoParallaxEnabled,
+                    onStereoMonoParallaxEnabledChange = { isStereoMonoParallaxEnabled = it },
+                    stereoMonoParallaxSource = stereoMonoParallaxSource,
+                    onStereoMonoParallaxSourceChange = { stereoMonoParallaxSource = it },
+                    stereoMonoParallaxQuality = stereoMonoParallaxQuality,
+                    onStereoMonoParallaxQualityChange = { stereoMonoParallaxQuality = it },
+                    stereoMonoParallaxStrength = stereoMonoParallaxStrength,
+                    onStereoMonoParallaxStrengthChange = { stereoMonoParallaxStrength = it },
+                    stereoMonoManualEyeShift = stereoMonoManualEyeShift,
+                    onStereoMonoManualEyeShiftChange = { stereoMonoManualEyeShift = it },
                     onKeepUiAlight = { keepUiAlight() },
                 )
             },

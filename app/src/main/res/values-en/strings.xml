@@ -1179,6 +1179,17 @@
     <string name="vr_ipd_preset_narrow">58mm Narrow</string>
     <string name="vr_ipd_preset_standard">64mm Standard</string>
     <string name="vr_ipd_preset_wide">70mm Wide</string>
+    <string name="stereo_mono_parallax_section">VR180 Mono 3D Parallax (Experimental)</string>
+    <string name="stereo_mono_parallax_enable">Mono Center View + 3D Parallax (Experimental)</string>
+    <string name="stereo_mono_parallax_desc">Merges VR180 SBS into a single centered view with live parallax (skips MEMC/SR for 8K60)</string>
+    <string name="stereo_mono_source_title">Parallax Driver</string>
+    <string name="stereo_mono_source_gyro">Gyro</string>
+    <string name="stereo_mono_source_center">Center</string>
+    <string name="stereo_mono_source_touch">Slider</string>
+    <string name="stereo_mono_source_face">Face (High Power)</string>
+    <string name="stereo_mono_strength">Parallax Strength</string>
+    <string name="stereo_mono_manual_shift">Eye Shift (Left ↔ Right)</string>
+    <string name="stereo_mono_mode_hint">Activates automatically in single-screen VR180 + SBS mode</string>
     <string name="vr_lens_preset_box">VR Box</string>
     <string name="vr_lens_preset_v2">Cardboard v2</string>
     <string name="vr_lens_preset_v1">Cardboard v1</string>
@@ -1188,4 +1199,8 @@
     <string name="decoder_threads_auto">Auto</string>
     <string name="fast_decode_8k_title">8K Fast Decode &amp; Loop Filter</string>
     <string name="fast_decode_8k_desc">Skip non-key loop filter and enforce frame-level multithreading to boost 8K soft-decode throughput</string>
+    <string name="stereo_mono_quality_title">Disparity Precision</string>
+    <string name="stereo_mono_quality_standard">Standard (32×32)</string>
+    <string name="stereo_mono_quality_high">High (128×128)</string>
+    <string name="stereo_mono_quality_ultra">Ultra (160×160)</string>
 </resources>

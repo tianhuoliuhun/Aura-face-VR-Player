@@ -1,0 +1,155 @@
+package com.example.vr
+
+import androidx.annotation.StringRes
+import com.example.R
+import kotlin.math.tanh
+
+/**
+ * VR180 双目 → 单目主观视角 + 3D 视差驱动源。
+ *
+ * ⚠️ 持久化一律使用 [id] 字符串，禁止使用 `ordinal`（增删枚举项会导致持久化错位）。
+ */
+enum class EyeShiftSource(val id: String, @StringRes val labelRes: Int) {
+    /** 陀螺仪微晃驱动（默认推荐，零额外功耗） */
+    GYRO("gyro", R.string.stereo_mono_source_gyro),
+
+    /** 固定正中主观视角（uEyeShift = 0.5，适合基准验收） */
+    FIXED_CENTER("fixed_center", R.string.stereo_mono_source_center),
+
+    /** 手动/触控滑块直控（0.0 = 左眼 .. 1.0 = 右眼） */
+    TOUCH("touch", R.string.stereo_mono_source_touch),
+
+    /** 前摄人脸双眼中心 X 偏移（实验/高耗能，跟丢 500ms 自动回中） */
+    FACE("face", R.string.stereo_mono_source_face);
+
+    companion object {
+        fun fromId(id: String?): EyeShiftSource = entries.find { it.id == id } ?: GYRO
+    }
+}
+
+/**
+ * VR180 单目主观 3D 视差精度档位。
+ *
+ * ⚠️ 持久化一律使用 [id] 字符串，禁止使用 `ordinal`。
+ */
+enum class ParallaxQuality(
+    val id: String,
+    @StringRes val labelRes: Int,
+    val workSize: Int,
+    val blockSize: Int,
+    val maxDispX: Float,
+    val updateIntervalFrames: Int,
+) {
+    /** 标准（省电）：256x256 工作纹理，32x32 视差场 */
+    STANDARD(
+        id = "standard",
+        labelRes = R.string.stereo_mono_quality_standard,
+        workSize = 256,
+        blockSize = 8,
+        maxDispX = 12.0f,
+        updateIntervalFrames = 4,
+    ),
+
+    /** 高精（默认）：512x512 工作纹理，128x128 视差场（密度 16x） */
+    HIGH(
+        id = "high",
+        labelRes = R.string.stereo_mono_quality_high,
+        workSize = 512,
+        blockSize = 4,
+        maxDispX = 24.0f,
+        updateIntervalFrames = 4,
+    ),
+
+    /** 极致（旗舰芯片）：640x640 工作纹理，160x160 视差场（密度 25x） */
+    ULTRA(
+        id = "ultra",
+        labelRes = R.string.stereo_mono_quality_ultra,
+        workSize = 640,
+        blockSize = 4,
+        maxDispX = 32.0f,
+        updateIntervalFrames = 4,
+    );
+
+    companion object {
+        fun fromId(id: String?): ParallaxQuality = entries.find { it.id == id } ?: HIGH
+    }
+}
+
+/**
+ * VR180 单目主观 3D 视差配置参数。
+ */
+data class StereoMonoParallaxConfig(
+    val enabled: Boolean = false,
+    val source: EyeShiftSource = EyeShiftSource.GYRO,
+    val quality: ParallaxQuality = ParallaxQuality.HIGH,
+    val strength: Float = 0.85f,
+    val workSize: Int = quality.workSize,
+    val blockSize: Int = quality.blockSize,
+    val maxDispX: Float = quality.maxDispX,
+    val updateIntervalFrames: Int = quality.updateIntervalFrames,
+    val emaAlpha: Float = DEFAULT_EMA_ALPHA,
+    val sadThreshold: Float = DEFAULT_SAD_THRESHOLD,
+    val occlusionThresh: Float = DEFAULT_OCCLUSION_THRESH,
+) {
+    companion object {
+        const val DEFAULT_WORK_SIZE = 512
+        const val DEFAULT_BLOCK_SIZE = 4
+        const val DEFAULT_MAX_DISP_X = 24.0f
+        const val DEFAULT_UPDATE_INTERVAL_FRAMES = 4
+        const val THROTTLED_UPDATE_INTERVAL_FRAMES = 8
+        const val DEFAULT_EMA_ALPHA = 0.28f
+        const val DEFAULT_SAD_THRESHOLD = 0.22f
+        const val DEFAULT_OCCLUSION_THRESH = 0.05f
+    }
+}
+
+/**
+ * 单目主观 3D 视差纯数学与状态判定工具（无 GL 依赖，可直接单测）。
+ */
+object StereoMonoParallaxMath {
+
+    /**
+     * 仅在「视频激活 + 单屏（非 Cardboard 分屏） + VR180 + SBS + 开关开启」时激活。
+     */
+    fun isActiveFor(
+        enabled: Boolean,
+        projectionMode: ProjectionMode,
+        stereoMode: StereoMode,
+        isSplitScreenVR: Boolean,
+        isVideoActive: Boolean,
+    ): Boolean = enabled &&
+        isVideoActive &&
+        !isSplitScreenVR &&
+        projectionMode == ProjectionMode.VR_180 &&
+        stereoMode == StereoMode.SBS
+
+    /**
+     * 将陀螺仪相对倾斜角（度，通常取 ±12° 范围）通过平滑 tanh 曲线映射到 `uEyeShift ∈ [0, 1]`。
+     */
+    fun mapGyroToEyeShift(deltaDeg: Float, maxRangeDeg: Float = 12.0f): Float {
+        if (!deltaDeg.isFinite() || maxRangeDeg <= 0f) return 0.5f
+        val norm = (deltaDeg / maxRangeDeg).coerceIn(-2.0f, 2.0f)
+        return (0.5f + 0.5f * tanh((norm * 1.4f).toDouble()).toFloat()).coerceIn(0f, 1f)
+    }
+
+    /**
+     * 将前摄人脸双眼中心归一化 X 坐标映射到 `uEyeShift ∈ [0, 1]`。
+     */
+    fun mapFaceToEyeShift(
+        faceCenterX: Float,
+        baselineX: Float = 0.5f,
+        sensitivity: Float = 2.5f,
+    ): Float {
+        if (!faceCenterX.isFinite()) return 0.5f
+        return (0.5f + (faceCenterX - baselineX) * sensitivity).coerceIn(0f, 1f)
+    }
+
+    /**
+     * 一阶低通平滑，消除视角切换或传感器微小抖动。
+     */
+    fun smoothEyeShift(current: Float, target: Float, alpha: Float = 0.15f): Float {
+        val t = target.coerceIn(0f, 1f)
+        val a = alpha.coerceIn(0f, 1f)
+        return (current + (t - current) * a).coerceIn(0f, 1f)
+    }
+}

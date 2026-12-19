@@ -72,6 +72,16 @@ internal fun PlayerSettingsProjectionSection(
     onForceVideoTypeChange: (Int) -> Unit,
     maxResolution: MaxResolution,
     onMaxResolutionChange: (MaxResolution) -> Unit,
+    isStereoMonoParallaxEnabled: Boolean = false,
+    onStereoMonoParallaxEnabledChange: (Boolean) -> Unit = {},
+    stereoMonoParallaxSource: EyeShiftSource = EyeShiftSource.GYRO,
+    onStereoMonoParallaxSourceChange: (EyeShiftSource) -> Unit = {},
+    stereoMonoParallaxQuality: ParallaxQuality = ParallaxQuality.HIGH,
+    onStereoMonoParallaxQualityChange: (ParallaxQuality) -> Unit = {},
+    stereoMonoParallaxStrength: Float = 0.85f,
+    onStereoMonoParallaxStrengthChange: (Float) -> Unit = {},
+    stereoMonoManualEyeShift: Float = 0.5f,
+    onStereoMonoManualEyeShiftChange: (Float) -> Unit = {},
     onKeepUiAlight: () -> Unit,
 ) {
 Text(
@@ -710,6 +720,148 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ),
         modifier = Modifier.height(26.dp)
     )
+}
+
+/** 区块：裸眼 VR180 双目 → 单目主观视角 + 3D 视差 */
+Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(
+        text = stringResource(R.string.stereo_mono_parallax_section),
+        color = accentColor,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+    ExperimentalSwitchRow(
+        title = stringResource(R.string.stereo_mono_parallax_enable),
+        desc = stringResource(R.string.stereo_mono_parallax_desc),
+        checked = isStereoMonoParallaxEnabled,
+        onChanged = {
+            onStereoMonoParallaxEnabledChange(it)
+            renderer?.stereoMonoParallaxEnabled = it
+            onKeepUiAlight()
+        },
+        accentColor = accentColor,
+        accentOnColor = accentOnColor
+    )
+    if (isStereoMonoParallaxEnabled) {
+        if (projectionMode != ProjectionMode.VR_180 || stereoMode != StereoMode.SBS) {
+            Text(
+                text = stringResource(R.string.stereo_mono_mode_hint),
+                color = Color(0xFFFFC107),
+                fontSize = 10.sp
+            )
+        }
+        Text(stringResource(R.string.stereo_mono_source_title), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            EyeShiftSource.entries.forEach { src ->
+                val isSelected = stereoMonoParallaxSource == src
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(28.dp)
+                        .background(
+                            if (isSelected) accentColor else Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .clickable {
+                            onStereoMonoParallaxSourceChange(src)
+                            renderer?.stereoMonoParallaxSource = src
+                            onKeepUiAlight()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(src.labelRes),
+                        color = if (isSelected) accentOnColor else Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Text(stringResource(R.string.stereo_mono_quality_title), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ParallaxQuality.entries.forEach { q ->
+                val isSelected = stereoMonoParallaxQuality == q
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(28.dp)
+                        .background(
+                            if (isSelected) accentColor else Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .clickable {
+                            onStereoMonoParallaxQualityChange(q)
+                            renderer?.stereoMonoParallaxQuality = q
+                            onKeepUiAlight()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(q.labelRes),
+                        color = if (isSelected) accentOnColor else Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(stringResource(R.string.stereo_mono_strength), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            Text("${(stereoMonoParallaxStrength * 100).toInt()}%", color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = stereoMonoParallaxStrength,
+            onValueChange = {
+                onStereoMonoParallaxStrengthChange(it)
+                renderer?.stereoMonoParallaxStrength = it
+                onKeepUiAlight()
+            },
+            valueRange = 0f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = accentColor,
+                activeTrackColor = accentColor,
+                inactiveTrackColor = Color.White.copy(alpha = 0.1f)
+            ),
+            modifier = Modifier.height(26.dp)
+        )
+        if (stereoMonoParallaxSource == EyeShiftSource.TOUCH) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(stringResource(R.string.stereo_mono_manual_shift), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+                Text("%.2f".format(stereoMonoManualEyeShift), color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Slider(
+                value = stereoMonoManualEyeShift,
+                onValueChange = {
+                    onStereoMonoManualEyeShiftChange(it)
+                    renderer?.stereoMonoManualEyeShift = it
+                    onKeepUiAlight()
+                },
+                valueRange = 0f..1f,
+                colors = SliderDefaults.colors(
+                    thumbColor = accentColor,
+                    activeTrackColor = accentColor,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.1f)
+                ),
+                modifier = Modifier.height(26.dp)
+            )
+        }
+    }
 }
 
 }
