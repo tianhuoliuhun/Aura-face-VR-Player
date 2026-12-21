@@ -250,7 +250,7 @@ internal class VRGLStereoMonoParallax(
         if (videoTexId <= 0 || displayWidth <= 0 || displayHeight <= 0) return
         if (!ensurePrograms()) return
 
-        val workSize = config.workSize.coerceIn(128, 1024)
+        val workSize = config.workSize.coerceIn(128, 2048)
         val fieldSize = (workSize / config.blockSize.coerceAtLeast(2)).coerceAtLeast(16)
         if (workSize != lastWorkSize || fieldSize != lastFieldSize || swapEyes != lastSwapEyes) {
             lastWorkSize = workSize

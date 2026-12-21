@@ -88,6 +88,16 @@ enum class ParallaxQuality(
         blockSize = 2,
         maxDispX = 48.0f,
         updateIntervalFrames = 8,
+    ),
+
+    /** 极限（桌面/超旗舰实验）：2048x2048 工作纹理，1024x1024 视差场（密度 1024x） */
+    Q1024(
+        id = "q1024",
+        labelRes = R.string.stereo_mono_quality_1024,
+        workSize = 2048,
+        blockSize = 2,
+        maxDispX = 64.0f,
+        updateIntervalFrames = 12,
     );
 
     companion object {

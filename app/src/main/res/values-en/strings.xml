@@ -1205,6 +1205,7 @@
     <string name="stereo_mono_quality_ultra">Ultra (160×160)</string>
     <string name="stereo_mono_quality_256">Super (256×256)</string>
     <string name="stereo_mono_quality_512">Max (512×512)</string>
+    <string name="stereo_mono_quality_1024">Extreme (1024×1024)</string>
     <string name="stereo_mono_gain">Parallax Gain</string>
     <string name="stereo_mono_debug_view">Disparity Heatmap Debug</string>
 </resources>

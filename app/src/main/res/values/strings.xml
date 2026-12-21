@@ -1206,6 +1206,7 @@
     <string name="stereo_mono_quality_ultra">极致 (160×160)</string>
     <string name="stereo_mono_quality_256">超清 (256×256)</string>
     <string name="stereo_mono_quality_512">旗舰 (512×512)</string>
+    <string name="stereo_mono_quality_1024">极限 (1024×1024)</string>
     <string name="stereo_mono_gain">视差外推倍率</string>
     <string name="stereo_mono_debug_view">视差热力图调试</string>
 </resources>
