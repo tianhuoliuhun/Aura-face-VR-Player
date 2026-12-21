@@ -83,6 +83,10 @@ data class StereoMonoParallaxConfig(
     val source: EyeShiftSource = EyeShiftSource.GYRO,
     val quality: ParallaxQuality = ParallaxQuality.HIGH,
     val strength: Float = 0.85f,
+    /** 几何视差外推倍率（1.0 = 真实 6.4cm 瞳距；2.5~3.5 显著增强裸眼 3D 纵深感） */
+    val parallaxGain: Float = DEFAULT_PARALLAX_GAIN,
+    /** 调试模式：直接输出视差与置信度热力图（R=|dxLR|, G=trust, B=LRC误差） */
+    val debugDisparityView: Boolean = false,
     val workSize: Int = quality.workSize,
     val blockSize: Int = quality.blockSize,
     val maxDispX: Float = quality.maxDispX,
@@ -95,11 +99,12 @@ data class StereoMonoParallaxConfig(
         const val DEFAULT_WORK_SIZE = 512
         const val DEFAULT_BLOCK_SIZE = 4
         const val DEFAULT_MAX_DISP_X = 24.0f
+        const val DEFAULT_PARALLAX_GAIN = 1.4f
         const val DEFAULT_UPDATE_INTERVAL_FRAMES = 4
         const val THROTTLED_UPDATE_INTERVAL_FRAMES = 8
-        const val DEFAULT_EMA_ALPHA = 0.28f
+        const val DEFAULT_EMA_ALPHA = 0.22f
         const val DEFAULT_SAD_THRESHOLD = 0.22f
-        const val DEFAULT_OCCLUSION_THRESH = 0.05f
+        const val DEFAULT_OCCLUSION_THRESH = 0.08f
     }
 }
 

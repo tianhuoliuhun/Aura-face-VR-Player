@@ -1204,4 +1204,6 @@
     <string name="stereo_mono_quality_standard">标准 (32×32)</string>
     <string name="stereo_mono_quality_high">高精 (128×128)</string>
     <string name="stereo_mono_quality_ultra">极致 (160×160)</string>
+    <string name="stereo_mono_gain">视差外推倍率</string>
+    <string name="stereo_mono_debug_view">视差热力图调试</string>
 </resources>

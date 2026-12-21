@@ -275,6 +275,7 @@ class VRSensorManager(private val context: Context, private val renderer: VRGLRe
             currentPitchDeg = pitchDeg
             currentRollDeg = rollDeg
             renderer.stereoMonoGyroRollDeg = rollDeg
+            renderer.stereoMonoGyroYawDeg = yawDeg
             onGazePoseChanged?.invoke(yawDeg, pitchDeg)
         } catch (e: Exception) {
             Log.e("VRSensorManager", "Error updating rotation from vector", e)
