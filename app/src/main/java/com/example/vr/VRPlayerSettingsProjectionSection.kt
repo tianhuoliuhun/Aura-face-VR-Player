@@ -873,6 +873,7 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 onKeepUiAlight()
             },
             accentColor = accentColor,
+            accentOnColor = accentOnColor,
         )
         if (stereoMonoParallaxSource == EyeShiftSource.TOUCH) {
             Row(
