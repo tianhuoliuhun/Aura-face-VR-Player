@@ -471,7 +471,9 @@ internal class VRGLStereoMonoParallax(
             val targetYaw = (preset.yawDeg + shiftDeg + config.orbitYawOffsetDeg + manualYawDeg).coerceIn(-80f, 80f)
             val targetPitch = (preset.pitchDeg + config.orbitPitchOffsetDeg + manualPitchDeg).coerceIn(-55f, 55f)
             val targetDist = (preset.distance + config.orbitDistOffset).coerceIn(0.6f, 5.0f)
-            val targetFov = preset.fovDeg
+            // Keep original pinch-to-zoom gesture (fovDeg relative to default 75 deg)
+            val zoomRatio = (fovDeg / 75.0f).coerceIn(0.45f, 1.85f)
+            val targetFov = (preset.fovDeg * zoomRatio).coerceIn(24.0f, 115.0f)
 
             curOrbitYaw += (targetYaw - curOrbitYaw) * 0.14f
             curOrbitPitch += (targetPitch - curOrbitPitch) * 0.14f
