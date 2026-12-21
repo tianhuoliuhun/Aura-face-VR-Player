@@ -1213,6 +1213,8 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                     fovDeg = fovDeg,
                     rectilinear = stereoMonoRectilinear,
                     externalDepthProvider = externalDepthProvider,
+                    manualYawDeg = manualYaw,
+                    manualPitchDeg = manualPitch,
                 )
                 captureBackdropIfNeeded()
                 captureDanmuFrameIfNeeded()

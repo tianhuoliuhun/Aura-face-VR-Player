@@ -375,6 +375,8 @@ internal class VRGLStereoMonoParallax(
         fovDeg: Float = 75f,
         rectilinear: Boolean = true,
         externalDepthProvider: StereoMonoDepthProvider? = null,
+        manualYawDeg: Float = 0f,
+        manualPitchDeg: Float = 0f,
     ) {
         if (videoTexId <= 0 || displayWidth <= 0 || displayHeight <= 0) return
         if (!ensurePrograms()) return
@@ -466,8 +468,8 @@ internal class VRGLStereoMonoParallax(
         if (meshUvBuf != null && meshVertexCount > 0) {
             val preset = config.orbitPreset
             val shiftDeg = (eyeShift.coerceIn(0f, 1f) - 0.5f) * 2.0f * 18.0f
-            val targetYaw = (preset.yawDeg + shiftDeg + config.orbitYawOffsetDeg).coerceIn(-65f, 65f)
-            val targetPitch = (preset.pitchDeg + config.orbitPitchOffsetDeg).coerceIn(-45f, 45f)
+            val targetYaw = (preset.yawDeg + shiftDeg + config.orbitYawOffsetDeg + manualYawDeg).coerceIn(-80f, 80f)
+            val targetPitch = (preset.pitchDeg + config.orbitPitchOffsetDeg + manualPitchDeg).coerceIn(-55f, 55f)
             val targetDist = (preset.distance + config.orbitDistOffset).coerceIn(0.6f, 5.0f)
             val targetFov = preset.fovDeg
 
