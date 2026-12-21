@@ -68,6 +68,26 @@ enum class ParallaxQuality(
         blockSize = 4,
         maxDispX = 32.0f,
         updateIntervalFrames = 4,
+    ),
+
+    /** 超清（高负载）：512x512 工作纹理，256x256 视差场（密度 64x） */
+    Q256(
+        id = "q256",
+        labelRes = R.string.stereo_mono_quality_256,
+        workSize = 512,
+        blockSize = 2,
+        maxDispX = 32.0f,
+        updateIntervalFrames = 4,
+    ),
+
+    /** 旗舰（极高负载）：1024x1024 工作纹理，512x512 视差场（密度 256x） */
+    Q512(
+        id = "q512",
+        labelRes = R.string.stereo_mono_quality_512,
+        workSize = 1024,
+        blockSize = 2,
+        maxDispX = 48.0f,
+        updateIntervalFrames = 8,
     );
 
     companion object {

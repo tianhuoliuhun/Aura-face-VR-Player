@@ -788,34 +788,41 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             }
         }
         Text(stringResource(R.string.stereo_mono_quality_title), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ParallaxQuality.entries.forEach { q ->
-                val isSelected = stereoMonoParallaxQuality == q
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(28.dp)
-                        .background(
-                            if (isSelected) accentColor else Color.White.copy(alpha = 0.08f),
-                            shape = RoundedCornerShape(6.dp)
-                        )
-                        .clickable {
-                            onStereoMonoParallaxQualityChange(q)
-                            renderer?.stereoMonoParallaxQuality = q
-                            onKeepUiAlight()
-                        },
-                    contentAlignment = Alignment.Center
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ParallaxQuality.entries.chunked(3).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = stringResource(q.labelRes),
-                        color = if (isSelected) accentOnColor else Color.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
+                    rowItems.forEach { q ->
+                        val isSelected = stereoMonoParallaxQuality == q
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(28.dp)
+                                .background(
+                                    if (isSelected) accentColor else Color.White.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .clickable {
+                                    onStereoMonoParallaxQualityChange(q)
+                                    renderer?.stereoMonoParallaxQuality = q
+                                    onKeepUiAlight()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(q.labelRes),
+                                color = if (isSelected) accentOnColor else Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    repeat(3 - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }

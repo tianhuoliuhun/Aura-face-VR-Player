@@ -90,9 +90,13 @@ class StereoMonoParallaxTest {
         assertEquals(ParallaxQuality.STANDARD, ParallaxQuality.fromId("standard"))
         assertEquals(ParallaxQuality.HIGH, ParallaxQuality.fromId("high"))
         assertEquals(ParallaxQuality.ULTRA, ParallaxQuality.fromId("ultra"))
+        assertEquals(ParallaxQuality.Q256, ParallaxQuality.fromId("q256"))
+        assertEquals(ParallaxQuality.Q512, ParallaxQuality.fromId("q512"))
         assertEquals(ParallaxQuality.HIGH, ParallaxQuality.fromId("unknown"))
         assertEquals(ParallaxQuality.HIGH, ParallaxQuality.fromId(null))
         assertEquals(128, ParallaxQuality.HIGH.workSize / ParallaxQuality.HIGH.blockSize)
         assertEquals(160, ParallaxQuality.ULTRA.workSize / ParallaxQuality.ULTRA.blockSize)
+        assertEquals(256, ParallaxQuality.Q256.workSize / ParallaxQuality.Q256.blockSize)
+        assertEquals(512, ParallaxQuality.Q512.workSize / ParallaxQuality.Q512.blockSize)
     }
 }
