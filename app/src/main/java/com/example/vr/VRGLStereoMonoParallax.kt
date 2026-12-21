@@ -380,16 +380,16 @@ internal class VRGLStereoMonoParallax(
             invRotMat3[6] = mv[2]; invRotMat3[7] = mv[6]; invRotMat3[8] = mv[10]
 
             val aspect = displayWidth.toFloat() / displayHeight.toFloat().coerceAtLeast(1f)
-            val tanHalfY = kotlin.math.tan(Math.toRadians(fovDeg.coerceIn(40f, 88f).toDouble() * 0.5)).toFloat()
-            val maxTanHalfX = kotlin.math.tan(Math.toRadians(95.0 * 0.5)).toFloat()
-            val rawTanHalfX = tanHalfY * aspect
-            val fovScale = if (rawTanHalfX > maxTanHalfX) maxTanHalfX / rawTanHalfX else 1.0f
+            // Unrestricted rectilinear FOV (matches ffmpeg v360 / mpv360):
+            // Let user's fovDeg drive vertical FOV directly without locking hFOV.
+            val tanHalfY = kotlin.math.tan(Math.toRadians(fovDeg.coerceIn(20f, 150f).toDouble() * 0.5)).toFloat()
+            val tanHalfX = tanHalfY * aspect
 
             GLES20.glUseProgram(pRenderRect)
             GLES20.glUniformMatrix4fv(rrStMatLoc, 1, false, stMatrix, 0)
             GLES20.glUniform1f(rrRectLoc, 1.0f)
             GLES20.glUniformMatrix3fv(rrInvRotLoc, 1, false, invRotMat3, 0)
-            GLES20.glUniform2f(rrTanFovLoc, rawTanHalfX * fovScale, tanHalfY * fovScale)
+            GLES20.glUniform2f(rrTanFovLoc, tanHalfX, tanHalfY)
 
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTexId)
