@@ -398,6 +398,7 @@ internal object StereoMonoParallaxShaders {
         uniform sampler2D uTexMvLR;
         uniform sampler2D uTexMvRL;
         uniform vec2 uWorkTexel;
+        uniform vec2 uFieldTexel;
         uniform float uMaxDispX;
         uniform float uEyeShift;
         uniform float uParallaxScale;
@@ -453,9 +454,22 @@ internal object StereoMonoParallaxShaders {
                 return;
             }
 
-            float safeLimit = uMaxDispX * 0.75;
-            // Keep reasonable geometric displacement instead of crushing it with harsh trust^2
-            float geomGate = smoothstep(0.04, 0.35, conf) * mix(0.30, 1.0, trust);
+            float safeLimit = uMaxDispX * 0.55;
+
+            // 1. Disparity-jump damping: stop rubber-band tearing along sharp silhouettes
+            float dxL = decodeMv(texture2D(uTexMvLR, clamp(eyeUv - vec2(uFieldTexel.x, 0.0), vec2(0.001), vec2(0.999)))).x;
+            float dxR = decodeMv(texture2D(uTexMvLR, clamp(eyeUv + vec2(uFieldTexel.x, 0.0), vec2(0.001), vec2(0.999)))).x;
+            float gradX = abs(dxR - dxL);
+            float edgeDamp = 1.0 - smoothstep(1.5, 4.5, gradX);
+
+            // 2. Wide-angle FOV taper: VR180 outer edges already carry lens distortion,
+            // so smoothly taper extra parallax toward 0 near horizontal/vertical borders.
+            float fovX = 1.0 - smoothstep(0.24, 0.48, abs(eyeUv.x - 0.5));
+            float fovY = 1.0 - smoothstep(0.32, 0.49, abs(eyeUv.y - 0.5));
+            float fovWeight = fovX * fovY;
+
+            // 3. Kill bad warp on failed LRC / occlusion pixels instead of dragging them
+            float geomGate = smoothstep(0.08, 0.40, conf) * lrc * edgeDamp * fovWeight;
             float dx = clamp((dxLR - dxRL) * 0.5, -safeLimit, safeLimit) * geomGate;
             vec2 mv = vec2(dx, 0.0);
 

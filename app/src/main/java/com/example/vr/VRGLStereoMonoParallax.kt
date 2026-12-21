@@ -47,7 +47,7 @@ internal class VRGLStereoMonoParallax(
     private var rPosLoc = -1; private var rTexLoc = -1
     private var rMvpLoc = -1; private var rSbsLoc = -1; private var rStMatLoc = -1
     private var rMvLrLoc = -1; private var rMvRlLoc = -1
-    private var rWorkTexelLoc = -1; private var rMaxDispLoc = -1
+    private var rWorkTexelLoc = -1; private var rFieldTexelLoc = -1; private var rMaxDispLoc = -1
     private var rEyeShiftLoc = -1; private var rScaleLoc = -1
     private var rGainLoc = -1; private var rDebugLoc = -1
     private var rOccLoc = -1; private var rSwapLoc = -1; private var rMirrorLoc = -1
@@ -146,6 +146,7 @@ internal class VRGLStereoMonoParallax(
             rMvLrLoc = GLES20.glGetUniformLocation(pRender, "uTexMvLR")
             rMvRlLoc = GLES20.glGetUniformLocation(pRender, "uTexMvRL")
             rWorkTexelLoc = GLES20.glGetUniformLocation(pRender, "uWorkTexel")
+            rFieldTexelLoc = GLES20.glGetUniformLocation(pRender, "uFieldTexel")
             rMaxDispLoc = GLES20.glGetUniformLocation(pRender, "uMaxDispX")
             rEyeShiftLoc = GLES20.glGetUniformLocation(pRender, "uEyeShift")
             rScaleLoc = GLES20.glGetUniformLocation(pRender, "uParallaxScale")
@@ -325,7 +326,9 @@ internal class VRGLStereoMonoParallax(
         GLES20.glUniform1i(rMvRlLoc, 2)
 
         val workTexel = 1.0f / workSize.toFloat()
+        val fieldTexel = 1.0f / fieldSize.toFloat()
         GLES20.glUniform2f(rWorkTexelLoc, workTexel, workTexel)
+        GLES20.glUniform2f(rFieldTexelLoc, fieldTexel, fieldTexel)
         GLES20.glUniform1f(rMaxDispLoc, config.maxDispX)
         GLES20.glUniform1f(rEyeShiftLoc, eyeShift.coerceIn(0f, 1f))
         GLES20.glUniform1f(rScaleLoc, smoothedScale)

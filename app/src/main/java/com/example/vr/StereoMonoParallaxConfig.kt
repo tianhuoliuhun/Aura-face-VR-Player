@@ -99,7 +99,7 @@ data class StereoMonoParallaxConfig(
         const val DEFAULT_WORK_SIZE = 512
         const val DEFAULT_BLOCK_SIZE = 4
         const val DEFAULT_MAX_DISP_X = 24.0f
-        const val DEFAULT_PARALLAX_GAIN = 2.5f
+        const val DEFAULT_PARALLAX_GAIN = 1.6f
         const val DEFAULT_UPDATE_INTERVAL_FRAMES = 4
         const val THROTTLED_UPDATE_INTERVAL_FRAMES = 8
         const val DEFAULT_EMA_ALPHA = 0.28f
