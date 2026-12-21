@@ -863,8 +863,9 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ),
             modifier = Modifier.height(26.dp)
         )
-        ToggleRow(
-            label = stringResource(R.string.stereo_mono_debug_view),
+        ExperimentalSwitchRow(
+            title = stringResource(R.string.stereo_mono_debug_view),
+            desc = "R=|dxLR| G=trust B=LRC error",
             checked = isStereoMonoDebugView,
             onChanged = {
                 onStereoMonoDebugViewChange(it)
