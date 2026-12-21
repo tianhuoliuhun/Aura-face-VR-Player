@@ -445,6 +445,13 @@ fun VRPlayerScreen(
             if (isMemoryModeEnabled) prefs.getFloat("stereo_mono_parallax_strength", 0.85f) else 0.85f
         )
     }
+    var stereoMonoParallaxGain by remember {
+        mutableFloatStateOf(
+            if (isMemoryModeEnabled) prefs.getFloat("stereo_mono_parallax_gain", StereoMonoParallaxConfig.DEFAULT_PARALLAX_GAIN)
+            else StereoMonoParallaxConfig.DEFAULT_PARALLAX_GAIN
+        )
+    }
+    var isStereoMonoDebugView by remember { mutableStateOf(false) }
     var stereoMonoManualEyeShift by remember { mutableFloatStateOf(0.5f) }
     var vrCinemaScale by remember {
         mutableFloatStateOf(
@@ -1494,6 +1501,7 @@ fun VRPlayerScreen(
                 putString("stereo_mono_parallax_source", stereoMonoParallaxSource.id)
                 putString("stereo_mono_parallax_quality", stereoMonoParallaxQuality.id)
                 putFloat("stereo_mono_parallax_strength", stereoMonoParallaxStrength)
+                putFloat("stereo_mono_parallax_gain", stereoMonoParallaxGain)
                 putInt("seek_forward_step", seekForwardStep)
                 putInt("seek_backward_step", seekBackwardStep)
                 putFloat("floating_ball_speed", floatingBallSpeed)
@@ -1600,6 +1608,7 @@ fun VRPlayerScreen(
                 remove("stereo_mono_parallax_source")
                 remove("stereo_mono_parallax_quality")
                 remove("stereo_mono_parallax_strength")
+                remove("stereo_mono_parallax_gain")
                 // v2.6.7：补齐快进/后退球开关与步长（与上面同批漏掉的另外 4 个 key）
                 remove("is_seek_forward_ball_enabled")
                 remove("is_seek_backward_ball_enabled")
@@ -3326,6 +3335,8 @@ fun VRPlayerScreen(
         stereoMonoParallaxSource,
         stereoMonoParallaxQuality,
         stereoMonoParallaxStrength,
+        stereoMonoParallaxGain,
+        isStereoMonoDebugView,
         stereoMonoManualEyeShift,
     ) {
         currentGlSurfaceView?.renderer?.let { r ->
@@ -3333,6 +3344,8 @@ fun VRPlayerScreen(
             r.stereoMonoParallaxSource = stereoMonoParallaxSource
             r.stereoMonoParallaxQuality = stereoMonoParallaxQuality
             r.stereoMonoParallaxStrength = stereoMonoParallaxStrength
+            r.stereoMonoParallaxGain = stereoMonoParallaxGain
+            r.stereoMonoDebugDisparityView = isStereoMonoDebugView
             r.stereoMonoManualEyeShift = stereoMonoManualEyeShift
         }
     }
@@ -4416,6 +4429,10 @@ fun VRPlayerScreen(
                     onStereoMonoParallaxQualityChange = { stereoMonoParallaxQuality = it },
                     stereoMonoParallaxStrength = stereoMonoParallaxStrength,
                     onStereoMonoParallaxStrengthChange = { stereoMonoParallaxStrength = it },
+                    stereoMonoParallaxGain = stereoMonoParallaxGain,
+                    onStereoMonoParallaxGainChange = { stereoMonoParallaxGain = it },
+                    isStereoMonoDebugView = isStereoMonoDebugView,
+                    onStereoMonoDebugViewChange = { isStereoMonoDebugView = it },
                     stereoMonoManualEyeShift = stereoMonoManualEyeShift,
                     onStereoMonoManualEyeShiftChange = { stereoMonoManualEyeShift = it },
                     onKeepUiAlight = { keepUiAlight() },

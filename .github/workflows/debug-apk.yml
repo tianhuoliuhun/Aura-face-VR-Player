@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-debug-branch:
@@ -77,3 +77,15 @@ jobs:
           path: app/build/outputs/apk/standard/release/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish Debug Pre-release (direct APK download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: debug-latest
+          target_commitish: debug
+          name: Aura Lens Debug (Latest Test Build)
+          body: "Automated test APK built from `debug` branch (direct `.apk` download). Does not overwrite the latest official release."
+          prerelease: true
+          make_latest: false
+          files: |
+            app/build/outputs/apk/standard/release/*.apk

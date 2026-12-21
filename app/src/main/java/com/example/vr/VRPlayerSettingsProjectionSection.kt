@@ -80,6 +80,10 @@ internal fun PlayerSettingsProjectionSection(
     onStereoMonoParallaxQualityChange: (ParallaxQuality) -> Unit = {},
     stereoMonoParallaxStrength: Float = 0.85f,
     onStereoMonoParallaxStrengthChange: (Float) -> Unit = {},
+    stereoMonoParallaxGain: Float = StereoMonoParallaxConfig.DEFAULT_PARALLAX_GAIN,
+    onStereoMonoParallaxGainChange: (Float) -> Unit = {},
+    isStereoMonoDebugView: Boolean = false,
+    onStereoMonoDebugViewChange: (Boolean) -> Unit = {},
     stereoMonoManualEyeShift: Float = 0.5f,
     onStereoMonoManualEyeShiftChange: (Float) -> Unit = {},
     onKeepUiAlight: () -> Unit,
@@ -836,6 +840,38 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 inactiveTrackColor = Color.White.copy(alpha = 0.1f)
             ),
             modifier = Modifier.height(26.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(stringResource(R.string.stereo_mono_gain), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            Text("%.1fx".format(stereoMonoParallaxGain), color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = stereoMonoParallaxGain,
+            onValueChange = {
+                onStereoMonoParallaxGainChange(it)
+                renderer?.stereoMonoParallaxGain = it
+                onKeepUiAlight()
+            },
+            valueRange = 0.5f..3.5f,
+            colors = SliderDefaults.colors(
+                thumbColor = accentColor,
+                activeTrackColor = accentColor,
+                inactiveTrackColor = Color.White.copy(alpha = 0.1f)
+            ),
+            modifier = Modifier.height(26.dp)
+        )
+        ToggleRow(
+            label = stringResource(R.string.stereo_mono_debug_view),
+            checked = isStereoMonoDebugView,
+            onChanged = {
+                onStereoMonoDebugViewChange(it)
+                renderer?.stereoMonoDebugDisparityView = it
+                onKeepUiAlight()
+            },
+            accentColor = accentColor,
         )
         if (stereoMonoParallaxSource == EyeShiftSource.TOUCH) {
             Row(

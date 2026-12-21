@@ -74,9 +74,12 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     @Volatile var stereoMonoParallaxSource: EyeShiftSource = EyeShiftSource.GYRO
     @Volatile var stereoMonoParallaxQuality: ParallaxQuality = ParallaxQuality.HIGH
     @Volatile var stereoMonoParallaxStrength: Float = 0.85f
+    @Volatile var stereoMonoParallaxGain: Float = StereoMonoParallaxConfig.DEFAULT_PARALLAX_GAIN
+    @Volatile var stereoMonoDebugDisparityView: Boolean = false
     @Volatile var stereoMonoManualEyeShift: Float = 0.5f
     @Volatile var stereoMonoFaceEyeShift: Float = 0.5f
     @Volatile var stereoMonoGyroRollDeg: Float = 0.0f
+    @Volatile var stereoMonoGyroYawDeg: Float = 0.0f
     private val stereoMonoStMatrix = FloatArray(16).apply { android.opengl.Matrix.setIdentityM(this, 0) }
     private var smoothedStereoMonoEyeShift = 0.5f
     private var lastStereoMonoActive = false
@@ -1149,7 +1152,9 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 }
                 val targetShift = when (stereoMonoParallaxSource) {
                     EyeShiftSource.FIXED_CENTER -> 0.5f
-                    EyeShiftSource.GYRO -> StereoMonoParallaxMath.mapGyroToEyeShift(stereoMonoGyroRollDeg)
+                    EyeShiftSource.GYRO -> StereoMonoParallaxMath.mapGyroToEyeShift(
+                        stereoMonoGyroRollDeg * 0.65f + stereoMonoGyroYawDeg * 0.55f
+                    )
                     EyeShiftSource.TOUCH -> stereoMonoManualEyeShift.coerceIn(0f, 1f)
                     EyeShiftSource.FACE -> stereoMonoFaceEyeShift.coerceIn(0f, 1f)
                 }
@@ -1169,6 +1174,8 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                         source = stereoMonoParallaxSource,
                         quality = stereoMonoParallaxQuality,
                         strength = stereoMonoParallaxStrength,
+                        parallaxGain = stereoMonoParallaxGain,
+                        debugDisparityView = stereoMonoDebugDisparityView,
                     ),
                     videoTexId = videoTextureId,
                     stMatrix = stereoMonoStMatrix,
@@ -1181,6 +1188,9 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                     eyeShift = smoothedStereoMonoEyeShift,
                     swapEyes = isEyesSwapped,
                     isMirrored = isMirrored,
+                    lutTextureId = lutTextureId,
+                    placeholderTextureId = placeholderTextureId,
+                    lutMix = lutMix,
                 )
                 captureBackdropIfNeeded()
                 captureDanmuFrameIfNeeded()

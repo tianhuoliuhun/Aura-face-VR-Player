@@ -50,6 +50,7 @@ internal object StereoMonoParallaxShaders {
         uniform sampler2D uTexCurr;
         uniform sampler2D uPrevMv;
         uniform float uUsePrev;
+        uniform float uSweepPhase;
         uniform vec2 uTexelSize;
         uniform vec2 uFieldTexel;
         uniform float uMaxDispX;
@@ -75,6 +76,7 @@ internal object StereoMonoParallaxShaders {
         float adCensusCost(
             vec2 cUv0,
             float dxPx,
+            float dyPx,
             vec2 patchSpan,
             float regPenalty,
             vec3 pC,
@@ -83,7 +85,7 @@ internal object StereoMonoParallaxShaders {
             vec3 p4, vec3 p5, vec3 p6, vec3 p7,
             vec3 pO0, vec3 pO1, vec3 pO2, vec3 pO3
         ) {
-            vec2 off = vec2(dxPx * uTexelSize.x, 0.0);
+            vec2 off = vec2(dxPx * uTexelSize.x, dyPx * uTexelSize.y);
             vec2 cUv1 = clamp(cUv0 + off, vec2(0.0), vec2(1.0));
             vec3 qC = texture2D(uTexCurr, cUv1).rgb;
             float lqC = luma(qC);
@@ -207,7 +209,7 @@ internal object StereoMonoParallaxShaders {
 
             float bestDx = 0.0;
             float bestCost = adCensusCost(
-                center, 0.0, patchSpan, regCost(0.0, invR, hasPrev, prevDx),
+                center, 0.0, 0.0, patchSpan, regCost(0.0, invR, hasPrev, prevDx),
                 pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3
             );
 
@@ -216,7 +218,7 @@ internal object StereoMonoParallaxShaders {
             float c;
             if (hasPrev) {
                 c = adCensusCost(
-                    center, prevDx, patchSpan, regCost(prevDx, invR, true, prevDx),
+                    center, prevDx, 0.0, patchSpan, regCost(prevDx, invR, true, prevDx),
                     pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3
                 );
                 if (c < bestCost) { bestCost = c; bestDx = prevDx; }
@@ -229,55 +231,71 @@ internal object StereoMonoParallaxShaders {
 
                 if (nL.a > 0.15) {
                     cand = clamp(decodeMv(nL).x, -r, r);
-                    c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
                     if (c < bestCost) { bestCost = c; bestDx = cand; }
                 }
                 if (nR.a > 0.15) {
                     cand = clamp(decodeMv(nR).x, -r, r);
-                    c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
                     if (c < bestCost) { bestCost = c; bestDx = cand; }
                 }
                 if (nU.a > 0.15) {
                     cand = clamp(decodeMv(nU).x, -r, r);
-                    c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
                     if (c < bestCost) { bestCost = c; bestDx = cand; }
                 }
                 if (nD.a > 0.15) {
                     cand = clamp(decodeMv(nD).x, -r, r);
-                    c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
                     if (c < bestCost) { bestCost = c; bestDx = cand; }
                 }
-            }
 
-            // Compact 9-step global horizontal sweep captures newly entering objects immediately
-            for (int k = -4; k <= 4; k++) {
-                cand = (float(k) / 4.0) * r;
-                c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
-                if (c < bestCost) { bestCost = c; bestDx = cand; }
+                // Steady-state staggered 3-tap global sweep (~35-40% faster than full 9-tap)
+                float ph = uSweepPhase;
+                for (int s = 0; s < 3; s++) {
+                    float idx = float(s * 3) + ph - 4.0;
+                    cand = (idx / 4.0) * r;
+                    c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    if (c < bestCost) { bestCost = c; bestDx = cand; }
+                }
+            } else {
+                // Full 9-step global horizontal sweep on first frame / reset
+                for (int k = -4; k <= 4; k++) {
+                    cand = (float(k) / 4.0) * r;
+                    c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, false, 0.0), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    if (c < bestCost) { bestCost = c; bestDx = cand; }
+                }
             }
 
             // Local binary refinement around winning hypothesis
             float d1 = max(r * 0.125, 2.0);
             cand = clamp(bestDx - d1, -r, r);
-            c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
             if (c < bestCost) { bestCost = c; bestDx = cand; }
             cand = clamp(bestDx + d1, -r, r);
-            c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
             if (c < bestCost) { bestCost = c; bestDx = cand; }
 
             float d2 = max(d1 * 0.5, 1.0);
             cand = clamp(bestDx - d2, -r, r);
-            c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
             if (c < bestCost) { bestCost = c; bestDx = cand; }
             cand = clamp(bestDx + d2, -r, r);
-            c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            c = adCensusCost(center, cand, 0.0, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
             if (c < bestCost) { bestCost = c; bestDx = cand; }
+
+            // Tiny vertical micro-refinement (+/-1.5px) for curved Half-ERP epipolar lines
+            float bestDy = 0.0;
+            float cUp = adCensusCost(center, bestDx, -1.5, patchSpan, regCost(bestDx, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            if (cUp < bestCost) { bestCost = cUp; bestDy = -1.5; }
+            float cDn = adCensusCost(center, bestDx, 1.5, patchSpan, regCost(bestDx, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            if (cDn < bestCost) { bestCost = cDn; bestDy = 1.5; }
 
             // Parabolic sub-pixel fit (+/-1.0px neighbors) with consistent temporal regCost
             float xL = clamp(bestDx - 1.0, -r, r);
             float xR = clamp(bestDx + 1.0, -r, r);
-            float sL = adCensusCost(center, xL, patchSpan, regCost(xL, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
-            float sR = adCensusCost(center, xR, patchSpan, regCost(xR, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            float sL = adCensusCost(center, xL, bestDy, patchSpan, regCost(xL, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            float sR = adCensusCost(center, xR, bestDy, patchSpan, regCost(xR, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
             float sC = bestCost;
             if (sL < sC) { bestDx = xL; bestCost = sL; }
             else if (sR < sC) { bestDx = xR; bestCost = sR; }
@@ -400,6 +418,8 @@ internal object StereoMonoParallaxShaders {
         uniform mat4 uSTMatrix;
         uniform sampler2D uTexMvLR;
         uniform sampler2D uTexMvRL;
+        uniform sampler2D uLutTexture;
+        uniform float uLutMix;
         uniform vec2 uWorkTexel;
         uniform vec2 uFieldTexel;
         uniform float uMaxDispX;
@@ -410,6 +430,26 @@ internal object StereoMonoParallaxShaders {
         uniform float uOcclusionThresh;
         uniform float uSwapEyes;
         uniform int uIsMirrored;
+
+        vec3 applyLut(vec3 color) {
+            const float SIZE = 64.0;
+            const float GRID = 8.0;
+            float scale = (SIZE - 1.0) / SIZE;
+            float offset = 0.5 / SIZE;
+            vec3 c = clamp(color, 0.0, 1.0) * scale + offset;
+            float slice = floor(c.b * (SIZE - 1.0));
+            float frac = c.b * (SIZE - 1.0) - slice;
+            float row = floor(slice / GRID);
+            float col = mod(slice, GRID);
+            vec2 uv = vec2((col + c.r) / GRID, (row + c.g) / GRID);
+            float slice2 = min(slice + 1.0, SIZE - 1.0);
+            float row2 = floor(slice2 / GRID);
+            float col2 = mod(slice2, GRID);
+            vec2 uv2 = vec2((col2 + c.r) / GRID, (row2 + c.g) / GRID);
+            vec3 lut0 = texture2D(uLutTexture, uv).rgb;
+            vec3 lut1 = texture2D(uLutTexture, uv2).rgb;
+            return mix(lut0, lut1, frac);
+        }
 
         vec2 decodeMv(vec4 enc) {
             return (enc.rg * 2.0 - 1.0) * uMaxDispX;
@@ -488,15 +528,19 @@ internal object StereoMonoParallaxShaders {
             vec3 colL = texture2D(uSbs, toSbsOesUv(uvL, 0.0)).rgb;
             vec3 colR = texture2D(uSbs, toSbsOesUv(uvR, 1.0)).rgb;
 
-            // Monotone color-clamped dominant-eye synthesis
-            float domIsRight = step(0.5, blendT);
+            // Monotone color-clamped dominant-eye synthesis with smooth midline transition
+            float domIsRight = smoothstep(0.42, 0.58, blendT);
             vec3 domCol = mix(colL, colR, domIsRight);
             vec3 secCol = mix(colR, colL, domIsRight);
             float eps = max(uOcclusionThresh, 0.04);
             vec3 clampedSec = clamp(secCol, domCol - vec3(eps), domCol + vec3(eps));
             float secWeight = min(blendT, 1.0 - blendT) * trust;
 
-            gl_FragColor = vec4(mix(domCol, clampedSec, secWeight), 1.0);
+            vec3 outCol = mix(domCol, clampedSec, secWeight);
+            if (uLutMix > 0.001) {
+                outCol = mix(outCol, applyLut(outCol), clamp(uLutMix, 0.0, 1.0));
+            }
+            gl_FragColor = vec4(outCol, 1.0);
         }
     """
 }
