@@ -420,6 +420,9 @@ internal object StereoMonoParallaxShaders {
         uniform sampler2D uTexMvRL;
         uniform sampler2D uLutTexture;
         uniform float uLutMix;
+        uniform float uRectilinear;
+        uniform mat3 uInvRotMat;
+        uniform vec2 uTanHalfFov;
         uniform vec2 uWorkTexel;
         uniform vec2 uFieldTexel;
         uniform float uMaxDispX;
@@ -464,7 +467,28 @@ internal object StereoMonoParallaxShaders {
         }
 
         void main() {
-            vec2 eyeUv = vec2((uIsMirrored == 1) ? vTex.x : (1.0 - vTex.x), vTex.y);
+            vec2 rawUv = vTex;
+            if (uRectilinear > 0.5) {
+                // True rectilinear pinhole camera view from Half-ERP VR180:
+                // Every 3D straight line (rails, doors, lights) projects mathematically straight.
+                vec2 ndc = vTex * 2.0 - 1.0;
+                vec3 camRay = normalize(vec3(ndc.x * uTanHalfFov.x, ndc.y * uTanHalfFov.y, -1.0));
+                vec3 wDir = normalize(uInvRotMat * camRay);
+                if (wDir.z >= -0.001) {
+                    gl_FragColor = vec4(0.04, 0.05, 0.07, 1.0);
+                    return;
+                }
+                float lon = atan(wDir.x, -wDir.z);
+                float lat = asin(clamp(wDir.y, -1.0, 1.0));
+                float u = lon / 3.14159265 + 0.5;
+                float v = 0.5 - lat / 3.14159265;
+                if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) {
+                    gl_FragColor = vec4(0.04, 0.05, 0.07, 1.0);
+                    return;
+                }
+                rawUv = vec2(u, v);
+            }
+            vec2 eyeUv = vec2((uIsMirrored == 1) ? rawUv.x : (1.0 - rawUv.x), rawUv.y);
 
             float t = clamp(uEyeShift, 0.0, 1.0);
             float scale = clamp(uParallaxScale, 0.0, 1.0);
@@ -528,13 +552,17 @@ internal object StereoMonoParallaxShaders {
             vec3 colL = texture2D(uSbs, toSbsOesUv(uvL, 0.0)).rgb;
             vec3 colR = texture2D(uSbs, toSbsOesUv(uvR, 1.0)).rgb;
 
-            // Zero-ghosting dominant-eye synthesis:
-            // Never mix misaligned L/R pixels (previous smoothstep on domIsRight created a
-            // 50/50 domCol at blendT=0.5, bypassing the monotone color-box clamp and causing
-            // double-image ghosting). Gate secondary-eye blend strictly by pixel agreement.
+            // Zero-ghosting Cyclopean center-view dominant-eye synthesis:
+            // At occluded edges near midline (blendT ~ 0.5), pick the eye that sees
+            // behind the foreground based on horizontal disparity gradient (dxR - dxL)
+            // instead of blindly defaulting to the right eye.
             float colDiff = max(max(abs(colL.r - colR.r), abs(colL.g - colR.g)), abs(colL.b - colR.b));
             float agree = 1.0 - smoothstep(0.025, 0.09, colDiff);
-            float domIsRight = step(0.5, blendT);
+            float dxSideL = decodeMv(lr1).x;
+            float dxSideR = decodeMv(lr0).x;
+            float occPrefRight = step(0.0, dxSideL - dxSideR); // left closer -> right eye sees background
+            float centerBand = 1.0 - smoothstep(0.05, 0.25, abs(blendT - 0.5));
+            float domIsRight = mix(step(0.5, blendT), occPrefRight, centerBand);
             vec3 domCol = mix(colL, colR, domIsRight);
             vec3 secCol = mix(colR, colL, domIsRight);
             float eps = min(max(uOcclusionThresh, 0.02), 0.045);

@@ -48,10 +48,23 @@ internal class VRGLStereoMonoParallax(
     private var rMvpLoc = -1; private var rSbsLoc = -1; private var rStMatLoc = -1
     private var rMvLrLoc = -1; private var rMvRlLoc = -1
     private var rLutTexLoc = -1; private var rLutMixLoc = -1
+    private var rRectLoc = -1; private var rInvRotLoc = -1; private var rTanFovLoc = -1
     private var rWorkTexelLoc = -1; private var rFieldTexelLoc = -1; private var rMaxDispLoc = -1
     private var rEyeShiftLoc = -1; private var rScaleLoc = -1
     private var rGainLoc = -1; private var rDebugLoc = -1
     private var rOccLoc = -1; private var rSwapLoc = -1; private var rMirrorLoc = -1
+    private val invRotMat3 = FloatArray(9)
+
+    private var pRenderRect = 0
+    private var rrPosLoc = -1; private var rrTexLoc = -1
+    private var rrSbsLoc = -1; private var rrStMatLoc = -1
+    private var rrMvLrLoc = -1; private var rrMvRlLoc = -1
+    private var rrLutTexLoc = -1; private var rrLutMixLoc = -1
+    private var rrRectLoc = -1; private var rrInvRotLoc = -1; private var rrTanFovLoc = -1
+    private var rrWorkTexelLoc = -1; private var rrFieldTexelLoc = -1; private var rrMaxDispLoc = -1
+    private var rrEyeShiftLoc = -1; private var rrScaleLoc = -1
+    private var rrGainLoc = -1; private var rrDebugLoc = -1
+    private var rrOccLoc = -1; private var rrSwapLoc = -1; private var rrMirrorLoc = -1
 
     private var pingIdx = 0
     private var needsFullReset = true
@@ -80,6 +93,7 @@ internal class VRGLStereoMonoParallax(
         pMe = 0
         pEma = 0
         pRender = 0
+        pRenderRect = 0
         lastWorkSize = -1
         lastFieldSize = -1
         invalidateHistory()
@@ -91,13 +105,14 @@ internal class VRGLStereoMonoParallax(
         if (pMe != 0) { GLES20.glDeleteProgram(pMe); pMe = 0 }
         if (pEma != 0) { GLES20.glDeleteProgram(pEma); pEma = 0 }
         if (pRender != 0) { GLES20.glDeleteProgram(pRender); pRender = 0 }
+        if (pRenderRect != 0) { GLES20.glDeleteProgram(pRenderRect); pRenderRect = 0 }
         lastWorkSize = -1
         lastFieldSize = -1
         invalidateHistory()
     }
 
     private fun ensurePrograms(): Boolean {
-        if (pDownsample != 0 && pMe != 0 && pEma != 0 && pRender != 0) return true
+        if (pDownsample != 0 && pMe != 0 && pEma != 0 && pRender != 0 && pRenderRect != 0) return true
         if (pDownsample == 0) {
             pDownsample = linkProgram(VideoEnhanceShaders.ENHANCE_VS, StereoMonoParallaxShaders.DOWNSAMPLE_EYE_FS)
             if (pDownsample == 0) return false
@@ -150,6 +165,9 @@ internal class VRGLStereoMonoParallax(
             rMvRlLoc = GLES20.glGetUniformLocation(pRender, "uTexMvRL")
             rLutTexLoc = GLES20.glGetUniformLocation(pRender, "uLutTexture")
             rLutMixLoc = GLES20.glGetUniformLocation(pRender, "uLutMix")
+            rRectLoc = GLES20.glGetUniformLocation(pRender, "uRectilinear")
+            rInvRotLoc = GLES20.glGetUniformLocation(pRender, "uInvRotMat")
+            rTanFovLoc = GLES20.glGetUniformLocation(pRender, "uTanHalfFov")
             rWorkTexelLoc = GLES20.glGetUniformLocation(pRender, "uWorkTexel")
             rFieldTexelLoc = GLES20.glGetUniformLocation(pRender, "uFieldTexel")
             rMaxDispLoc = GLES20.glGetUniformLocation(pRender, "uMaxDispX")
@@ -160,6 +178,34 @@ internal class VRGLStereoMonoParallax(
             rOccLoc = GLES20.glGetUniformLocation(pRender, "uOcclusionThresh")
             rSwapLoc = GLES20.glGetUniformLocation(pRender, "uSwapEyes")
             rMirrorLoc = GLES20.glGetUniformLocation(pRender, "uIsMirrored")
+        }
+        if (pRenderRect == 0) {
+            pRenderRect = linkProgram(
+                VideoEnhanceShaders.ENHANCE_VS,
+                StereoMonoParallaxShaders.STEREO_MONO_OES_FS,
+            )
+            if (pRenderRect == 0) return false
+            rrPosLoc = GLES20.glGetAttribLocation(pRenderRect, "aPos")
+            rrTexLoc = GLES20.glGetAttribLocation(pRenderRect, "aTex")
+            rrSbsLoc = GLES20.glGetUniformLocation(pRenderRect, "uSbs")
+            rrStMatLoc = GLES20.glGetUniformLocation(pRenderRect, "uSTMatrix")
+            rrMvLrLoc = GLES20.glGetUniformLocation(pRenderRect, "uTexMvLR")
+            rrMvRlLoc = GLES20.glGetUniformLocation(pRenderRect, "uTexMvRL")
+            rrLutTexLoc = GLES20.glGetUniformLocation(pRenderRect, "uLutTexture")
+            rrLutMixLoc = GLES20.glGetUniformLocation(pRenderRect, "uLutMix")
+            rrRectLoc = GLES20.glGetUniformLocation(pRenderRect, "uRectilinear")
+            rrInvRotLoc = GLES20.glGetUniformLocation(pRenderRect, "uInvRotMat")
+            rrTanFovLoc = GLES20.glGetUniformLocation(pRenderRect, "uTanHalfFov")
+            rrWorkTexelLoc = GLES20.glGetUniformLocation(pRenderRect, "uWorkTexel")
+            rrFieldTexelLoc = GLES20.glGetUniformLocation(pRenderRect, "uFieldTexel")
+            rrMaxDispLoc = GLES20.glGetUniformLocation(pRenderRect, "uMaxDispX")
+            rrEyeShiftLoc = GLES20.glGetUniformLocation(pRenderRect, "uEyeShift")
+            rrScaleLoc = GLES20.glGetUniformLocation(pRenderRect, "uParallaxScale")
+            rrGainLoc = GLES20.glGetUniformLocation(pRenderRect, "uParallaxGain")
+            rrDebugLoc = GLES20.glGetUniformLocation(pRenderRect, "uDebugView")
+            rrOccLoc = GLES20.glGetUniformLocation(pRenderRect, "uOcclusionThresh")
+            rrSwapLoc = GLES20.glGetUniformLocation(pRenderRect, "uSwapEyes")
+            rrMirrorLoc = GLES20.glGetUniformLocation(pRenderRect, "uIsMirrored")
         }
         return true
     }
@@ -246,6 +292,9 @@ internal class VRGLStereoMonoParallax(
         lutTextureId: Int = -1,
         placeholderTextureId: Int = 0,
         lutMix: Float = 0f,
+        mvMatrix: FloatArray? = null,
+        fovDeg: Float = 75f,
+        rectilinear: Boolean = true,
     ) {
         if (videoTexId <= 0 || displayWidth <= 0 || displayHeight <= 0) return
         if (!ensurePrograms()) return
@@ -312,65 +361,120 @@ internal class VRGLStereoMonoParallax(
         val targetScale = if (disparityFrozen) 0f else config.strength.coerceIn(0f, 1f)
         smoothedScale += (targetScale - smoothedScale) * 0.12f
 
-        // 主渲染 Pass：零拷贝直采 8K OES 纹理并绘制 VR180 半球到屏幕
+        val useRect = rectilinear && mvMatrix != null
+        val workTexel = 1.0f / workSize.toFloat()
+        val fieldTexel = 1.0f / fieldSize.toFloat()
+
+        // 主渲染 Pass：默认直采 8K OES 做直线透视（Rectilinear）正中主观平视窗，
+        // 彻底消除 180° 广角球面弯曲，所有三维直线保持笔直。
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, displayWidth, displayHeight)
         GLES20.glClearColor(0.04f, 0.05f, 0.07f, 1.0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
-        GLES20.glUseProgram(pRender)
-        GLES20.glUniformMatrix4fv(rMvpLoc, 1, false, mvpMatrix, 0)
-        GLES20.glUniformMatrix4fv(rStMatLoc, 1, false, stMatrix, 0)
+        if (useRect) {
+            val mv = mvMatrix!!
+            // Transpose of pure 3x3 rotation part of column-major 4x4 mvMatrix
+            invRotMat3[0] = mv[0]; invRotMat3[1] = mv[4]; invRotMat3[2] = mv[8]
+            invRotMat3[3] = mv[1]; invRotMat3[4] = mv[5]; invRotMat3[5] = mv[9]
+            invRotMat3[6] = mv[2]; invRotMat3[7] = mv[6]; invRotMat3[8] = mv[10]
 
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTexId)
-        GLES20.glUniform1i(rSbsLoc, 0)
+            val aspect = displayWidth.toFloat() / displayHeight.toFloat().coerceAtLeast(1f)
+            val tanHalfY = kotlin.math.tan(Math.toRadians(fovDeg.coerceIn(40f, 88f).toDouble() * 0.5)).toFloat()
+            val maxTanHalfX = kotlin.math.tan(Math.toRadians(95.0 * 0.5)).toFloat()
+            val rawTanHalfX = tanHalfY * aspect
+            val fovScale = if (rawTanHalfX > maxTanHalfX) maxTanHalfX / rawTanHalfX else 1.0f
 
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeLr.texId)
-        GLES20.glUniform1i(rMvLrLoc, 1)
+            GLES20.glUseProgram(pRenderRect)
+            GLES20.glUniformMatrix4fv(rrStMatLoc, 1, false, stMatrix, 0)
+            GLES20.glUniform1f(rrRectLoc, 1.0f)
+            GLES20.glUniformMatrix3fv(rrInvRotLoc, 1, false, invRotMat3, 0)
+            GLES20.glUniform2f(rrTanFovLoc, rawTanHalfX * fovScale, tanHalfY * fovScale)
 
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeRl.texId)
-        GLES20.glUniform1i(rMvRlLoc, 2)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTexId)
+            GLES20.glUniform1i(rrSbsLoc, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeLr.texId)
+            GLES20.glUniform1i(rrMvLrLoc, 1)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeRl.texId)
+            GLES20.glUniform1i(rrMvRlLoc, 2)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+            if (lutTextureId != -1 && lutMix > 0.001f) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTextureId)
+                GLES20.glUniform1i(rrLutTexLoc, 3)
+                GLES20.glUniform1f(rrLutMixLoc, lutMix.coerceIn(0f, 1f))
+            } else {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, placeholderTextureId)
+                GLES20.glUniform1i(rrLutTexLoc, 3)
+                GLES20.glUniform1f(rrLutMixLoc, 0f)
+            }
 
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
-        if (lutTextureId != -1 && lutMix > 0.001f) {
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTextureId)
-            GLES20.glUniform1i(rLutTexLoc, 3)
-            GLES20.glUniform1f(rLutMixLoc, lutMix.coerceIn(0f, 1f))
+            GLES20.glUniform2f(rrWorkTexelLoc, workTexel, workTexel)
+            GLES20.glUniform2f(rrFieldTexelLoc, fieldTexel, fieldTexel)
+            GLES20.glUniform1f(rrMaxDispLoc, config.maxDispX)
+            GLES20.glUniform1f(rrEyeShiftLoc, eyeShift.coerceIn(0f, 1f))
+            GLES20.glUniform1f(rrScaleLoc, smoothedScale)
+            GLES20.glUniform1f(rrGainLoc, config.parallaxGain.coerceIn(0f, 5f))
+            GLES20.glUniform1f(rrDebugLoc, if (config.debugDisparityView) 1.0f else 0.0f)
+            GLES20.glUniform1f(rrOccLoc, config.occlusionThresh)
+            GLES20.glUniform1f(rrSwapLoc, if (swapEyes) 1.0f else 0.0f)
+            GLES20.glUniform1i(rrMirrorLoc, if (isMirrored) 1 else 0)
+
+            drawQuad(rrPosLoc, rrTexLoc)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         } else {
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, placeholderTextureId)
-            GLES20.glUniform1i(rLutTexLoc, 3)
-            GLES20.glUniform1f(rLutMixLoc, 0f)
+            GLES20.glUseProgram(pRender)
+            GLES20.glUniformMatrix4fv(rMvpLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniformMatrix4fv(rStMatLoc, 1, false, stMatrix, 0)
+            GLES20.glUniform1f(rRectLoc, 0.0f)
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTexId)
+            GLES20.glUniform1i(rSbsLoc, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeLr.texId)
+            GLES20.glUniform1i(rMvLrLoc, 1)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeRl.texId)
+            GLES20.glUniform1i(rMvRlLoc, 2)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+            if (lutTextureId != -1 && lutMix > 0.001f) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTextureId)
+                GLES20.glUniform1i(rLutTexLoc, 3)
+                GLES20.glUniform1f(rLutMixLoc, lutMix.coerceIn(0f, 1f))
+            } else {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, placeholderTextureId)
+                GLES20.glUniform1i(rLutTexLoc, 3)
+                GLES20.glUniform1f(rLutMixLoc, 0f)
+            }
+
+            GLES20.glUniform2f(rWorkTexelLoc, workTexel, workTexel)
+            GLES20.glUniform2f(rFieldTexelLoc, fieldTexel, fieldTexel)
+            GLES20.glUniform1f(rMaxDispLoc, config.maxDispX)
+            GLES20.glUniform1f(rEyeShiftLoc, eyeShift.coerceIn(0f, 1f))
+            GLES20.glUniform1f(rScaleLoc, smoothedScale)
+            GLES20.glUniform1f(rGainLoc, config.parallaxGain.coerceIn(0f, 5f))
+            GLES20.glUniform1f(rDebugLoc, if (config.debugDisparityView) 1.0f else 0.0f)
+            GLES20.glUniform1f(rOccLoc, config.occlusionThresh)
+            GLES20.glUniform1f(rSwapLoc, if (swapEyes) 1.0f else 0.0f)
+            GLES20.glUniform1i(rMirrorLoc, if (isMirrored) 1 else 0)
+
+            spherePosBuf.position(0)
+            GLES20.glEnableVertexAttribArray(rPosLoc)
+            GLES20.glVertexAttribPointer(rPosLoc, 3, GLES20.GL_FLOAT, false, 3 * 4, spherePosBuf)
+
+            sphereTexBuf.position(0)
+            GLES20.glEnableVertexAttribArray(rTexLoc)
+            GLES20.glVertexAttribPointer(rTexLoc, 2, GLES20.GL_FLOAT, false, 2 * 4, sphereTexBuf)
+
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, sphereVertexCount)
+
+            GLES20.glDisableVertexAttribArray(rPosLoc)
+            GLES20.glDisableVertexAttribArray(rTexLoc)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         }
-
-        val workTexel = 1.0f / workSize.toFloat()
-        val fieldTexel = 1.0f / fieldSize.toFloat()
-        GLES20.glUniform2f(rWorkTexelLoc, workTexel, workTexel)
-        GLES20.glUniform2f(rFieldTexelLoc, fieldTexel, fieldTexel)
-        GLES20.glUniform1f(rMaxDispLoc, config.maxDispX)
-        GLES20.glUniform1f(rEyeShiftLoc, eyeShift.coerceIn(0f, 1f))
-        GLES20.glUniform1f(rScaleLoc, smoothedScale)
-        GLES20.glUniform1f(rGainLoc, config.parallaxGain.coerceIn(0f, 5f))
-        GLES20.glUniform1f(rDebugLoc, if (config.debugDisparityView) 1.0f else 0.0f)
-        GLES20.glUniform1f(rOccLoc, config.occlusionThresh)
-        GLES20.glUniform1f(rSwapLoc, if (swapEyes) 1.0f else 0.0f)
-        GLES20.glUniform1i(rMirrorLoc, if (isMirrored) 1 else 0)
-
-        spherePosBuf.position(0)
-        GLES20.glEnableVertexAttribArray(rPosLoc)
-        GLES20.glVertexAttribPointer(rPosLoc, 3, GLES20.GL_FLOAT, false, 3 * 4, spherePosBuf)
-
-        sphereTexBuf.position(0)
-        GLES20.glEnableVertexAttribArray(rTexLoc)
-        GLES20.glVertexAttribPointer(rTexLoc, 2, GLES20.GL_FLOAT, false, 2 * 4, sphereTexBuf)
-
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, sphereVertexCount)
-
-        GLES20.glDisableVertexAttribArray(rPosLoc)
-        GLES20.glDisableVertexAttribArray(rTexLoc)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
 
         if (logCounter++ % 120L == 0L) {
             Log.i(

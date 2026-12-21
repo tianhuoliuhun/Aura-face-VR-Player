@@ -1191,6 +1191,9 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                     lutTextureId = lutTextureId,
                     placeholderTextureId = placeholderTextureId,
                     lutMix = lutMix,
+                    mvMatrix = mvMatrix,
+                    fovDeg = fovDeg,
+                    rectilinear = true,
                 )
                 captureBackdropIfNeeded()
                 captureDanmuFrameIfNeeded()
