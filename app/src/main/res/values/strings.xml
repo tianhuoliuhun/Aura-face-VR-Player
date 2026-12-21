@@ -1209,4 +1209,6 @@
     <string name="stereo_mono_quality_1024">极限 (1024×1024)</string>
     <string name="stereo_mono_gain">视差外推倍率</string>
     <string name="stereo_mono_debug_view">视差热力图调试</string>
+    <string name="stereo_mono_rectilinear_title">直线透视平视窗（去球面弯曲）</string>
+    <string name="stereo_mono_rectilinear_desc">以针孔平面透视渲染正中视角，直线保持笔直、无广角畸变</string>
 </resources>

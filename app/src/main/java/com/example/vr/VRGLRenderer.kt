@@ -76,6 +76,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     @Volatile var stereoMonoParallaxStrength: Float = 0.85f
     @Volatile var stereoMonoParallaxGain: Float = StereoMonoParallaxConfig.DEFAULT_PARALLAX_GAIN
     @Volatile var stereoMonoDebugDisparityView: Boolean = false
+    @Volatile var stereoMonoRectilinear: Boolean = true
     @Volatile var stereoMonoManualEyeShift: Float = 0.5f
     @Volatile var stereoMonoFaceEyeShift: Float = 0.5f
     @Volatile var stereoMonoGyroRollDeg: Float = 0.0f
@@ -1176,6 +1177,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                         strength = stereoMonoParallaxStrength,
                         parallaxGain = stereoMonoParallaxGain,
                         debugDisparityView = stereoMonoDebugDisparityView,
+                        rectilinearMode = stereoMonoRectilinear,
                     ),
                     videoTexId = videoTextureId,
                     stMatrix = stereoMonoStMatrix,
@@ -1193,7 +1195,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                     lutMix = lutMix,
                     mvMatrix = mvMatrix,
                     fovDeg = fovDeg,
-                    rectilinear = true,
+                    rectilinear = stereoMonoRectilinear,
                 )
                 captureBackdropIfNeeded()
                 captureDanmuFrameIfNeeded()

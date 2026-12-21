@@ -1208,4 +1208,6 @@
     <string name="stereo_mono_quality_1024">Extreme (1024×1024)</string>
     <string name="stereo_mono_gain">Parallax Gain</string>
     <string name="stereo_mono_debug_view">Disparity Heatmap Debug</string>
+    <string name="stereo_mono_rectilinear_title">Rectilinear Flat View (Straight Lines)</string>
+    <string name="stereo_mono_rectilinear_desc">Pinhole perspective projection with straight lines and no sphere bend</string>
 </resources>

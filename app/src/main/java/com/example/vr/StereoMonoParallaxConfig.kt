@@ -117,6 +117,8 @@ data class StereoMonoParallaxConfig(
     val parallaxGain: Float = DEFAULT_PARALLAX_GAIN,
     /** 调试模式：直接输出视差与置信度热力图（R=|dxLR|, G=trust, B=LRC误差） */
     val debugDisparityView: Boolean = false,
+    /** 直线透视平视窗（Rectilinear）：消除 180° 广角球面弯曲，所有直线保持笔直 */
+    val rectilinearMode: Boolean = true,
     val workSize: Int = quality.workSize,
     val blockSize: Int = quality.blockSize,
     val maxDispX: Float = quality.maxDispX,

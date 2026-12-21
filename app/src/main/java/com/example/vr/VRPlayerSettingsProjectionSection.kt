@@ -84,6 +84,8 @@ internal fun PlayerSettingsProjectionSection(
     onStereoMonoParallaxGainChange: (Float) -> Unit = {},
     isStereoMonoDebugView: Boolean = false,
     onStereoMonoDebugViewChange: (Boolean) -> Unit = {},
+    isStereoMonoRectilinear: Boolean = true,
+    onStereoMonoRectilinearChange: (Boolean) -> Unit = {},
     stereoMonoManualEyeShift: Float = 0.5f,
     onStereoMonoManualEyeShiftChange: (Float) -> Unit = {},
     onKeepUiAlight: () -> Unit,
@@ -869,6 +871,18 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 inactiveTrackColor = Color.White.copy(alpha = 0.1f)
             ),
             modifier = Modifier.height(26.dp)
+        )
+        ExperimentalSwitchRow(
+            title = stringResource(R.string.stereo_mono_rectilinear_title),
+            desc = stringResource(R.string.stereo_mono_rectilinear_desc),
+            checked = isStereoMonoRectilinear,
+            onChanged = {
+                onStereoMonoRectilinearChange(it)
+                renderer?.stereoMonoRectilinear = it
+                onKeepUiAlight()
+            },
+            accentColor = accentColor,
+            accentOnColor = accentOnColor,
         )
         ExperimentalSwitchRow(
             title = stringResource(R.string.stereo_mono_debug_view),
