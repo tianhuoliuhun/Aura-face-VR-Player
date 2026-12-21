@@ -528,13 +528,18 @@ internal object StereoMonoParallaxShaders {
             vec3 colL = texture2D(uSbs, toSbsOesUv(uvL, 0.0)).rgb;
             vec3 colR = texture2D(uSbs, toSbsOesUv(uvR, 1.0)).rgb;
 
-            // Monotone color-clamped dominant-eye synthesis with smooth midline transition
-            float domIsRight = smoothstep(0.42, 0.58, blendT);
+            // Zero-ghosting dominant-eye synthesis:
+            // Never mix misaligned L/R pixels (previous smoothstep on domIsRight created a
+            // 50/50 domCol at blendT=0.5, bypassing the monotone color-box clamp and causing
+            // double-image ghosting). Gate secondary-eye blend strictly by pixel agreement.
+            float colDiff = max(max(abs(colL.r - colR.r), abs(colL.g - colR.g)), abs(colL.b - colR.b));
+            float agree = 1.0 - smoothstep(0.025, 0.09, colDiff);
+            float domIsRight = step(0.5, blendT);
             vec3 domCol = mix(colL, colR, domIsRight);
             vec3 secCol = mix(colR, colL, domIsRight);
-            float eps = max(uOcclusionThresh, 0.04);
+            float eps = min(max(uOcclusionThresh, 0.02), 0.045);
             vec3 clampedSec = clamp(secCol, domCol - vec3(eps), domCol + vec3(eps));
-            float secWeight = min(blendT, 1.0 - blendT) * trust;
+            float secWeight = min(blendT, 1.0 - blendT) * trust * agree;
 
             vec3 outCol = mix(domCol, clampedSec, secWeight);
             if (uLutMix > 0.001) {
