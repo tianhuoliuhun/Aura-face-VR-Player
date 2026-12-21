@@ -339,8 +339,11 @@ internal object StereoMonoParallaxShaders {
             vec3 gSample = texture2D(uGuideTex, uv).rgb;
             vec3 cd = gSample - gCenter;
             float colorDist2 = dot(cd, cd);
-            float rangeW = exp(-colorDist2 * 38.0);
-            float confW = max(sampleMv.a, 0.02);
+            // Relaxed range weight so high-contrast thin features (escalator LED strips,
+            // dark handrails next to bright walls) share one smooth disparity field
+            // instead of bending apart into wavy lines.
+            float rangeW = exp(-colorDist2 * 6.0);
+            float confW = max(sampleMv.a, 0.08);
             float w = spatialW * rangeW * confW;
             sumMv += sampleMv * w;
             sumW += w;
@@ -432,12 +435,24 @@ internal object StereoMonoParallaxShaders {
             float geomShift = shift * gain * scale;
             float blendT = clamp(0.5 + 0.5 * shift * scale, 0.0, 1.0);
 
-            vec4 mvLRs = texture2D(uTexMvLR, eyeUv);
+            // Wide low-pass sample of disparity field keeps straight lines rigid (no wavy kinks)
+            vec2 sp = uFieldTexel * 3.0;
+            vec4 lrC = texture2D(uTexMvLR, eyeUv);
+            vec4 lr0 = texture2D(uTexMvLR, clamp(eyeUv + vec2( sp.x, 0.0), vec2(0.001), vec2(0.999)));
+            vec4 lr1 = texture2D(uTexMvLR, clamp(eyeUv + vec2(-sp.x, 0.0), vec2(0.001), vec2(0.999)));
+            vec4 lr2 = texture2D(uTexMvLR, clamp(eyeUv + vec2(0.0,  sp.y), vec2(0.001), vec2(0.999)));
+            vec4 lr3 = texture2D(uTexMvLR, clamp(eyeUv + vec2(0.0, -sp.y), vec2(0.001), vec2(0.999)));
+            vec4 mvLRs = lrC * 0.36 + (lr0 + lr1 + lr2 + lr3) * 0.16;
             float dxLR = decodeMv(mvLRs).x;
 
-            // Coordinate-aligned Left-Right consistency check
+            // Coordinate-aligned Left-Right consistency check (also smoothed)
             vec2 rlUv = clamp(eyeUv + vec2(dxLR * uWorkTexel.x, 0.0), vec2(0.001, 0.001), vec2(0.999, 0.999));
-            vec4 mvRLs = texture2D(uTexMvRL, rlUv);
+            vec4 rlC = texture2D(uTexMvRL, rlUv);
+            vec4 rl0 = texture2D(uTexMvRL, clamp(rlUv + vec2( sp.x, 0.0), vec2(0.001), vec2(0.999)));
+            vec4 rl1 = texture2D(uTexMvRL, clamp(rlUv + vec2(-sp.x, 0.0), vec2(0.001), vec2(0.999)));
+            vec4 rl2 = texture2D(uTexMvRL, clamp(rlUv + vec2(0.0,  sp.y), vec2(0.001), vec2(0.999)));
+            vec4 rl3 = texture2D(uTexMvRL, clamp(rlUv + vec2(0.0, -sp.y), vec2(0.001), vec2(0.999)));
+            vec4 mvRLs = rlC * 0.36 + (rl0 + rl1 + rl2 + rl3) * 0.16;
             float dxRL = decodeMv(mvRLs).x;
             float lrcErr = abs(dxLR + dxRL);
             float conf = min(mvLRs.a, mvRLs.a);
@@ -454,23 +469,17 @@ internal object StereoMonoParallaxShaders {
                 return;
             }
 
-            float safeLimit = uMaxDispX * 0.55;
+            float safeLimit = uMaxDispX * 0.50;
 
-            // 1. Disparity-jump damping: stop rubber-band tearing along sharp silhouettes
-            float dxL = decodeMv(texture2D(uTexMvLR, clamp(eyeUv - vec2(uFieldTexel.x, 0.0), vec2(0.001), vec2(0.999)))).x;
-            float dxR = decodeMv(texture2D(uTexMvLR, clamp(eyeUv + vec2(uFieldTexel.x, 0.0), vec2(0.001), vec2(0.999)))).x;
-            float gradX = abs(dxR - dxL);
-            float edgeDamp = 1.0 - smoothstep(1.5, 4.5, gradX);
-
-            // 2. Wide-angle FOV taper: VR180 outer edges already carry lens distortion,
-            // so smoothly taper extra parallax toward 0 near horizontal/vertical borders.
-            float fovX = 1.0 - smoothstep(0.24, 0.48, abs(eyeUv.x - 0.5));
-            float fovY = 1.0 - smoothstep(0.32, 0.49, abs(eyeUv.y - 0.5));
+            // Smooth low-frequency FOV taper near wide-angle VR180 borders
+            float fovX = 1.0 - smoothstep(0.22, 0.48, abs(eyeUv.x - 0.5));
+            float fovY = 1.0 - smoothstep(0.30, 0.49, abs(eyeUv.y - 0.5));
             float fovWeight = fovX * fovY;
 
-            // 3. Kill bad warp on failed LRC / occlusion pixels instead of dragging them
-            float geomGate = smoothstep(0.08, 0.40, conf) * lrc * edgeDamp * fovWeight;
-            float dx = clamp((dxLR - dxRL) * 0.5, -safeLimit, safeLimit) * geomGate;
+            // CRITICAL: Do NOT modulate dx by high-frequency per-pixel conf/lrc/edgeDamp;
+            // that bends straight lines (escalator rails, light strips) into wavy curves.
+            // Use the smoothed disparity field directly and keep trust for color blending only.
+            float dx = clamp((dxLR - dxRL) * 0.5, -safeLimit, safeLimit) * fovWeight;
             vec2 mv = vec2(dx, 0.0);
 
             vec2 uvL = eyeUv - mv * (0.5 + 0.5 * geomShift) * uWorkTexel;
