@@ -1136,6 +1136,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // 恢复原状，并持有上一帧结果的引用。
         // 互斥保护：VR180 单目主观 3D 视差激活时，跳过 MEMC/SGSR/FSR/美颜等 8K 离屏拷贝链，
         // 保证骁龙 865 上 8K60 零拷贝流畅渲染。
+        /* 暂时下线 / 移至远期规划：裸眼 VR180 单目主观 3D 视差（待端侧 AI 深度或离线 depth.mp4 就绪后恢复）
         val stereoMonoActive = StereoMonoParallaxMath.isActiveFor(
             enabled = stereoMonoParallaxEnabled,
             projectionMode = projectionMode,
@@ -1227,6 +1228,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 return
             }
         }
+        */
         val enhanceTexId = runVideoEnhance(newVideoFrameThisFrame)
 
         /* 暂时下线去马赛克功能

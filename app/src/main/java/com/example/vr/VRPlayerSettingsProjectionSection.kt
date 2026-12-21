@@ -742,7 +742,7 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     )
 }
 
-/** 区块：裸眼 VR180 双目 → 单目主观视角 + 3D 视差 */
+/* 暂时下线 / 移至远期规划：裸眼 VR180 双目 → 单目主观视角 + 3D 视差（待端侧 AI 深度或离线 depth.mp4 就绪后恢复）
 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(
         text = stringResource(R.string.stereo_mono_parallax_section),
@@ -1064,5 +1064,6 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         }
     }
 }
+*/
 
 }
