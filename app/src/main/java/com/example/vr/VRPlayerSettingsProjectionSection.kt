@@ -90,6 +90,16 @@ internal fun PlayerSettingsProjectionSection(
     onStereoMonoScene3DMeshChange: (Boolean) -> Unit = {},
     stereoMonoOrbitPreset: StereoMonoOrbitPreset = StereoMonoOrbitPreset.FRONT,
     onStereoMonoOrbitPresetChange: (StereoMonoOrbitPreset) -> Unit = {},
+    stereoMonoOrbitYawOffsetDeg: Float = 0f,
+    onStereoMonoOrbitYawOffsetDegChange: (Float) -> Unit = {},
+    stereoMonoOrbitPitchOffsetDeg: Float = 0f,
+    onStereoMonoOrbitPitchOffsetDegChange: (Float) -> Unit = {},
+    stereoMonoOrbitPosX: Float = 0f,
+    onStereoMonoOrbitPosXChange: (Float) -> Unit = {},
+    stereoMonoOrbitPosY: Float = 0f,
+    onStereoMonoOrbitPosYChange: (Float) -> Unit = {},
+    stereoMonoOrbitDistOffset: Float = 0f,
+    onStereoMonoOrbitDistOffsetChange: (Float) -> Unit = {},
     stereoMonoManualEyeShift: Float = 0.5f,
     onStereoMonoManualEyeShiftChange: (Float) -> Unit = {},
     onKeepUiAlight: () -> Unit,
@@ -876,63 +886,145 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ),
             modifier = Modifier.height(26.dp)
         )
-        ExperimentalSwitchRow(
-            title = stringResource(R.string.stereo_mono_scene_3d_title),
-            desc = stringResource(R.string.stereo_mono_scene_3d_desc),
-            checked = isStereoMonoScene3DMesh,
-            onChanged = {
-                onStereoMonoScene3DMeshChange(it)
-                renderer?.stereoMonoScene3DMesh = it
-                onKeepUiAlight()
-            },
-            accentColor = accentColor,
-            accentOnColor = accentOnColor,
-        )
-        if (isStereoMonoScene3DMesh) {
-            Text(stringResource(R.string.stereo_mono_orbit_title), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                StereoMonoOrbitPreset.entries.forEach { preset ->
-                    val isSelected = stereoMonoOrbitPreset == preset
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(28.dp)
-                            .background(
-                                if (isSelected) accentColor else Color.White.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(6.dp)
-                            )
-                            .clickable {
-                                onStereoMonoOrbitPresetChange(preset)
-                                renderer?.stereoMonoOrbitPreset = preset
-                                onKeepUiAlight()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(preset.labelRes),
-                            color = if (isSelected) accentOnColor else Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
+        // 仅保留真 3D 网格 + 轨道相机（原 2D 像素横移搬运开关已按需求隐藏停用）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(stringResource(R.string.stereo_mono_orbit_title), color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp)
+            Text(
+                text = stringResource(R.string.stereo_mono_orbit_reset),
+                color = accentColor,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clickable {
+                        onStereoMonoOrbitYawOffsetDegChange(0f)
+                        onStereoMonoOrbitPitchOffsetDegChange(0f)
+                        onStereoMonoOrbitPosXChange(0f)
+                        onStereoMonoOrbitPosYChange(0f)
+                        onStereoMonoOrbitDistOffsetChange(0f)
+                        renderer?.stereoMonoOrbitYawOffsetDeg = 0f
+                        renderer?.stereoMonoOrbitPitchOffsetDeg = 0f
+                        renderer?.stereoMonoOrbitPosX = 0f
+                        renderer?.stereoMonoOrbitPosY = 0f
+                        renderer?.stereoMonoOrbitDistOffset = 0f
+                        onKeepUiAlight()
                     }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            StereoMonoOrbitPreset.entries.forEach { preset ->
+                val isSelected = stereoMonoOrbitPreset == preset
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(28.dp)
+                        .background(
+                            if (isSelected) accentColor else Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .clickable {
+                            onStereoMonoOrbitPresetChange(preset)
+                            renderer?.stereoMonoOrbitPreset = preset
+                            renderer?.stereoMonoOrbitYawOffsetDeg = 0f
+                            renderer?.stereoMonoOrbitPitchOffsetDeg = 0f
+                            renderer?.stereoMonoOrbitPosX = 0f
+                            renderer?.stereoMonoOrbitPosY = 0f
+                            renderer?.stereoMonoOrbitDistOffset = 0f
+                            onKeepUiAlight()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(preset.labelRes),
+                        color = if (isSelected) accentOnColor else Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
                 }
             }
         }
-        ExperimentalSwitchRow(
-            title = stringResource(R.string.stereo_mono_rectilinear_title),
-            desc = stringResource(R.string.stereo_mono_rectilinear_desc),
-            checked = isStereoMonoRectilinear,
-            onChanged = {
-                onStereoMonoRectilinearChange(it)
-                renderer?.stereoMonoRectilinear = it
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.stereo_mono_orbit_yaw), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            Text("%.0f°".format(stereoMonoOrbitYawOffsetDeg), color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = stereoMonoOrbitYawOffsetDeg,
+            onValueChange = {
+                onStereoMonoOrbitYawOffsetDegChange(it)
+                renderer?.stereoMonoOrbitYawOffsetDeg = it
                 onKeepUiAlight()
             },
-            accentColor = accentColor,
-            accentOnColor = accentOnColor,
+            valueRange = -45f..45f,
+            colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor, inactiveTrackColor = Color.White.copy(alpha = 0.1f)),
+            modifier = Modifier.height(26.dp)
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.stereo_mono_orbit_pitch), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            Text("%.0f°".format(stereoMonoOrbitPitchOffsetDeg), color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = stereoMonoOrbitPitchOffsetDeg,
+            onValueChange = {
+                onStereoMonoOrbitPitchOffsetDegChange(it)
+                renderer?.stereoMonoOrbitPitchOffsetDeg = it
+                onKeepUiAlight()
+            },
+            valueRange = -30f..30f,
+            colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor, inactiveTrackColor = Color.White.copy(alpha = 0.1f)),
+            modifier = Modifier.height(26.dp)
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.stereo_mono_orbit_pos_x), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            Text("%.2fm".format(stereoMonoOrbitPosX), color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = stereoMonoOrbitPosX,
+            onValueChange = {
+                onStereoMonoOrbitPosXChange(it)
+                renderer?.stereoMonoOrbitPosX = it
+                onKeepUiAlight()
+            },
+            valueRange = -1.2f..1.2f,
+            colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor, inactiveTrackColor = Color.White.copy(alpha = 0.1f)),
+            modifier = Modifier.height(26.dp)
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.stereo_mono_orbit_pos_y), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            Text("%.2fm".format(stereoMonoOrbitPosY), color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = stereoMonoOrbitPosY,
+            onValueChange = {
+                onStereoMonoOrbitPosYChange(it)
+                renderer?.stereoMonoOrbitPosY = it
+                onKeepUiAlight()
+            },
+            valueRange = -0.8f..0.8f,
+            colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor, inactiveTrackColor = Color.White.copy(alpha = 0.1f)),
+            modifier = Modifier.height(26.dp)
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.stereo_mono_orbit_dist), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            Text("%.2fm".format(stereoMonoOrbitDistOffset), color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = stereoMonoOrbitDistOffset,
+            onValueChange = {
+                onStereoMonoOrbitDistOffsetChange(it)
+                renderer?.stereoMonoOrbitDistOffset = it
+                onKeepUiAlight()
+            },
+            valueRange = -1.4f..1.8f,
+            colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor, inactiveTrackColor = Color.White.copy(alpha = 0.1f)),
+            modifier = Modifier.height(26.dp)
         )
         ExperimentalSwitchRow(
             title = stringResource(R.string.stereo_mono_debug_view),

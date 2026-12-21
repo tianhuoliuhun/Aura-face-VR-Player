@@ -1218,4 +1218,10 @@
     <string name="stereo_mono_orbit_left">左 25°</string>
     <string name="stereo_mono_orbit_right">右 25°</string>
     <string name="stereo_mono_orbit_closeup">特写</string>
+    <string name="stereo_mono_orbit_reset">重置视角</string>
+    <string name="stereo_mono_orbit_yaw">水平旋转 (Yaw)</string>
+    <string name="stereo_mono_orbit_pitch">垂直俯仰 (Pitch)</string>
+    <string name="stereo_mono_orbit_pos_x">相机左右位置 (X)</string>
+    <string name="stereo_mono_orbit_pos_y">相机上下位置 (Y)</string>
+    <string name="stereo_mono_orbit_dist">相机前后距离 (Z)</string>
 </resources>

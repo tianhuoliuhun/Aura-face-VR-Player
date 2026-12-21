@@ -123,6 +123,14 @@ data class StereoMonoParallaxConfig(
     val scene3DMeshMode: Boolean = true,
     /** 3D 网格轨道相机预设视角 */
     val orbitPreset: StereoMonoOrbitPreset = StereoMonoOrbitPreset.FRONT,
+    /** 手动轨道视角偏移（度） */
+    val orbitYawOffsetDeg: Float = 0f,
+    val orbitPitchOffsetDeg: Float = 0f,
+    /** 手动相机位置偏移（米） */
+    val orbitPosX: Float = 0f,
+    val orbitPosY: Float = 0f,
+    /** 手动相机前后距离偏移（负=靠近，正=拉远） */
+    val orbitDistOffset: Float = 0f,
     val workSize: Int = quality.workSize,
     val blockSize: Int = quality.blockSize,
     val maxDispX: Float = quality.maxDispX,

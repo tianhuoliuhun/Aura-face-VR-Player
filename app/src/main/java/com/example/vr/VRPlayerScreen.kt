@@ -468,6 +468,11 @@ fun VRPlayerScreen(
             else StereoMonoOrbitPreset.FRONT
         )
     }
+    var stereoMonoOrbitYawOffsetDeg by remember { mutableFloatStateOf(0f) }
+    var stereoMonoOrbitPitchOffsetDeg by remember { mutableFloatStateOf(0f) }
+    var stereoMonoOrbitPosX by remember { mutableFloatStateOf(0f) }
+    var stereoMonoOrbitPosY by remember { mutableFloatStateOf(0f) }
+    var stereoMonoOrbitDistOffset by remember { mutableFloatStateOf(0f) }
     var stereoMonoManualEyeShift by remember { mutableFloatStateOf(0.5f) }
     var vrCinemaScale by remember {
         mutableFloatStateOf(
@@ -3362,6 +3367,11 @@ fun VRPlayerScreen(
         isStereoMonoRectilinear,
         isStereoMonoScene3DMesh,
         stereoMonoOrbitPreset,
+        stereoMonoOrbitYawOffsetDeg,
+        stereoMonoOrbitPitchOffsetDeg,
+        stereoMonoOrbitPosX,
+        stereoMonoOrbitPosY,
+        stereoMonoOrbitDistOffset,
         stereoMonoManualEyeShift,
     ) {
         currentGlSurfaceView?.renderer?.let { r ->
@@ -3374,6 +3384,11 @@ fun VRPlayerScreen(
             r.stereoMonoRectilinear = isStereoMonoRectilinear
             r.stereoMonoScene3DMesh = isStereoMonoScene3DMesh
             r.stereoMonoOrbitPreset = stereoMonoOrbitPreset
+            r.stereoMonoOrbitYawOffsetDeg = stereoMonoOrbitYawOffsetDeg
+            r.stereoMonoOrbitPitchOffsetDeg = stereoMonoOrbitPitchOffsetDeg
+            r.stereoMonoOrbitPosX = stereoMonoOrbitPosX
+            r.stereoMonoOrbitPosY = stereoMonoOrbitPosY
+            r.stereoMonoOrbitDistOffset = stereoMonoOrbitDistOffset
             r.stereoMonoManualEyeShift = stereoMonoManualEyeShift
         }
     }
@@ -4466,7 +4481,24 @@ fun VRPlayerScreen(
                     isStereoMonoScene3DMesh = isStereoMonoScene3DMesh,
                     onStereoMonoScene3DMeshChange = { isStereoMonoScene3DMesh = it },
                     stereoMonoOrbitPreset = stereoMonoOrbitPreset,
-                    onStereoMonoOrbitPresetChange = { stereoMonoOrbitPreset = it },
+                    onStereoMonoOrbitPresetChange = {
+                        stereoMonoOrbitPreset = it
+                        stereoMonoOrbitYawOffsetDeg = 0f
+                        stereoMonoOrbitPitchOffsetDeg = 0f
+                        stereoMonoOrbitPosX = 0f
+                        stereoMonoOrbitPosY = 0f
+                        stereoMonoOrbitDistOffset = 0f
+                    },
+                    stereoMonoOrbitYawOffsetDeg = stereoMonoOrbitYawOffsetDeg,
+                    onStereoMonoOrbitYawOffsetDegChange = { stereoMonoOrbitYawOffsetDeg = it },
+                    stereoMonoOrbitPitchOffsetDeg = stereoMonoOrbitPitchOffsetDeg,
+                    onStereoMonoOrbitPitchOffsetDegChange = { stereoMonoOrbitPitchOffsetDeg = it },
+                    stereoMonoOrbitPosX = stereoMonoOrbitPosX,
+                    onStereoMonoOrbitPosXChange = { stereoMonoOrbitPosX = it },
+                    stereoMonoOrbitPosY = stereoMonoOrbitPosY,
+                    onStereoMonoOrbitPosYChange = { stereoMonoOrbitPosY = it },
+                    stereoMonoOrbitDistOffset = stereoMonoOrbitDistOffset,
+                    onStereoMonoOrbitDistOffsetChange = { stereoMonoOrbitDistOffset = it },
                     stereoMonoManualEyeShift = stereoMonoManualEyeShift,
                     onStereoMonoManualEyeShiftChange = { stereoMonoManualEyeShift = it },
                     onKeepUiAlight = { keepUiAlight() },

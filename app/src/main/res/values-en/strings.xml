@@ -1217,4 +1217,10 @@
     <string name="stereo_mono_orbit_left">Left 25°</string>
     <string name="stereo_mono_orbit_right">Right 25°</string>
     <string name="stereo_mono_orbit_closeup">Close-up</string>
+    <string name="stereo_mono_orbit_reset">Reset Camera</string>
+    <string name="stereo_mono_orbit_yaw">Orbit Yaw</string>
+    <string name="stereo_mono_orbit_pitch">Orbit Pitch</string>
+    <string name="stereo_mono_orbit_pos_x">Camera Position X</string>
+    <string name="stereo_mono_orbit_pos_y">Camera Position Y</string>
+    <string name="stereo_mono_orbit_dist">Camera Distance (Z)</string>
 </resources>

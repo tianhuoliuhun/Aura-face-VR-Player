@@ -79,6 +79,11 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     @Volatile var stereoMonoRectilinear: Boolean = true
     @Volatile var stereoMonoScene3DMesh: Boolean = true
     @Volatile var stereoMonoOrbitPreset: StereoMonoOrbitPreset = StereoMonoOrbitPreset.FRONT
+    @Volatile var stereoMonoOrbitYawOffsetDeg: Float = 0f
+    @Volatile var stereoMonoOrbitPitchOffsetDeg: Float = 0f
+    @Volatile var stereoMonoOrbitPosX: Float = 0f
+    @Volatile var stereoMonoOrbitPosY: Float = 0f
+    @Volatile var stereoMonoOrbitDistOffset: Float = 0f
     /** Step 2 预留插件口：外部 AI 深度 / 离线 depth.mp4 提供者（null 时使用内置视差场） */
     @Volatile var externalDepthProvider: StereoMonoDepthProvider? = null
     @Volatile var stereoMonoManualEyeShift: Float = 0.5f
@@ -1184,6 +1189,11 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                         rectilinearMode = stereoMonoRectilinear,
                         scene3DMeshMode = stereoMonoScene3DMesh,
                         orbitPreset = stereoMonoOrbitPreset,
+                        orbitYawOffsetDeg = stereoMonoOrbitYawOffsetDeg,
+                        orbitPitchOffsetDeg = stereoMonoOrbitPitchOffsetDeg,
+                        orbitPosX = stereoMonoOrbitPosX,
+                        orbitPosY = stereoMonoOrbitPosY,
+                        orbitDistOffset = stereoMonoOrbitDistOffset,
                     ),
                     videoTexId = videoTextureId,
                     stMatrix = stereoMonoStMatrix,
