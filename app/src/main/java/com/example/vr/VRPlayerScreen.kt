@@ -457,6 +457,17 @@ fun VRPlayerScreen(
             if (isMemoryModeEnabled) prefs.getBoolean("stereo_mono_rectilinear", true) else true
         )
     }
+    var isStereoMonoScene3DMesh by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) prefs.getBoolean("stereo_mono_scene_3d_mesh", true) else true
+        )
+    }
+    var stereoMonoOrbitPreset by remember {
+        mutableStateOf(
+            if (isMemoryModeEnabled) StereoMonoOrbitPreset.fromId(prefs.getString("stereo_mono_orbit_preset", null))
+            else StereoMonoOrbitPreset.FRONT
+        )
+    }
     var stereoMonoManualEyeShift by remember { mutableFloatStateOf(0.5f) }
     var vrCinemaScale by remember {
         mutableFloatStateOf(
@@ -1508,6 +1519,8 @@ fun VRPlayerScreen(
                 putFloat("stereo_mono_parallax_strength", stereoMonoParallaxStrength)
                 putFloat("stereo_mono_parallax_gain", stereoMonoParallaxGain)
                 putBoolean("stereo_mono_rectilinear", isStereoMonoRectilinear)
+                putBoolean("stereo_mono_scene_3d_mesh", isStereoMonoScene3DMesh)
+                putString("stereo_mono_orbit_preset", stereoMonoOrbitPreset.id)
                 putInt("seek_forward_step", seekForwardStep)
                 putInt("seek_backward_step", seekBackwardStep)
                 putFloat("floating_ball_speed", floatingBallSpeed)
@@ -1616,6 +1629,8 @@ fun VRPlayerScreen(
                 remove("stereo_mono_parallax_strength")
                 remove("stereo_mono_parallax_gain")
                 remove("stereo_mono_rectilinear")
+                remove("stereo_mono_scene_3d_mesh")
+                remove("stereo_mono_orbit_preset")
                 // v2.6.7：补齐快进/后退球开关与步长（与上面同批漏掉的另外 4 个 key）
                 remove("is_seek_forward_ball_enabled")
                 remove("is_seek_backward_ball_enabled")
@@ -3345,6 +3360,8 @@ fun VRPlayerScreen(
         stereoMonoParallaxGain,
         isStereoMonoDebugView,
         isStereoMonoRectilinear,
+        isStereoMonoScene3DMesh,
+        stereoMonoOrbitPreset,
         stereoMonoManualEyeShift,
     ) {
         currentGlSurfaceView?.renderer?.let { r ->
@@ -3355,6 +3372,8 @@ fun VRPlayerScreen(
             r.stereoMonoParallaxGain = stereoMonoParallaxGain
             r.stereoMonoDebugDisparityView = isStereoMonoDebugView
             r.stereoMonoRectilinear = isStereoMonoRectilinear
+            r.stereoMonoScene3DMesh = isStereoMonoScene3DMesh
+            r.stereoMonoOrbitPreset = stereoMonoOrbitPreset
             r.stereoMonoManualEyeShift = stereoMonoManualEyeShift
         }
     }
@@ -4444,6 +4463,10 @@ fun VRPlayerScreen(
                     onStereoMonoDebugViewChange = { isStereoMonoDebugView = it },
                     isStereoMonoRectilinear = isStereoMonoRectilinear,
                     onStereoMonoRectilinearChange = { isStereoMonoRectilinear = it },
+                    isStereoMonoScene3DMesh = isStereoMonoScene3DMesh,
+                    onStereoMonoScene3DMeshChange = { isStereoMonoScene3DMesh = it },
+                    stereoMonoOrbitPreset = stereoMonoOrbitPreset,
+                    onStereoMonoOrbitPresetChange = { stereoMonoOrbitPreset = it },
                     stereoMonoManualEyeShift = stereoMonoManualEyeShift,
                     onStereoMonoManualEyeShiftChange = { stereoMonoManualEyeShift = it },
                     onKeepUiAlight = { keepUiAlight() },

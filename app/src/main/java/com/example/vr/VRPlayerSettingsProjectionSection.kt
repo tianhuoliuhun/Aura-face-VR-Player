@@ -86,6 +86,10 @@ internal fun PlayerSettingsProjectionSection(
     onStereoMonoDebugViewChange: (Boolean) -> Unit = {},
     isStereoMonoRectilinear: Boolean = true,
     onStereoMonoRectilinearChange: (Boolean) -> Unit = {},
+    isStereoMonoScene3DMesh: Boolean = true,
+    onStereoMonoScene3DMeshChange: (Boolean) -> Unit = {},
+    stereoMonoOrbitPreset: StereoMonoOrbitPreset = StereoMonoOrbitPreset.FRONT,
+    onStereoMonoOrbitPresetChange: (StereoMonoOrbitPreset) -> Unit = {},
     stereoMonoManualEyeShift: Float = 0.5f,
     onStereoMonoManualEyeShiftChange: (Float) -> Unit = {},
     onKeepUiAlight: () -> Unit,
@@ -872,6 +876,52 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ),
             modifier = Modifier.height(26.dp)
         )
+        ExperimentalSwitchRow(
+            title = stringResource(R.string.stereo_mono_scene_3d_title),
+            desc = stringResource(R.string.stereo_mono_scene_3d_desc),
+            checked = isStereoMonoScene3DMesh,
+            onChanged = {
+                onStereoMonoScene3DMeshChange(it)
+                renderer?.stereoMonoScene3DMesh = it
+                onKeepUiAlight()
+            },
+            accentColor = accentColor,
+            accentOnColor = accentOnColor,
+        )
+        if (isStereoMonoScene3DMesh) {
+            Text(stringResource(R.string.stereo_mono_orbit_title), color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StereoMonoOrbitPreset.entries.forEach { preset ->
+                    val isSelected = stereoMonoOrbitPreset == preset
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(28.dp)
+                            .background(
+                                if (isSelected) accentColor else Color.White.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .clickable {
+                                onStereoMonoOrbitPresetChange(preset)
+                                renderer?.stereoMonoOrbitPreset = preset
+                                onKeepUiAlight()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(preset.labelRes),
+                            color = if (isSelected) accentOnColor else Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
         ExperimentalSwitchRow(
             title = stringResource(R.string.stereo_mono_rectilinear_title),
             desc = stringResource(R.string.stereo_mono_rectilinear_desc),

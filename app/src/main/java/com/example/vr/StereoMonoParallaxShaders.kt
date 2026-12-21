@@ -576,4 +576,133 @@ internal object StereoMonoParallaxShaders {
             gl_FragColor = vec4(outCol, 1.0);
         }
     """
+
+    /**
+     * Step 1 全场景真 3D 网格顶点着色器（Mimic 同款思路：网格顶点位移 + Orbit 轨道相机）。
+     *
+     * 深度来源统一走 `uDepthTex`：
+     * - `uDepthDecodeMode == 0.0`：内置 AD-Census + PatchMatch 视差场（`R` 以 `0.5` 为零视差中心）；
+     * - `uDepthDecodeMode == 1.0`：Step 2 外部 AI / 离线归一化逆深度（`R` in `[0, 1]`，越大越近）。
+     */
+    const val SCENE_3D_MESH_VS = """
+        attribute vec2 aGridUv;
+        uniform mat4 uMVPMatrix;
+        uniform sampler2D uDepthTex;
+        uniform vec2 uFieldTexel;
+        uniform float uDepthDecodeMode;
+        uniform float uDepthStrength;
+        uniform float uZNear;
+        uniform float uZFar;
+        uniform float uFovSpanX;
+        uniform float uFovSpanY;
+        varying vec2 vUv;
+        varying float vDepth;
+
+        float decodeInvDepth(vec2 uv) {
+            vec2 safe = clamp(uv, vec2(0.002), vec2(0.998));
+            float rawR = texture2D(uDepthTex, safe).r;
+            if (uDepthDecodeMode > 0.5) {
+                return clamp(rawR, 0.0, 1.0);
+            }
+            float dispNorm = abs(rawR * 2.0 - 1.0);
+            return clamp(dispNorm * 1.8, 0.0, 1.0);
+        }
+
+        void main() {
+            vUv = aGridUv;
+
+            // Smooth 5-tap cross fetch keeps the 3D mesh sculpture-smooth (zero noisy spikes)
+            vec2 sp = uFieldTexel * 2.5;
+            float dC = decodeInvDepth(aGridUv);
+            float d0 = decodeInvDepth(aGridUv + vec2( sp.x, 0.0));
+            float d1 = decodeInvDepth(aGridUv + vec2(-sp.x, 0.0));
+            float d2 = decodeInvDepth(aGridUv + vec2(0.0,  sp.y));
+            float d3 = decodeInvDepth(aGridUv + vec2(0.0, -sp.y));
+            float invD = dC * 0.36 + (d0 + d1 + d2 + d3) * 0.16;
+
+            // Gentle falloff near the mesh border so the outer shell sits solidly anchored
+            float ex = 1.0 - smoothstep(0.32, 0.50, abs(aGridUv.x - 0.5));
+            float ey = 1.0 - smoothstep(0.34, 0.50, abs(aGridUv.y - 0.5));
+            float relief = clamp(invD * uDepthStrength * ex * ey, 0.0, 1.0);
+            vDepth = relief;
+
+            // Map single-eye UV onto a front-facing curved Half-ERP shell
+            float lon = (aGridUv.x - 0.5) * uFovSpanX;
+            float lat = (0.5 - aGridUv.y) * uFovSpanY;
+            vec3 rayDir = vec3(
+                sin(lon) * cos(lat),
+                sin(lat),
+                -cos(lon) * cos(lat)
+            );
+
+            // Displace vertices inward in 3D space: near objects push forward toward the camera
+            float radius = mix(uZFar, uZNear, relief);
+            vec3 worldPos = rayDir * radius;
+            gl_Position = uMVPMatrix * vec4(worldPos, 1.0);
+        }
+    """
+
+    /**
+     * Step 1 全场景真 3D 网格片元着色器：
+     * 直接采样单只锐利 8K OES 眼图（数学上 0% 双影重影），支持轻量 3D LUT 与调试深度热力图。
+     */
+    const val SCENE_3D_MESH_FS = """
+        #extension GL_OES_EGL_image_external : require
+        precision highp float;
+        varying vec2 vUv;
+        varying float vDepth;
+        uniform samplerExternalOES uSbs;
+        uniform mat4 uSTMatrix;
+        uniform sampler2D uLutTexture;
+        uniform float uLutMix;
+        uniform float uSwapEyes;
+        uniform float uUseRightEye;
+        uniform float uDebugView;
+        uniform int uIsMirrored;
+
+        vec3 applyLut3D(vec3 color) {
+            const float SIZE = 64.0;
+            const float GRID = 8.0;
+            float scale = (SIZE - 1.0) / SIZE;
+            float offset = 0.5 / SIZE;
+            vec3 c = clamp(color, 0.0, 1.0) * scale + offset;
+            float slice = floor(c.b * (SIZE - 1.0));
+            float frac = c.b * (SIZE - 1.0) - slice;
+            float row = floor(slice / GRID);
+            float col = mod(slice, GRID);
+            vec2 uv = vec2((col + c.r) / GRID, (row + c.g) / GRID);
+            float slice2 = min(slice + 1.0, SIZE - 1.0);
+            float row2 = floor(slice2 / GRID);
+            float col2 = mod(slice2, GRID);
+            vec2 uv2 = vec2((col2 + c.r) / GRID, (row2 + c.g) / GRID);
+            vec3 lut0 = texture2D(uLutTexture, uv).rgb;
+            vec3 lut1 = texture2D(uLutTexture, uv2).rgb;
+            return mix(lut0, lut1, frac);
+        }
+
+        void main() {
+            if (uDebugView > 0.5) {
+                gl_FragColor = vec4(vDepth, vDepth * 0.85, 1.0 - vDepth, 1.0);
+                return;
+            }
+
+            vec2 eyeUv = vec2((uIsMirrored == 1) ? vUv.x : (1.0 - vUv.x), vUv.y);
+            vec2 safe = clamp(eyeUv, vec2(0.001, 0.001), vec2(0.999, 0.999));
+            float eye = abs(uUseRightEye - uSwapEyes);
+            vec2 sbsUv = vec2(eye * 0.5 + safe.x * 0.5, 1.0 - safe.y);
+            vec2 oesUv = (uSTMatrix * vec4(sbsUv, 0.0, 1.0)).xy;
+
+            vec3 col = texture2D(uSbs, oesUv).rgb;
+            if (uLutMix > 0.001) {
+                col = mix(col, applyLut3D(col), clamp(uLutMix, 0.0, 1.0));
+            }
+
+            // Soft vignette fade at the outer edge of the 3D shell
+            float vx = 1.0 - smoothstep(0.42, 0.50, abs(vUv.x - 0.5));
+            float vy = 1.0 - smoothstep(0.43, 0.50, abs(vUv.y - 0.5));
+            float vig = vx * vy;
+            vec3 bg = vec3(0.04, 0.05, 0.07);
+            gl_FragColor = vec4(mix(bg, col, vig), 1.0);
+        }
+    """
 }

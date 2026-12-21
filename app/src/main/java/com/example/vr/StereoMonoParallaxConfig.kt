@@ -119,6 +119,10 @@ data class StereoMonoParallaxConfig(
     val debugDisparityView: Boolean = false,
     /** 直线透视平视窗（Rectilinear）：消除 180° 广角球面弯曲，所有直线保持笔直 */
     val rectilinearMode: Boolean = true,
+    /** 真 3D 网格 + 单眼 8K 贴图 + Orbit 轨道相机模式（Mimic 同款，0% 双影重影） */
+    val scene3DMeshMode: Boolean = true,
+    /** 3D 网格轨道相机预设视角 */
+    val orbitPreset: StereoMonoOrbitPreset = StereoMonoOrbitPreset.FRONT,
     val workSize: Int = quality.workSize,
     val blockSize: Int = quality.blockSize,
     val maxDispX: Float = quality.maxDispX,

@@ -2,7 +2,10 @@ package com.example.vr
 
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
+import android.opengl.Matrix
 import android.util.Log
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
 /**
@@ -66,6 +69,28 @@ internal class VRGLStereoMonoParallax(
     private var rrGainLoc = -1; private var rrDebugLoc = -1
     private var rrOccLoc = -1; private var rrSwapLoc = -1; private var rrMirrorLoc = -1
 
+    // Step 1: 全场景真 3D 网格 + Orbit 轨道相机（Mimic 模式，支持 Step 2 外部深度直插）
+    private var pMesh3D = 0
+    private var m3UvLoc = -1; private var m3MvpLoc = -1
+    private var m3DepthLoc = -1; private var m3FieldTexelLoc = -1
+    private var m3DecodeModeLoc = -1; private var m3DepthStrengthLoc = -1
+    private var m3ZNearLoc = -1; private var m3ZFarLoc = -1
+    private var m3FovSpanXLoc = -1; private var m3FovSpanYLoc = -1
+    private var m3SbsLoc = -1; private var m3StMatLoc = -1
+    private var m3LutTexLoc = -1; private var m3LutMixLoc = -1
+    private var m3SwapLoc = -1; private var m3UseRightLoc = -1
+    private var m3DebugLoc = -1; private var m3MirrorLoc = -1
+
+    private var meshUvBuf: FloatBuffer? = null
+    private var meshVertexCount = 0
+    private val orbitViewMat = FloatArray(16)
+    private val orbitProjMat = FloatArray(16)
+    private val orbitMvpMat = FloatArray(16)
+    private var curOrbitYaw = 0f
+    private var curOrbitPitch = 0f
+    private var curOrbitDist = 2.2f
+    private var curOrbitFov = 62f
+
     private var pingIdx = 0
     private var needsFullReset = true
     private var lastWorkSize = -1
@@ -94,6 +119,7 @@ internal class VRGLStereoMonoParallax(
         pEma = 0
         pRender = 0
         pRenderRect = 0
+        pMesh3D = 0
         lastWorkSize = -1
         lastFieldSize = -1
         invalidateHistory()
@@ -106,13 +132,14 @@ internal class VRGLStereoMonoParallax(
         if (pEma != 0) { GLES20.glDeleteProgram(pEma); pEma = 0 }
         if (pRender != 0) { GLES20.glDeleteProgram(pRender); pRender = 0 }
         if (pRenderRect != 0) { GLES20.glDeleteProgram(pRenderRect); pRenderRect = 0 }
+        if (pMesh3D != 0) { GLES20.glDeleteProgram(pMesh3D); pMesh3D = 0 }
         lastWorkSize = -1
         lastFieldSize = -1
         invalidateHistory()
     }
 
     private fun ensurePrograms(): Boolean {
-        if (pDownsample != 0 && pMe != 0 && pEma != 0 && pRender != 0 && pRenderRect != 0) return true
+        if (pDownsample != 0 && pMe != 0 && pEma != 0 && pRender != 0 && pRenderRect != 0 && pMesh3D != 0) return true
         if (pDownsample == 0) {
             pDownsample = linkProgram(VideoEnhanceShaders.ENHANCE_VS, StereoMonoParallaxShaders.DOWNSAMPLE_EYE_FS)
             if (pDownsample == 0) return false
@@ -207,7 +234,57 @@ internal class VRGLStereoMonoParallax(
             rrSwapLoc = GLES20.glGetUniformLocation(pRenderRect, "uSwapEyes")
             rrMirrorLoc = GLES20.glGetUniformLocation(pRenderRect, "uIsMirrored")
         }
+        if (pMesh3D == 0) {
+            pMesh3D = linkProgram(
+                StereoMonoParallaxShaders.SCENE_3D_MESH_VS,
+                StereoMonoParallaxShaders.SCENE_3D_MESH_FS,
+            )
+            if (pMesh3D == 0) return false
+            m3UvLoc = GLES20.glGetAttribLocation(pMesh3D, "aGridUv")
+            m3MvpLoc = GLES20.glGetUniformLocation(pMesh3D, "uMVPMatrix")
+            m3DepthLoc = GLES20.glGetUniformLocation(pMesh3D, "uDepthTex")
+            m3FieldTexelLoc = GLES20.glGetUniformLocation(pMesh3D, "uFieldTexel")
+            m3DecodeModeLoc = GLES20.glGetUniformLocation(pMesh3D, "uDepthDecodeMode")
+            m3DepthStrengthLoc = GLES20.glGetUniformLocation(pMesh3D, "uDepthStrength")
+            m3ZNearLoc = GLES20.glGetUniformLocation(pMesh3D, "uZNear")
+            m3ZFarLoc = GLES20.glGetUniformLocation(pMesh3D, "uZFar")
+            m3FovSpanXLoc = GLES20.glGetUniformLocation(pMesh3D, "uFovSpanX")
+            m3FovSpanYLoc = GLES20.glGetUniformLocation(pMesh3D, "uFovSpanY")
+            m3SbsLoc = GLES20.glGetUniformLocation(pMesh3D, "uSbs")
+            m3StMatLoc = GLES20.glGetUniformLocation(pMesh3D, "uSTMatrix")
+            m3LutTexLoc = GLES20.glGetUniformLocation(pMesh3D, "uLutTexture")
+            m3LutMixLoc = GLES20.glGetUniformLocation(pMesh3D, "uLutMix")
+            m3SwapLoc = GLES20.glGetUniformLocation(pMesh3D, "uSwapEyes")
+            m3UseRightLoc = GLES20.glGetUniformLocation(pMesh3D, "uUseRightEye")
+            m3DebugLoc = GLES20.glGetUniformLocation(pMesh3D, "uDebugView")
+            m3MirrorLoc = GLES20.glGetUniformLocation(pMesh3D, "uIsMirrored")
+            ensureMeshBuffer()
+        }
         return true
+    }
+
+    private fun ensureMeshBuffer(cols: Int = 96, rows: Int = 72) {
+        if (meshUvBuf != null && meshVertexCount > 0) return
+        val totalVerts = cols * rows * 6
+        val bb = ByteBuffer.allocateDirect(totalVerts * 2 * 4).order(ByteOrder.nativeOrder())
+        val fb = bb.asFloatBuffer()
+        for (r in 0 until rows) {
+            val v0 = r.toFloat() / rows.toFloat()
+            val v1 = (r + 1).toFloat() / rows.toFloat()
+            for (c in 0 until cols) {
+                val u0 = c.toFloat() / cols.toFloat()
+                val u1 = (c + 1).toFloat() / cols.toFloat()
+                fb.put(u0); fb.put(v0)
+                fb.put(u0); fb.put(v1)
+                fb.put(u1); fb.put(v0)
+                fb.put(u1); fb.put(v0)
+                fb.put(u0); fb.put(v1)
+                fb.put(u1); fb.put(v1)
+            }
+        }
+        fb.position(0)
+        meshUvBuf = fb
+        meshVertexCount = totalVerts
     }
 
     private fun linkProgram(vs: String, fs: String): Int {
@@ -295,6 +372,7 @@ internal class VRGLStereoMonoParallax(
         mvMatrix: FloatArray? = null,
         fovDeg: Float = 75f,
         rectilinear: Boolean = true,
+        externalDepthProvider: StereoMonoDepthProvider? = null,
     ) {
         if (videoTexId <= 0 || displayWidth <= 0 || displayHeight <= 0) return
         if (!ensurePrograms()) return
@@ -327,30 +405,39 @@ internal class VRGLStereoMonoParallax(
         val prevRl = if (pingIdx == 0) mvRl0 else mvRl1
         val currRl = if (pingIdx == 0) mvRl1 else mvRl0
 
-        if (needsFullReset) {
-            runDownsample(videoTexId, stMatrix, workL, workR, workSize, swapEyes)
-            runMe(workL.texId, workR.texId, prevLr.texId, false, mvLrRaw, workSize, fieldSize, config)
-            runMe(workR.texId, workL.texId, prevRl.texId, false, mvRlRaw, workSize, fieldSize, config)
-            runEma(prevLr.texId, mvLrRaw.texId, workL.texId, currLr, fieldSize, 1.0f)
-            runEma(prevRl.texId, mvRlRaw.texId, workR.texId, currRl, fieldSize, 1.0f)
-            pingIdx = 1 - pingIdx
-            needsFullReset = false
-            phase = 0
-        } else if (!disparityFrozen) {
-            val stepDiv = (effectiveInterval / 4).coerceAtLeast(1)
-            if (frameCounter % stepDiv == 0L) {
-                when (phase) {
-                    0 -> runDownsample(videoTexId, stMatrix, workL, workR, workSize, swapEyes)
-                    1 -> runMe(workL.texId, workR.texId, prevLr.texId, true, mvLrRaw, workSize, fieldSize, config)
-                    2 -> runMe(workR.texId, workL.texId, prevRl.texId, true, mvRlRaw, workSize, fieldSize, config)
-                    3 -> {
-                        runEma(prevLr.texId, mvLrRaw.texId, workL.texId, currLr, fieldSize, config.emaAlpha)
-                        runEma(prevRl.texId, mvRlRaw.texId, workR.texId, currRl, fieldSize, config.emaAlpha)
-                        pingIdx = 1 - pingIdx
-                        sweepPhase = (sweepPhase + 1) % 3
+        val useExternalDepth = externalDepthProvider != null && externalDepthProvider.isExternal
+        if (useExternalDepth) {
+            externalDepthProvider!!.onNewFrame(videoTexId, stMatrix, workSize)
+        }
+        val externalTexId = if (useExternalDepth) externalDepthProvider!!.getDepthTextureId() else 0
+        val hasValidExternalDepth = useExternalDepth && externalTexId > 0
+
+        if (!hasValidExternalDepth) {
+            if (needsFullReset) {
+                runDownsample(videoTexId, stMatrix, workL, workR, workSize, swapEyes)
+                runMe(workL.texId, workR.texId, prevLr.texId, false, mvLrRaw, workSize, fieldSize, config)
+                runMe(workR.texId, workL.texId, prevRl.texId, false, mvRlRaw, workSize, fieldSize, config)
+                runEma(prevLr.texId, mvLrRaw.texId, workL.texId, currLr, fieldSize, 1.0f)
+                runEma(prevRl.texId, mvRlRaw.texId, workR.texId, currRl, fieldSize, 1.0f)
+                pingIdx = 1 - pingIdx
+                needsFullReset = false
+                phase = 0
+            } else if (!disparityFrozen) {
+                val stepDiv = (effectiveInterval / 4).coerceAtLeast(1)
+                if (frameCounter % stepDiv == 0L) {
+                    when (phase) {
+                        0 -> runDownsample(videoTexId, stMatrix, workL, workR, workSize, swapEyes)
+                        1 -> runMe(workL.texId, workR.texId, prevLr.texId, true, mvLrRaw, workSize, fieldSize, config)
+                        2 -> runMe(workR.texId, workL.texId, prevRl.texId, true, mvRlRaw, workSize, fieldSize, config)
+                        3 -> {
+                            runEma(prevLr.texId, mvLrRaw.texId, workL.texId, currLr, fieldSize, config.emaAlpha)
+                            runEma(prevRl.texId, mvRlRaw.texId, workR.texId, currRl, fieldSize, config.emaAlpha)
+                            pingIdx = 1 - pingIdx
+                            sweepPhase = (sweepPhase + 1) % 3
+                        }
                     }
+                    phase = (phase + 1) and 3
                 }
-                phase = (phase + 1) and 3
             }
         }
         frameCounter++
@@ -372,7 +459,81 @@ internal class VRGLStereoMonoParallax(
         GLES20.glClearColor(0.04f, 0.05f, 0.07f, 1.0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
-        if (useRect) {
+        if (config.scene3DMeshMode && meshUvBuf != null && meshVertexCount > 0) {
+            val preset = config.orbitPreset
+            val shiftDeg = (eyeShift.coerceIn(0f, 1f) - 0.5f) * 2.0f * 18.0f
+            val targetYaw = preset.yawDeg + shiftDeg
+            val targetPitch = preset.pitchDeg
+            val targetDist = preset.distance
+            val targetFov = preset.fovDeg
+
+            curOrbitYaw += (targetYaw - curOrbitYaw) * 0.12f
+            curOrbitPitch += (targetPitch - curOrbitPitch) * 0.12f
+            curOrbitDist += (targetDist - curOrbitDist) * 0.12f
+            curOrbitFov += (targetFov - curOrbitFov) * 0.12f
+
+            val pivotZ = -2.6f
+            val yawRad = Math.toRadians(curOrbitYaw.toDouble())
+            val pitchRad = Math.toRadians(curOrbitPitch.toDouble())
+            val cosP = kotlin.math.cos(pitchRad).toFloat()
+            val eyeX = (kotlin.math.sin(yawRad) * cosP * curOrbitDist).toFloat()
+            val eyeY = (kotlin.math.sin(pitchRad) * curOrbitDist).toFloat()
+            val eyeZ = pivotZ + (kotlin.math.cos(yawRad) * cosP * curOrbitDist).toFloat()
+
+            val aspect = displayWidth.toFloat() / displayHeight.toFloat().coerceAtLeast(1f)
+            Matrix.perspectiveM(orbitProjMat, 0, curOrbitFov, aspect, 0.1f, 50.0f)
+            Matrix.setLookAtM(orbitViewMat, 0, eyeX, eyeY, eyeZ, 0f, 0f, pivotZ, 0f, 1f, 0f)
+            Matrix.multiplyMM(orbitMvpMat, 0, orbitProjMat, 0, orbitViewMat, 0)
+
+            val depthTexId = if (hasValidExternalDepth) externalTexId else activeLr.texId
+            val decodeMode = if (hasValidExternalDepth) 1.0f else 0.0f
+
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
+            GLES20.glUseProgram(pMesh3D)
+            GLES20.glUniformMatrix4fv(m3MvpLoc, 1, false, orbitMvpMat, 0)
+            GLES20.glUniformMatrix4fv(m3StMatLoc, 1, false, stMatrix, 0)
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTexId)
+            GLES20.glUniform1i(m3SbsLoc, 0)
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, depthTexId)
+            GLES20.glUniform1i(m3DepthLoc, 1)
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+            if (lutTextureId != -1 && lutMix > 0.001f) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTextureId)
+                GLES20.glUniform1i(m3LutTexLoc, 3)
+                GLES20.glUniform1f(m3LutMixLoc, lutMix.coerceIn(0f, 1f))
+            } else {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, placeholderTextureId)
+                GLES20.glUniform1i(m3LutTexLoc, 3)
+                GLES20.glUniform1f(m3LutMixLoc, 0f)
+            }
+
+            GLES20.glUniform2f(m3FieldTexelLoc, fieldTexel, fieldTexel)
+            GLES20.glUniform1f(m3DecodeModeLoc, decodeMode)
+            GLES20.glUniform1f(m3DepthStrengthLoc, (smoothedScale * config.parallaxGain).coerceIn(0f, 3.0f))
+            GLES20.glUniform1f(m3ZNearLoc, 1.35f)
+            GLES20.glUniform1f(m3ZFarLoc, 4.10f)
+            GLES20.glUniform1f(m3FovSpanXLoc, Math.PI.toFloat() * 0.92f)
+            GLES20.glUniform1f(m3FovSpanYLoc, Math.PI.toFloat() * 0.80f)
+            GLES20.glUniform1f(m3SwapLoc, if (swapEyes) 1.0f else 0.0f)
+            GLES20.glUniform1f(m3UseRightLoc, 0.0f)
+            GLES20.glUniform1f(m3DebugLoc, if (config.debugDisparityView) 1.0f else 0.0f)
+            GLES20.glUniform1i(m3MirrorLoc, if (isMirrored) 1 else 0)
+
+            val buf = meshUvBuf!!
+            buf.position(0)
+            GLES20.glEnableVertexAttribArray(m3UvLoc)
+            GLES20.glVertexAttribPointer(m3UvLoc, 2, GLES20.GL_FLOAT, false, 2 * 4, buf)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, meshVertexCount)
+            GLES20.glDisableVertexAttribArray(m3UvLoc)
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        } else if (useRect) {
             val mv = mvMatrix!!
             // Transpose of pure 3x3 rotation part of column-major 4x4 mvMatrix
             invRotMat3[0] = mv[0]; invRotMat3[1] = mv[4]; invRotMat3[2] = mv[8]

@@ -1210,4 +1210,11 @@
     <string name="stereo_mono_debug_view">Disparity Heatmap Debug</string>
     <string name="stereo_mono_rectilinear_title">Rectilinear Flat View (Straight Lines)</string>
     <string name="stereo_mono_rectilinear_desc">Pinhole perspective projection with straight lines and no sphere bend</string>
+    <string name="stereo_mono_scene_3d_title">True 3D Mesh + Orbit Camera (Mimic)</string>
+    <string name="stereo_mono_scene_3d_desc">Single-eye 8K texture on displaced 3D mesh (zero ghosting) with AI depth hook</string>
+    <string name="stereo_mono_orbit_title">3D Orbit Presets</string>
+    <string name="stereo_mono_orbit_front">Front</string>
+    <string name="stereo_mono_orbit_left">Left 25°</string>
+    <string name="stereo_mono_orbit_right">Right 25°</string>
+    <string name="stereo_mono_orbit_closeup">Close-up</string>
 </resources>

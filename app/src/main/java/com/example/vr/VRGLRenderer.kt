@@ -77,6 +77,10 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
     @Volatile var stereoMonoParallaxGain: Float = StereoMonoParallaxConfig.DEFAULT_PARALLAX_GAIN
     @Volatile var stereoMonoDebugDisparityView: Boolean = false
     @Volatile var stereoMonoRectilinear: Boolean = true
+    @Volatile var stereoMonoScene3DMesh: Boolean = true
+    @Volatile var stereoMonoOrbitPreset: StereoMonoOrbitPreset = StereoMonoOrbitPreset.FRONT
+    /** Step 2 预留插件口：外部 AI 深度 / 离线 depth.mp4 提供者（null 时使用内置视差场） */
+    @Volatile var externalDepthProvider: StereoMonoDepthProvider? = null
     @Volatile var stereoMonoManualEyeShift: Float = 0.5f
     @Volatile var stereoMonoFaceEyeShift: Float = 0.5f
     @Volatile var stereoMonoGyroRollDeg: Float = 0.0f
@@ -1178,6 +1182,8 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                         parallaxGain = stereoMonoParallaxGain,
                         debugDisparityView = stereoMonoDebugDisparityView,
                         rectilinearMode = stereoMonoRectilinear,
+                        scene3DMeshMode = stereoMonoScene3DMesh,
+                        orbitPreset = stereoMonoOrbitPreset,
                     ),
                     videoTexId = videoTextureId,
                     stMatrix = stereoMonoStMatrix,
@@ -1196,6 +1202,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                     mvMatrix = mvMatrix,
                     fovDeg = fovDeg,
                     rectilinear = stereoMonoRectilinear,
+                    externalDepthProvider = externalDepthProvider,
                 )
                 captureBackdropIfNeeded()
                 captureDanmuFrameIfNeeded()

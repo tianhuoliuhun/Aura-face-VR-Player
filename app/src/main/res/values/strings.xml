@@ -1211,4 +1211,11 @@
     <string name="stereo_mono_debug_view">视差热力图调试</string>
     <string name="stereo_mono_rectilinear_title">直线透视平视窗（去球面弯曲）</string>
     <string name="stereo_mono_rectilinear_desc">以针孔平面透视渲染正中视角，直线保持笔直、无广角畸变</string>
+    <string name="stereo_mono_scene_3d_title">真 3D 网格 + 轨道相机（Mimic 模式）</string>
+    <string name="stereo_mono_scene_3d_desc">单眼 8K 锐利贴图驱动 3D 细分网格（0% 双影重影），支持外部 AI 深度插件接口</string>
+    <string name="stereo_mono_orbit_title">3D 轨道视角预设</string>
+    <string name="stereo_mono_orbit_front">正面</string>
+    <string name="stereo_mono_orbit_left">左 25°</string>
+    <string name="stereo_mono_orbit_right">右 25°</string>
+    <string name="stereo_mono_orbit_closeup">特写</string>
 </resources>
