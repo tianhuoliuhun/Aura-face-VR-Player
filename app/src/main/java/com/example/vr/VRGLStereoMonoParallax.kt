@@ -49,12 +49,14 @@ internal class VRGLStereoMonoParallax(
     private var rMvLrLoc = -1; private var rMvRlLoc = -1
     private var rWorkTexelLoc = -1; private var rMaxDispLoc = -1
     private var rEyeShiftLoc = -1; private var rScaleLoc = -1
+    private var rGainLoc = -1; private var rDebugLoc = -1
     private var rOccLoc = -1; private var rSwapLoc = -1; private var rMirrorLoc = -1
 
     private var pingIdx = 0
     private var needsFullReset = true
     private var lastWorkSize = -1
     private var lastFieldSize = -1
+    private var lastSwapEyes = false
     private var phase = 0
     private var frameCounter = 0L
     private var logCounter = 0L
@@ -147,6 +149,8 @@ internal class VRGLStereoMonoParallax(
             rMaxDispLoc = GLES20.glGetUniformLocation(pRender, "uMaxDispX")
             rEyeShiftLoc = GLES20.glGetUniformLocation(pRender, "uEyeShift")
             rScaleLoc = GLES20.glGetUniformLocation(pRender, "uParallaxScale")
+            rGainLoc = GLES20.glGetUniformLocation(pRender, "uParallaxGain")
+            rDebugLoc = GLES20.glGetUniformLocation(pRender, "uDebugView")
             rOccLoc = GLES20.glGetUniformLocation(pRender, "uOcclusionThresh")
             rSwapLoc = GLES20.glGetUniformLocation(pRender, "uSwapEyes")
             rMirrorLoc = GLES20.glGetUniformLocation(pRender, "uIsMirrored")
@@ -239,9 +243,10 @@ internal class VRGLStereoMonoParallax(
 
         val workSize = config.workSize.coerceIn(128, 768)
         val fieldSize = (workSize / config.blockSize.coerceAtLeast(2)).coerceAtLeast(16)
-        if (workSize != lastWorkSize || fieldSize != lastFieldSize) {
+        if (workSize != lastWorkSize || fieldSize != lastFieldSize || swapEyes != lastSwapEyes) {
             lastWorkSize = workSize
             lastFieldSize = fieldSize
+            lastSwapEyes = swapEyes
             invalidateHistory()
         }
 
@@ -265,7 +270,7 @@ internal class VRGLStereoMonoParallax(
         val currRl = if (pingIdx == 0) mvRl1 else mvRl0
 
         if (needsFullReset) {
-            runDownsample(videoTexId, stMatrix, workL, workR, workSize)
+            runDownsample(videoTexId, stMatrix, workL, workR, workSize, swapEyes)
             runMe(workL.texId, workR.texId, prevLr.texId, false, mvLrRaw, workSize, fieldSize, config)
             runMe(workR.texId, workL.texId, prevRl.texId, false, mvRlRaw, workSize, fieldSize, config)
             runEma(prevLr.texId, mvLrRaw.texId, workL.texId, currLr, fieldSize, 1.0f)
@@ -277,7 +282,7 @@ internal class VRGLStereoMonoParallax(
             val stepDiv = (effectiveInterval / 4).coerceAtLeast(1)
             if (frameCounter % stepDiv == 0L) {
                 when (phase) {
-                    0 -> runDownsample(videoTexId, stMatrix, workL, workR, workSize)
+                    0 -> runDownsample(videoTexId, stMatrix, workL, workR, workSize, swapEyes)
                     1 -> runMe(workL.texId, workR.texId, prevLr.texId, true, mvLrRaw, workSize, fieldSize, config)
                     2 -> runMe(workR.texId, workL.texId, prevRl.texId, true, mvRlRaw, workSize, fieldSize, config)
                     3 -> {
@@ -324,6 +329,8 @@ internal class VRGLStereoMonoParallax(
         GLES20.glUniform1f(rMaxDispLoc, config.maxDispX)
         GLES20.glUniform1f(rEyeShiftLoc, eyeShift.coerceIn(0f, 1f))
         GLES20.glUniform1f(rScaleLoc, smoothedScale)
+        GLES20.glUniform1f(rGainLoc, config.parallaxGain.coerceIn(0f, 5f))
+        GLES20.glUniform1f(rDebugLoc, if (config.debugDisparityView) 1.0f else 0.0f)
         GLES20.glUniform1f(rOccLoc, config.occlusionThresh)
         GLES20.glUniform1f(rSwapLoc, if (swapEyes) 1.0f else 0.0f)
         GLES20.glUniform1i(rMirrorLoc, if (isMirrored) 1 else 0)
@@ -358,6 +365,7 @@ internal class VRGLStereoMonoParallax(
         workL: GLFrameBufferPool.Slot,
         workR: GLFrameBufferPool.Slot,
         workSize: Int,
+        swapEyes: Boolean,
     ) {
         GLES20.glUseProgram(pDownsample)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -367,14 +375,17 @@ internal class VRGLStereoMonoParallax(
         val halfTexel = 0.25f / workSize.toFloat()
         GLES20.glUniform2f(dHalfTexelLoc, halfTexel, halfTexel)
 
+        val offsetL = if (swapEyes) 0.5f else 0.0f
+        val offsetR = if (swapEyes) 0.0f else 0.5f
+
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, workL.fboId)
         GLES20.glViewport(0, 0, workSize, workSize)
-        GLES20.glUniform1f(dEyeOffsetLoc, 0.0f)
+        GLES20.glUniform1f(dEyeOffsetLoc, offsetL)
         drawQuad(dPosLoc, dTexLoc)
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, workR.fboId)
         GLES20.glViewport(0, 0, workSize, workSize)
-        GLES20.glUniform1f(dEyeOffsetLoc, 0.5f)
+        GLES20.glUniform1f(dEyeOffsetLoc, offsetR)
         drawQuad(dPosLoc, dTexLoc)
     }
 

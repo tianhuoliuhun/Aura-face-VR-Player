@@ -64,77 +64,107 @@ internal object StereoMonoParallaxShaders {
             return dot(c, vec3(0.299, 0.587, 0.114));
         }
 
-        // Classic AD-Census robust cost:
+        // Classic AD-Census robust cost with pre-cached prev patch taps
         // rho(c, lambda) = 1.0 - exp(-c / lambda)
-        // Soft Census compares 8 surrounding taps against the center luma,
+        // Soft Census compares 8 surrounding taps + 4 outer taps against center luma,
         // making matching invariant to monotonic L/R lens exposure/gamma shifts.
-        float adCensusCost(vec2 center, float dxPx, vec2 patchSpan, float regPenalty) {
+        float regCost(float candDx, float invR, bool hasPrev, float prevDx) {
+            return 0.015 * abs(candDx) * invR + (hasPrev ? 0.008 * abs(candDx - prevDx) * invR : 0.0);
+        }
+
+        float adCensusCost(
+            vec2 cUv0,
+            float dxPx,
+            vec2 patchSpan,
+            float regPenalty,
+            vec3 pC,
+            float lpC,
+            vec3 p0, vec3 p1, vec3 p2, vec3 p3,
+            vec3 p4, vec3 p5, vec3 p6, vec3 p7,
+            vec3 pO0, vec3 pO1, vec3 pO2, vec3 pO3
+        ) {
             vec2 off = vec2(dxPx * uTexelSize.x, 0.0);
-            vec2 cUv0 = clamp(center, vec2(0.0), vec2(1.0));
-            vec2 cUv1 = clamp(center + off, vec2(0.0), vec2(1.0));
+            vec2 cUv1 = clamp(cUv0 + off, vec2(0.0), vec2(1.0));
+            vec3 qC = texture2D(uTexCurr, cUv1).rgb;
+            float lqC = luma(qC);
 
-            vec3 pCenter = texture2D(uTexPrev, cUv0).rgb;
-            vec3 qCenter = texture2D(uTexCurr, cUv1).rgb;
-            float lpC = luma(pCenter);
-            float lqC = luma(qCenter);
-
-            float adSum = abs(pCenter.r - qCenter.r) + abs(pCenter.g - qCenter.g) + abs(pCenter.b - qCenter.b);
+            float adSum = 2.0 * (abs(pC.r - qC.r) + abs(pC.g - qC.g) + abs(pC.b - qC.b));
             float adW = 2.0;
             float censusSum = 0.0;
             float censusW = 0.0;
 
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dx = -1; dx <= 1; dx++) {
-                    if (dx == 0 && dy == 0) continue;
-                    vec2 stepUv = vec2(float(dx) * patchSpan.x, float(dy) * patchSpan.y);
-                    float w = (dx == 0 || dy == 0) ? 1.25 : 0.90;
+            vec2 s = patchSpan;
+            vec3 qS;
+            float bp; float bq;
 
-                    vec3 pS = texture2D(uTexPrev, clamp(cUv0 + stepUv, vec2(0.0), vec2(1.0))).rgb;
-                    vec3 qS = texture2D(uTexCurr, clamp(cUv1 + stepUv, vec2(0.0), vec2(1.0))).rgb;
+            // Inner 8-ring taps (cardinal w=1.25, diagonal w=0.90)
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(-s.x, -s.y), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 0.90 * (abs(p0.r - qS.r) + abs(p0.g - qS.g) + abs(p0.b - qS.b));
+            bp = clamp((lpC - luma(p0)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
+            censusSum += 0.90 * abs(bp - bq);
 
-                    adSum += w * (abs(pS.r - qS.r) + abs(pS.g - qS.g) + abs(pS.b - qS.b));
-                    adW += w;
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(0.0, -s.y), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 1.25 * (abs(p1.r - qS.r) + abs(p1.g - qS.g) + abs(p1.b - qS.b));
+            bp = clamp((lpC - luma(p1)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
+            censusSum += 1.25 * abs(bp - bq);
 
-                    // Soft rank bit (immune to flat-wall quantization flicker)
-                    float bitP = clamp((lpC - luma(pS)) * 18.0 + 0.5, 0.0, 1.0);
-                    float bitQ = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
-                    censusSum += w * abs(bitP - bitQ);
-                    censusW += w;
-                }
-            }
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(s.x, -s.y), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 0.90 * (abs(p2.r - qS.r) + abs(p2.g - qS.g) + abs(p2.b - qS.b));
+            bp = clamp((lpC - luma(p2)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
+            censusSum += 0.90 * abs(bp - bq);
 
-            // Secondary outer ring check (4 cardinal taps) stabilizes large featureless patches
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(-s.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 1.25 * (abs(p3.r - qS.r) + abs(p3.g - qS.g) + abs(p3.b - qS.b));
+            bp = clamp((lpC - luma(p3)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
+            censusSum += 1.25 * abs(bp - bq);
+
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(s.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 1.25 * (abs(p4.r - qS.r) + abs(p4.g - qS.g) + abs(p4.b - qS.b));
+            bp = clamp((lpC - luma(p4)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
+            censusSum += 1.25 * abs(bp - bq);
+
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(-s.x, s.y), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 0.90 * (abs(p5.r - qS.r) + abs(p5.g - qS.g) + abs(p5.b - qS.b));
+            bp = clamp((lpC - luma(p5)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
+            censusSum += 0.90 * abs(bp - bq);
+
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(0.0, s.y), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 1.25 * (abs(p6.r - qS.r) + abs(p6.g - qS.g) + abs(p6.b - qS.b));
+            bp = clamp((lpC - luma(p6)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
+            censusSum += 1.25 * abs(bp - bq);
+
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(s.x, s.y), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 0.90 * (abs(p7.r - qS.r) + abs(p7.g - qS.g) + abs(p7.b - qS.b));
+            bp = clamp((lpC - luma(p7)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
+            censusSum += 0.90 * abs(bp - bq);
+
+            adW += 8.60;
+            censusW += 8.60;
+
+            // Secondary outer ring check (4 cardinal taps)
             vec2 outer = patchSpan * 2.0;
-            vec3 pO; vec3 qO; float bp; float bq;
-            pO = texture2D(uTexPrev, clamp(cUv0 + vec2( outer.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
-            qO = texture2D(uTexCurr, clamp(cUv1 + vec2( outer.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
-            adSum += 0.85 * (abs(pO.r - qO.r) + abs(pO.g - qO.g) + abs(pO.b - qO.b));
-            bp = clamp((lpC - luma(pO)) * 18.0 + 0.5, 0.0, 1.0);
-            bq = clamp((lqC - luma(qO)) * 18.0 + 0.5, 0.0, 1.0);
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2( outer.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 0.85 * (abs(pO0.r - qS.r) + abs(pO0.g - qS.g) + abs(pO0.b - qS.b));
+            bp = clamp((lpC - luma(pO0)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
             censusSum += 0.85 * abs(bp - bq);
 
-            pO = texture2D(uTexPrev, clamp(cUv0 + vec2(-outer.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
-            qO = texture2D(uTexCurr, clamp(cUv1 + vec2(-outer.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
-            adSum += 0.85 * (abs(pO.r - qO.r) + abs(pO.g - qO.g) + abs(pO.b - qO.b));
-            bp = clamp((lpC - luma(pO)) * 18.0 + 0.5, 0.0, 1.0);
-            bq = clamp((lqC - luma(qO)) * 18.0 + 0.5, 0.0, 1.0);
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(-outer.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 0.85 * (abs(pO1.r - qS.r) + abs(pO1.g - qS.g) + abs(pO1.b - qS.b));
+            bp = clamp((lpC - luma(pO1)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
             censusSum += 0.85 * abs(bp - bq);
 
-            pO = texture2D(uTexPrev, clamp(cUv0 + vec2(0.0,  outer.y), vec2(0.0), vec2(1.0))).rgb;
-            qO = texture2D(uTexCurr, clamp(cUv1 + vec2(0.0,  outer.y), vec2(0.0), vec2(1.0))).rgb;
-            adSum += 0.85 * (abs(pO.r - qO.r) + abs(pO.g - qO.g) + abs(pO.b - qO.b));
-            bp = clamp((lpC - luma(pO)) * 18.0 + 0.5, 0.0, 1.0);
-            bq = clamp((lqC - luma(qO)) * 18.0 + 0.5, 0.0, 1.0);
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(0.0,  outer.y), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 0.85 * (abs(pO2.r - qS.r) + abs(pO2.g - qS.g) + abs(pO2.b - qS.b));
+            bp = clamp((lpC - luma(pO2)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
             censusSum += 0.85 * abs(bp - bq);
 
-            pO = texture2D(uTexPrev, clamp(cUv0 + vec2(0.0, -outer.y), vec2(0.0), vec2(1.0))).rgb;
-            qO = texture2D(uTexCurr, clamp(cUv1 + vec2(0.0, -outer.y), vec2(0.0), vec2(1.0))).rgb;
-            adSum += 0.85 * (abs(pO.r - qO.r) + abs(pO.g - qO.g) + abs(pO.b - qO.b));
-            bp = clamp((lpC - luma(pO)) * 18.0 + 0.5, 0.0, 1.0);
-            bq = clamp((lqC - luma(qO)) * 18.0 + 0.5, 0.0, 1.0);
+            qS = texture2D(uTexCurr, clamp(cUv1 + vec2(0.0, -outer.y), vec2(0.0), vec2(1.0))).rgb;
+            adSum += 0.85 * (abs(pO3.r - qS.r) + abs(pO3.g - qS.g) + abs(pO3.b - qS.b));
+            bp = clamp((lpC - luma(pO3)) * 18.0 + 0.5, 0.0, 1.0); bq = clamp((lqC - luma(qS)) * 18.0 + 0.5, 0.0, 1.0);
             censusSum += 0.85 * abs(bp - bq);
-            adW += 3.4;
-            censusW += 3.4;
+
+            adW += 3.40;
+            censusW += 3.40;
 
             float adMean = adSum / adW;
             float censusMean = censusSum / max(censusW, 1e-4);
@@ -145,30 +175,29 @@ internal object StereoMonoParallaxShaders {
             return 0.58 * rhoAd + 0.42 * rhoCensus + regPenalty;
         }
 
-        void testCandidate(
-            vec2 center,
-            float candDx,
-            vec2 patchSpan,
-            float invR,
-            bool hasPrev,
-            float prevDx,
-            inout float bestCost,
-            inout float bestDx
-        ) {
-            float reg = 0.015 * abs(candDx) * invR + (hasPrev ? 0.008 * abs(candDx - prevDx) * invR : 0.0);
-            float cost = adCensusCost(center, candDx, patchSpan, reg);
-            if (cost < bestCost) {
-                bestCost = cost;
-                bestDx = candDx;
-            }
-        }
-
         void main() {
-            vec2 center = vTex;
+            vec2 center = clamp(vTex, vec2(0.0), vec2(1.0));
             // Decouple matching window span from output field density to avoid aperture wobble
             vec2 patchSpan = vec2(max(uBlockSize * uTexelSize.x, 0.011));
+            vec2 outer = patchSpan * 2.0;
             float r = uMaxDispX;
             float invR = 1.0 / max(r, 1e-4);
+
+            // Pre-cache all 13 uTexPrev taps once per pixel (cuts ME bandwidth nearly in half)
+            vec3 pC = texture2D(uTexPrev, center).rgb;
+            float lpC = luma(pC);
+            vec3 p0 = texture2D(uTexPrev, clamp(center + vec2(-patchSpan.x, -patchSpan.y), vec2(0.0), vec2(1.0))).rgb;
+            vec3 p1 = texture2D(uTexPrev, clamp(center + vec2(0.0, -patchSpan.y), vec2(0.0), vec2(1.0))).rgb;
+            vec3 p2 = texture2D(uTexPrev, clamp(center + vec2(patchSpan.x, -patchSpan.y), vec2(0.0), vec2(1.0))).rgb;
+            vec3 p3 = texture2D(uTexPrev, clamp(center + vec2(-patchSpan.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            vec3 p4 = texture2D(uTexPrev, clamp(center + vec2(patchSpan.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            vec3 p5 = texture2D(uTexPrev, clamp(center + vec2(-patchSpan.x, patchSpan.y), vec2(0.0), vec2(1.0))).rgb;
+            vec3 p6 = texture2D(uTexPrev, clamp(center + vec2(0.0, patchSpan.y), vec2(0.0), vec2(1.0))).rgb;
+            vec3 p7 = texture2D(uTexPrev, clamp(center + vec2(patchSpan.x, patchSpan.y), vec2(0.0), vec2(1.0))).rgb;
+            vec3 pO0 = texture2D(uTexPrev, clamp(center + vec2( outer.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            vec3 pO1 = texture2D(uTexPrev, clamp(center + vec2(-outer.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            vec3 pO2 = texture2D(uTexPrev, clamp(center + vec2(0.0,  outer.y), vec2(0.0), vec2(1.0))).rgb;
+            vec3 pO3 = texture2D(uTexPrev, clamp(center + vec2(0.0, -outer.y), vec2(0.0), vec2(1.0))).rgb;
 
             bool hasPrev = (uUsePrev > 0.5);
             float prevDx = 0.0;
@@ -177,12 +206,20 @@ internal object StereoMonoParallaxShaders {
             }
 
             float bestDx = 0.0;
-            float reg0 = hasPrev ? (0.008 * abs(prevDx) * invR) : 0.0;
-            float bestCost = adCensusCost(center, 0.0, patchSpan, reg0);
+            float bestCost = adCensusCost(
+                center, 0.0, patchSpan, regCost(0.0, invR, hasPrev, prevDx),
+                pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3
+            );
 
             // PatchMatch: temporal prior + 4-direction spatial neighbor propagation
+            float cand;
+            float c;
             if (hasPrev) {
-                testCandidate(center, prevDx, patchSpan, invR, true, prevDx, bestCost, bestDx);
+                c = adCensusCost(
+                    center, prevDx, patchSpan, regCost(prevDx, invR, true, prevDx),
+                    pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3
+                );
+                if (c < bestCost) { bestCost = c; bestDx = prevDx; }
 
                 vec2 stepF = uFieldTexel * 3.0;
                 vec4 nL = texture2D(uPrevMv, clamp(center + vec2(-stepF.x, 0.0), vec2(0.0), vec2(1.0)));
@@ -190,32 +227,57 @@ internal object StereoMonoParallaxShaders {
                 vec4 nU = texture2D(uPrevMv, clamp(center + vec2(0.0, -stepF.y), vec2(0.0), vec2(1.0)));
                 vec4 nD = texture2D(uPrevMv, clamp(center + vec2(0.0,  stepF.y), vec2(0.0), vec2(1.0)));
 
-                if (nL.a > 0.15) testCandidate(center, clamp(decodeMv(nL).x, -r, r), patchSpan, invR, true, prevDx, bestCost, bestDx);
-                if (nR.a > 0.15) testCandidate(center, clamp(decodeMv(nR).x, -r, r), patchSpan, invR, true, prevDx, bestCost, bestDx);
-                if (nU.a > 0.15) testCandidate(center, clamp(decodeMv(nU).x, -r, r), patchSpan, invR, true, prevDx, bestCost, bestDx);
-                if (nD.a > 0.15) testCandidate(center, clamp(decodeMv(nD).x, -r, r), patchSpan, invR, true, prevDx, bestCost, bestDx);
+                if (nL.a > 0.15) {
+                    cand = clamp(decodeMv(nL).x, -r, r);
+                    c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    if (c < bestCost) { bestCost = c; bestDx = cand; }
+                }
+                if (nR.a > 0.15) {
+                    cand = clamp(decodeMv(nR).x, -r, r);
+                    c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    if (c < bestCost) { bestCost = c; bestDx = cand; }
+                }
+                if (nU.a > 0.15) {
+                    cand = clamp(decodeMv(nU).x, -r, r);
+                    c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    if (c < bestCost) { bestCost = c; bestDx = cand; }
+                }
+                if (nD.a > 0.15) {
+                    cand = clamp(decodeMv(nD).x, -r, r);
+                    c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, true, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                    if (c < bestCost) { bestCost = c; bestDx = cand; }
+                }
             }
 
             // Compact 9-step global horizontal sweep captures newly entering objects immediately
             for (int k = -4; k <= 4; k++) {
-                float dx = (float(k) / 4.0) * r;
-                testCandidate(center, dx, patchSpan, invR, hasPrev, prevDx, bestCost, bestDx);
+                cand = (float(k) / 4.0) * r;
+                c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+                if (c < bestCost) { bestCost = c; bestDx = cand; }
             }
 
             // Local binary refinement around winning hypothesis
             float d1 = max(r * 0.125, 2.0);
-            testCandidate(center, clamp(bestDx - d1, -r, r), patchSpan, invR, hasPrev, prevDx, bestCost, bestDx);
-            testCandidate(center, clamp(bestDx + d1, -r, r), patchSpan, invR, hasPrev, prevDx, bestCost, bestDx);
+            cand = clamp(bestDx - d1, -r, r);
+            c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            if (c < bestCost) { bestCost = c; bestDx = cand; }
+            cand = clamp(bestDx + d1, -r, r);
+            c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            if (c < bestCost) { bestCost = c; bestDx = cand; }
 
             float d2 = max(d1 * 0.5, 1.0);
-            testCandidate(center, clamp(bestDx - d2, -r, r), patchSpan, invR, hasPrev, prevDx, bestCost, bestDx);
-            testCandidate(center, clamp(bestDx + d2, -r, r), patchSpan, invR, hasPrev, prevDx, bestCost, bestDx);
+            cand = clamp(bestDx - d2, -r, r);
+            c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            if (c < bestCost) { bestCost = c; bestDx = cand; }
+            cand = clamp(bestDx + d2, -r, r);
+            c = adCensusCost(center, cand, patchSpan, regCost(cand, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            if (c < bestCost) { bestCost = c; bestDx = cand; }
 
-            // Parabolic sub-pixel fit (+/-1.0px neighbors)
+            // Parabolic sub-pixel fit (+/-1.0px neighbors) with consistent temporal regCost
             float xL = clamp(bestDx - 1.0, -r, r);
             float xR = clamp(bestDx + 1.0, -r, r);
-            float sL = adCensusCost(center, xL, patchSpan, 0.015 * abs(xL) * invR);
-            float sR = adCensusCost(center, xR, patchSpan, 0.015 * abs(xR) * invR);
+            float sL = adCensusCost(center, xL, patchSpan, regCost(xL, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
+            float sR = adCensusCost(center, xR, patchSpan, regCost(xR, invR, hasPrev, prevDx), pC, lpC, p0, p1, p2, p3, p4, p5, p6, p7, pO0, pO1, pO2, pO3);
             float sC = bestCost;
             if (sL < sC) { bestDx = xL; bestCost = sL; }
             else if (sR < sC) { bestDx = xR; bestCost = sR; }
@@ -227,7 +289,7 @@ internal object StereoMonoParallaxShaders {
                 }
             }
 
-            // Texture energy gate over matching span
+            // Texture energy gate over matching span (relaxed so skin/clothes keep disparity)
             vec3 e0 = texture2D(uTexCurr, clamp(center + vec2(patchSpan.x * 1.5, 0.0), vec2(0.0), vec2(1.0))).rgb;
             vec3 e1 = texture2D(uTexCurr, clamp(center - vec2(patchSpan.x * 1.5, 0.0), vec2(0.0), vec2(1.0))).rgb;
             vec3 e2 = texture2D(uTexCurr, clamp(center + vec2(0.0, patchSpan.y * 1.5), vec2(0.0), vec2(1.0))).rgb;
@@ -235,14 +297,13 @@ internal object StereoMonoParallaxShaders {
             float energy = abs(e0.r - e1.r) + abs(e0.g - e1.g) + abs(e0.b - e1.b)
                          + abs(e2.r - e3.r) + abs(e2.g - e3.g) + abs(e2.b - e3.b);
 
-            // AD-Census cost is bounded in [0, 1]; map with generous sensitivity threshold
-            float confThresh = max(uSadThreshold * 1.65, 0.25);
-            float rawConf = clamp(1.0 - bestCost / confThresh, 0.0, 1.0);
-            float conf = rawConf * rawConf;
-            conf *= smoothstep(0.05, 0.35, energy);
+            // AD-Census cost is bounded in [0, 1]; remove squaring so good matches stay strong
+            float confThresh = max(uSadThreshold * 1.85, 0.30);
+            float conf = clamp(1.0 - bestCost / confThresh, 0.0, 1.0);
+            conf *= smoothstep(0.02, 0.18, energy);
 
             float edgeDist = min(min(center.x, 1.0 - center.x), min(center.y, 1.0 - center.y));
-            conf *= clamp(edgeDist * 16.0, 0.0, 1.0);
+            conf *= clamp(edgeDist * 14.0, 0.0, 1.0);
 
             // Strictly horizontal epipolar disparity (mv.y = 0 -> encoded 0.5)
             gl_FragColor = vec4(
@@ -340,6 +401,8 @@ internal object StereoMonoParallaxShaders {
         uniform float uMaxDispX;
         uniform float uEyeShift;
         uniform float uParallaxScale;
+        uniform float uParallaxGain;
+        uniform float uDebugView;
         uniform float uOcclusionThresh;
         uniform float uSwapEyes;
         uniform int uIsMirrored;
@@ -360,37 +423,55 @@ internal object StereoMonoParallaxShaders {
             vec2 eyeUv = vec2((uIsMirrored == 1) ? vTex.x : (1.0 - vTex.x), vTex.y);
 
             float t = clamp(uEyeShift, 0.0, 1.0);
-            float effT = mix(0.5, t, clamp(uParallaxScale, 0.0, 1.0));
+            float scale = clamp(uParallaxScale, 0.0, 1.0);
+            float shift = (t - 0.5) * 2.0; // [-1.0, 1.0]
+            float gain = clamp(uParallaxGain, 0.0, 5.0);
+
+            // Decouple geometric parallax extrapolation from [0, 1] color blend weight
+            float geomShift = shift * gain * scale;
+            float blendT = clamp(0.5 + 0.5 * shift * scale, 0.0, 1.0);
 
             vec4 mvLRs = texture2D(uTexMvLR, eyeUv);
-            vec4 mvRLs = texture2D(uTexMvRL, eyeUv);
             float dxLR = decodeMv(mvLRs).x;
+
+            // Coordinate-aligned Left-Right consistency check
+            vec2 rlUv = clamp(eyeUv + vec2(dxLR * uWorkTexel.x, 0.0), vec2(0.001, 0.001), vec2(0.999, 0.999));
+            vec4 mvRLs = texture2D(uTexMvRL, rlUv);
             float dxRL = decodeMv(mvRLs).x;
+            float lrcErr = abs(dxLR + dxRL);
             float conf = min(mvLRs.a, mvRLs.a);
 
-            // Strict horizontal Left-Right consistency gate
-            float lrcLo = max(1.0, uMaxDispX * 0.06);
-            float lrcHi = max(3.5, uMaxDispX * 0.16);
-            float lrc = 1.0 - smoothstep(lrcLo, lrcHi, abs(dxLR + dxRL));
+            float lrcLo = max(1.5, uMaxDispX * 0.08);
+            float lrcHi = max(4.5, uMaxDispX * 0.22);
+            float lrc = 1.0 - smoothstep(lrcLo, lrcHi, lrcErr);
             float trust = clamp(conf * lrc, 0.0, 1.0);
 
-            float safeLimit = uMaxDispX * 0.65;
-            float dx = clamp((dxLR - dxRL) * 0.5, -safeLimit, safeLimit) * trust;
+            if (uDebugView > 0.5) {
+                float dNorm = clamp(abs(dxLR) / max(uMaxDispX, 1.0), 0.0, 1.0);
+                float eNorm = clamp(lrcErr / max(uMaxDispX, 1.0), 0.0, 1.0);
+                gl_FragColor = vec4(dNorm * 2.0, trust, eNorm * 2.0, 1.0);
+                return;
+            }
+
+            float safeLimit = uMaxDispX * 0.75;
+            // Keep reasonable geometric displacement instead of crushing it with harsh trust^2
+            float geomGate = smoothstep(0.04, 0.35, conf) * mix(0.30, 1.0, trust);
+            float dx = clamp((dxLR - dxRL) * 0.5, -safeLimit, safeLimit) * geomGate;
             vec2 mv = vec2(dx, 0.0);
 
-            vec2 uvL = eyeUv - mv * effT * uWorkTexel;
-            vec2 uvR = eyeUv + mv * (1.0 - effT) * uWorkTexel;
+            vec2 uvL = eyeUv - mv * (0.5 + 0.5 * geomShift) * uWorkTexel;
+            vec2 uvR = eyeUv + mv * (0.5 - 0.5 * geomShift) * uWorkTexel;
 
             vec3 colL = texture2D(uSbs, toSbsOesUv(uvL, 0.0)).rgb;
             vec3 colR = texture2D(uSbs, toSbsOesUv(uvR, 1.0)).rgb;
 
             // Monotone color-clamped dominant-eye synthesis
-            float domIsRight = step(0.5, effT);
+            float domIsRight = step(0.5, blendT);
             vec3 domCol = mix(colL, colR, domIsRight);
             vec3 secCol = mix(colR, colL, domIsRight);
-            float eps = max(uOcclusionThresh, 0.02);
+            float eps = max(uOcclusionThresh, 0.04);
             vec3 clampedSec = clamp(secCol, domCol - vec3(eps), domCol + vec3(eps));
-            float secWeight = min(effT, 1.0 - effT) * trust;
+            float secWeight = min(blendT, 1.0 - blendT) * trust;
 
             gl_FragColor = vec4(mix(domCol, clampedSec, secWeight), 1.0);
         }
