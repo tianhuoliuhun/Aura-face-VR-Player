@@ -974,7 +974,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val sphere360 = GeometryHelper.generateSphere(1.0f, 40, 40, false)
         sphere360Positions = sphere360.first
         sphere360TexCoords = sphere360.second
-        sphere360VertexCount = sphere360Positions!!.capacity() / 3
+        sphere360VertexCount = sphere360.first.capacity() / 3
 
         // v2.1.210：EAC 网格 —— 同样的球面几何，UV 换成等角立方体 atlas 映射。
         // 细分度取 64×64（高于 360 模式的 40×40）：EAC 的 atan 映射在面边界附近
@@ -982,36 +982,37 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val eac = GeometryHelper.generateEacSphere(1.0f, 64, 64)
         eacPositions = eac.first
         eacTexCoords = eac.second
-        eacVertexCount = eacPositions!!.capacity() / 3
+        eacVertexCount = eac.first.capacity() / 3
 
         // v2.1.212：Dome 网格（天顶 -> 赤道的上半球）
         val dome = GeometryHelper.generateDomeSphere(1.0f, 32, 64)
         domePositions = dome.first
         domeTexCoords = dome.second
-        domeVertexCount = domePositions!!.capacity() / 3
+        domeVertexCount = dome.first.capacity() / 3
 
         val sphere180 = GeometryHelper.generateSphere(1.0f, 40, 40, true)
         sphere180Positions = sphere180.first
         sphere180TexCoords = sphere180.second
-        sphere180VertexCount = sphere180Positions!!.capacity() / 3
+        sphere180VertexCount = sphere180.first.capacity() / 3
 
         // 盒子模式网格：六面体细分（16×16）+ 逆向射线 UV 映射
         val box = GeometryHelper.generateBox(size = 1.0f, subdivisions = 16)
         boxPositions = box.first
         boxTexCoords = box.second
-        boxVertexCount = boxPositions!!.capacity() / 3
+        boxVertexCount = box.first.capacity() / 3
 
         // Setup OES SurfaceTexture for Media player playback
         if (videoTextureId != -1) {
-            videoSurfaceTexture = SurfaceTexture(videoTextureId).apply {
+            val st = SurfaceTexture(videoTextureId).apply {
                 setOnFrameAvailableListener {
                     synchronized(this@VRGLRenderer) {
                         isVideoFrameAvailable = true
                     }
                 }
             }
+            videoSurfaceTexture = st
             // Fire callback to outside to setup Android MediaPlayer
-            onVideoSurfaceCreated?.invoke(videoSurfaceTexture!!)
+            onVideoSurfaceCreated?.invoke(st)
         }
 
         // Initialize/Configure Google MediaPipe Face Landmarker context on active GL thread.
@@ -1126,6 +1127,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // 恢复原状，并持有上一帧结果的引用。
         // 互斥保护：VR180 单目主观 3D 视差激活时，跳过 MEMC/SGSR/FSR/美颜等 8K 离屏拷贝链，
         // 保证骁龙 865 上 8K60 零拷贝流畅渲染。
+        /* 暂时下线/注释 VR180 单目主观 3D 视差（待后续重做再启用）
         val stereoMonoActive = StereoMonoParallaxMath.isActiveFor(
             enabled = stereoMonoParallaxEnabled,
             projectionMode = projectionMode,
@@ -1203,6 +1205,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 return
             }
         }
+        */
         val enhanceTexId = runVideoEnhance(newVideoFrameThisFrame)
 
         /* 暂时下线去马赛克功能
@@ -1954,10 +1957,10 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val pxSize = w * rows
         val needPx = pxSize
         val needByte = pxSize * 4
-        if (chunkPixelBuf == null || chunkPixelBuf!!.size < needPx) chunkPixelBuf = IntArray(needPx)
-        if (chunkByteBuf == null || chunkByteBuf!!.size < needByte) chunkByteBuf = ByteArray(needByte)
-        val px = chunkPixelBuf!!
-        val bytes = chunkByteBuf!!
+        val px = chunkPixelBuf?.takeIf { it.size >= needPx }
+            ?: IntArray(needPx).also { chunkPixelBuf = it }
+        val bytes = chunkByteBuf?.takeIf { it.size >= needByte }
+            ?: ByteArray(needByte).also { chunkByteBuf = it }
 
         var y = 0
         while (y < h) {
@@ -2819,7 +2822,8 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
             )
             return
         }
-        if (gpBlitProgram == 0 || gpBlitQuad == null) return
+        val q = gpBlitQuad ?: return
+        if (gpBlitProgram == 0) return
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, gpFboW, gpFboH)
         // v2.0.186（P2-E3）：全屏 quad 完整铺满 viewport 时无需 glClear —— 这是每帧一次
@@ -2834,7 +2838,6 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, srcTex)
         GLES20.glUniform1i(gpBlitTexLoc, 0)
-        val q = gpBlitQuad!!
         q.position(0)
         GLES20.glVertexAttribPointer(gpBlitPosLoc, 2, GLES20.GL_FLOAT, false, 16, q)
         GLES20.glEnableVertexAttribArray(gpBlitPosLoc)

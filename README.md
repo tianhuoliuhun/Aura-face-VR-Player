@@ -85,8 +85,8 @@
 
 | 项目 | 说明 / Notes |
 |---|---|
-| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v2.8.21-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
-| 体积 | 约 **60MB**（`v2.8.21` `standard` 主线正式包实测 **59.98 MB**，含原生解码 / 推理库；内置字体已改为零体积系统默认字体，ASR 模型与特殊字体按需下载）/ ~60MB (`v2.8.21` mainline release APK is **59.98 MB**; system default font saves ~15.6 MB, while ASR models and custom fonts download on demand) |
+| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v2.8.23-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
+| 体积 | 约 **60MB**（`v2.8.23` 基于 `v2.8.21` 实测约 **59.98 MB**，含原生解码 / 推理库；内置字体已改为零体积系统默认字体，ASR 模型与特殊字体按需下载）/ ~60MB (`v2.8.21` mainline release APK measured **59.98 MB**; system default font saves ~15.6 MB, while ASR models and custom fonts download on demand) |
 | 包含 ABI | **仅 `arm64-v8a`**（v2.4.10 起）。闭源预编译库（旷视 Mars-Face / MediaPipe / VR SDK）只提供 arm64 / v7a，`CMakeLists.txt` 对缺失 ABI 是 `FATAL_ERROR`，故 **x86 / x86_64 物理上无法构建** / **`arm64-v8a` only** (since v2.4.10): the closed-source prebuilt libs ship only arm64 / v7a and CMake fails hard on a missing ABI, so x86 / x86_64 cannot be built at all |
 | 安装 | 普通手机与 VR 眼镜均直接安装，系统自动选原生库 / Installs directly on both phones and VR glasses; the OS picks the native libs |
 

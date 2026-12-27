@@ -120,7 +120,8 @@ object AudioPcmExtractor {
             }
             extractor.selectTrack(trackIndex)
 
-            val mime = format.getString(MediaFormat.KEY_MIME)!!
+            val mime = format.getString(MediaFormat.KEY_MIME)
+                ?: return@withContext ExtractResult.Fail("音轨缺少编码格式（MIME）")
             val srcRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val srcChannels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
@@ -156,14 +157,18 @@ object AudioPcmExtractor {
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
                     if (inIdx >= 0) {
-                        val inBuf = codec.getInputBuffer(inIdx)!!
-                        val size = extractor.readSampleData(inBuf, 0)
-                        if (size < 0) {
-                            codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
+                        val inBuf = codec.getInputBuffer(inIdx)
+                        if (inBuf == null) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0L, 0)
                         } else {
-                            codec.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
-                            extractor.advance()
+                            val size = extractor.readSampleData(inBuf, 0)
+                            if (size < 0) {
+                                codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                codec.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
+                                extractor.advance()
+                            }
                         }
                     }
                 }
@@ -172,13 +177,15 @@ object AudioPcmExtractor {
                 when {
                     outIdx >= 0 -> {
                         if (info.size > 0) {
-                            val buf = codec.getOutputBuffer(outIdx)!!
-                            buf.position(info.offset)
-                            buf.limit(info.offset + info.size)
-                            chunkFill = appendMono(buf, format, srcChannels, chunk, chunkFill)
-                            if (chunkFill >= chunk.size) {
-                                flushChunk(chunk, chunkFill, srcRate, out)
-                                chunkFill = 0
+                            val buf = codec.getOutputBuffer(outIdx)
+                            if (buf != null) {
+                                buf.position(info.offset)
+                                buf.limit(info.offset + info.size)
+                                chunkFill = appendMono(buf, format, srcChannels, chunk, chunkFill)
+                                if (chunkFill >= chunk.size) {
+                                    flushChunk(chunk, chunkFill, srcRate, out)
+                                    chunkFill = 0
+                                }
                             }
                         }
                         codec.releaseOutputBuffer(outIdx, false)
@@ -388,7 +395,8 @@ object AudioPcmExtractor {
             }
             extractor.selectTrack(trackIndex)
 
-            val mime = format.getString(MediaFormat.KEY_MIME)!!
+            val mime = format.getString(MediaFormat.KEY_MIME)
+                ?: return@withContext StreamResult.Fail("音轨缺少编码格式（MIME）")
             val srcRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val srcChannels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
@@ -430,14 +438,18 @@ object AudioPcmExtractor {
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
                     if (inIdx >= 0) {
-                        val inBuf = codec.getInputBuffer(inIdx)!!
-                        val size = extractor.readSampleData(inBuf, 0)
-                        if (size < 0) {
-                            codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
+                        val inBuf = codec.getInputBuffer(inIdx)
+                        if (inBuf == null) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0L, 0)
                         } else {
-                            codec.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
-                            extractor.advance()
+                            val size = extractor.readSampleData(inBuf, 0)
+                            if (size < 0) {
+                                codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                codec.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
+                                extractor.advance()
+                            }
                         }
                     }
                 }
@@ -445,14 +457,16 @@ object AudioPcmExtractor {
                 val outIdx = codec.dequeueOutputBuffer(info, DEQUEUE_TIMEOUT_US)
                 if (outIdx >= 0) {
                     if (info.size > 0) {
-                        val buf = codec.getOutputBuffer(outIdx)!!
-                        buf.position(info.offset)
-                        buf.limit(info.offset + info.size)
-                        chunkFill = appendMono(buf, format, srcChannels, chunk, chunkFill)
-                        if (chunkFill >= chunk.size) {
-                            flushChunk(chunk, chunkFill, srcRate, winBuf)
-                            chunkFill = 0
-                            if (!emitIfFull(force = false)) aborted = true
+                        val buf = codec.getOutputBuffer(outIdx)
+                        if (buf != null) {
+                            buf.position(info.offset)
+                            buf.limit(info.offset + info.size)
+                            chunkFill = appendMono(buf, format, srcChannels, chunk, chunkFill)
+                            if (chunkFill >= chunk.size) {
+                                flushChunk(chunk, chunkFill, srcRate, winBuf)
+                                chunkFill = 0
+                                if (!emitIfFull(force = false)) aborted = true
+                            }
                         }
                     }
                     codec.releaseOutputBuffer(outIdx, false)

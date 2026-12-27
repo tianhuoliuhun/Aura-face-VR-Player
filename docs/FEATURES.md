@@ -24,8 +24,8 @@
   - Touch: drag to look around, pinch to zoom, UI auto-hides after 2s idle
 - 曲面沉浸：圆柱面曲率可调，双中心变形（Warp Dual Center）优化
   - Immersive: adjustable cylinder curvature, dual-center warp distortion
-- **【实验功能】裸眼 VR180 双目 → 单目主观视角 + 3D 视差（v2.8.21）**：手持单屏裸眼播放 `VR180 + SBS` 视频时自动去掉分屏、跳过 MEMC/SGSR/FSR/美颜离屏链，直接零 8K 拷贝采样 `samplerExternalOES` 合成正中主观视角；采用 **AD-Census 鲁棒代价**（抗左右镜片曝光/色偏/暗角）+ **PatchMatch 4 方向时空传播** + 抛物线亚像素拟合 + **2-Ring 扩张联合双边保边滤波** + **单调色盒钳制主导眼合成**（无细轮廓线、无果冻扭曲、无 50/50 双影）。支持 `标准 (32×32)` / `高精 (128×128，默认)` / `极致 (160×160)` 三档精度与 `陀螺仪 / 正中 / 手动滑块 / 前摄人脸(高耗)` 四种驱动源（按字符串 `id` 持久化），并内置持续 `<55fps` / `<48fps` 自适应温控降频。
-  - **[Experimental] VR180 Stereo-to-Mono Center View + 3D Parallax (v2.8.21)**: zero-8K-copy OES path for single-screen `VR180 + SBS` (auto-skips MEMC/SR/beauty) featuring AD-Census robust cost, PatchMatch 4-direction propagation, parabolic sub-pixel refinement, 2-ring dilated joint bilateral filtering, monotone color-box dominant-eye synthesis, 3 precision tiers, 4 driver sources (persisted by string `id`), and thermal throttling.
+- **【实验功能 · 暂已注释下线】裸眼 VR180 双目 → 单目主观视角 + 3D 视差（v2.8.21–v2.8.22）**：`v2.8.21` 引入零 8K 拷贝 `OES` 管线（AD-Census + PatchMatch + 2-Ring 联合双边 + 主导眼合成），`v2.8.22` 补齐零重影合成、5-tap 保直线低通场、稳态 3-tap 轮询提速约 35%～40%、3D LUT 兼容、`roll + yaw` 复合陀螺仪驱动、`parallaxGain`（`0.5x–3.5x`）滑块与视差热力图调试开关；**当前 UI 与运行时入口已暂注释下线**，待后续重做再启用。
+  - **[Experimental · Temporarily Shelved] VR180 Stereo-to-Mono Center View + 3D Parallax (v2.8.21–v2.8.22)**: introduced the zero-8K-copy OES AD-Census + PatchMatch pipeline in `v2.8.21` and overhauled it in `v2.8.22` (zero-ghosting dominant-eye synthesis, 5-tap straight-line low-pass field, staggered 3-tap ME sweep, 3D LUT, `roll + yaw` gyro, `parallaxGain` slider, heatmap debug); **UI and runtime hooks are currently commented out** pending future rework.
 - **Cardboard 40×40 光学网格与双目畸变精准化（v2.8.20）**：分屏 VR 开启反畸变时以标准 `40×40` 双目光学网格替代 4 顶点 Quad 扭曲，按物理纵横比计算校准后的 Brown-Conrady 参数（Box / Cardboard v2 / v1），结合瞳距 `vrIpdOffsetRatio` 对称偏移光轴中心，附带轻量径向色差补偿、抗锯齿越界黑边裁切与光学暗角，统一覆盖 2D / 180° / 360° / EAC / Dome / 鱼眼 / SBS / TAB 全模式。
   - **Cardboard 40×40 optical distortion mesh (v2.8.20)**: calibrated Brown-Conrady distortion in aspect-corrected space with IPD-linked optical centers, radial CA compensation, anti-aliased border clipping, and vignette across all projection modes.
 - **陀螺仪自由上下 + 水平线归中修复（v2.8.20）**：统一按实际屏幕旋转映射设备轴（兼容 `targetSdk 37` 多向旋转），将 Android 世界坐标 `(East, North, Up)` 转换至 OpenGL `(Right, Up, Back)`；重定位同时归中偏航（Yaw）与仰俯（Pitch，支持躺姿/仰视自由归中），并锁定 `Roll = 0` 保证地平线始终严格水平。
@@ -519,8 +519,8 @@
   - Floating balls reuse the panel implementation (`glassBall` = `glassPanel` + `CircleShape`);
     circles draw with native `drawCircle` to avoid polygon faceting; the Liquid ball uses a
     deeper 88% tint so a high-contrast patch of the scene cannot shine through a 54dp disc
-- **悬浮球防堆叠与横竖屏自适应（v2.8.19–v2.8.21）**：覆盖倍速 / 快进 / 快退 / 时间标记 / 时钟 / **播放时长** / 电量 / 播放 / 性能 / **音量控制** / **美颜开关**共 11 个悬浮球槽位；最小间距收紧至 `1.04× 球径`，横屏与竖屏各自记忆独立比例坐标并采用左右边缘紧致默认排布，拖动松手或旋转屏幕时通过加密步长碰撞检测自动避让，确保任何悬浮球互不堆叠
-  - Anti-overlap & orientation-aware floating balls (v2.8.19–v2.8.21): covers 11 slots including Watch-Time, Volume, and Beauty toggle balls, tightened to `1.04×` diameter spacing with separate landscape/portrait persistence and edge columns
+- **悬浮球防堆叠与横竖屏自适应（v2.8.19–v2.8.22）**：覆盖倍速 / 快进 / 快退 / 时间标记 / 时钟 / **播放时长** / 电量 / 播放 / 性能 / **音量控制** / **美颜开关**共 11 个悬浮球槽位；最小间距收紧至 `1.04× 球径`，横屏与竖屏各自记忆独立比例坐标并采用左右边缘紧致默认排布，拖动松手或旋转屏幕时通过加密步长碰撞检测自动避让，确保任何悬浮球互不堆叠
+  - Anti-overlap & orientation-aware floating balls (v2.8.19–v2.8.22): covers 11 slots including Watch-Time, Volume, and Beauty toggle balls, tightened to `1.04×` diameter spacing with separate landscape/portrait persistence and edge columns
 - ⚠️ **模糊半径有实测上限**：`RenderEffect.createBlurEffect` 半径过大会**静默不绘制**
   （v2.1.221 实测 40dp 就「完全没模糊」），面板 32dp / 球 18dp 是验证过的区间
   - Blur radius has a real ceiling — too large and the effect is silently skipped

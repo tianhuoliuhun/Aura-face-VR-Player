@@ -726,6 +726,7 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     )
 }
 
+/* 暂时下线/注释：裸眼 VR180 双目 → 单目主观视角 + 3D 视差（待后续重做再启用）
 /** 区块：裸眼 VR180 双目 → 单目主观视角 + 3D 视差 */
 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(
@@ -901,5 +902,6 @@ Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         }
     }
 }
+*/
 
 }

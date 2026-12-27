@@ -525,14 +525,18 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
                 // 输出完全一致 → `copyPixelsFromBuffer` 一次 memcpy 即可，循环整个消失。
                 // 首次使用前用 1×1 位图探测一次（见 probeFaceDirectCopy），探测失败自动回退旧循环。
                 if (faceDirectCopy == 0) faceDirectCopy = if (probeFaceDirectCopy()) 1 else 2
-                if (faceBmp == null || faceBmp!!.width != fw || faceBmp!!.height != fh) {
-                    faceBmp?.recycle()
-                    faceBmp = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
-                    // glReadPixels 的 alpha 通道不可靠（未开混合时常为 0）→ 按不透明处理。
-                    // 否则直拷出来的位图全透明，drawBitmap 后 MediaPipe 看到的是一张全黑图。
-                    faceBmp!!.setHasAlpha(false)
+                val existingFaceBmp = faceBmp
+                val srcBmp = if (existingFaceBmp == null || existingFaceBmp.width != fw || existingFaceBmp.height != fh) {
+                    existingFaceBmp?.recycle()
+                    Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888).also {
+                        // glReadPixels 的 alpha 通道不可靠（未开混合时常为 0）→ 按不透明处理。
+                        // 否则直拷出来的位图全透明，drawBitmap 后 MediaPipe 看到的是一张全黑图。
+                        it.setHasAlpha(false)
+                        faceBmp = it
+                    }
+                } else {
+                    existingFaceBmp
                 }
-                val srcBmp = faceBmp!!
                 if (faceDirectCopy == 1) {
                     srcBmp.copyPixelsFromBuffer(
                         java.nio.ByteBuffer.wrap(rgbaData, 0, fw * fh * 4)
@@ -541,10 +545,8 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
                 } else {
                     // ===== 回退路径（探测失败）：逐像素重排 + setPixels =====
                     val area = fw * fh
-                    if (faceArgBuffer == null || faceArgBuffer!!.size < area) {
-                        faceArgBuffer = IntArray(area)
-                    }
-                    val argb = faceArgBuffer!!
+                    val argb = faceArgBuffer?.takeIf { it.size >= area }
+                        ?: IntArray(area).also { faceArgBuffer = it }
                     for (i in 0 until area) {
                         val r = rgbaData[i * 4].toInt() and 0xff
                         val g = rgbaData[i * 4 + 1].toInt() and 0xff
@@ -563,10 +565,9 @@ internal class VRGLFacePipeline(private val r: VRGLRenderer) {
                 //
                 // 翻转放在这唯一一次绘制里（canvas.scale(1, -1)），零额外内存、零额外拷贝。
                 // 代价：合并了原来的「方形直通」分支 —— 现在方形也要画一次，可忽略（512×512 一次 blit）。
-                if (faceScaledBmp == null) {
-                    faceScaledBmp = Bitmap.createBitmap(faceSampleSize, faceSampleSize, Bitmap.Config.ARGB_8888)
-                }
-                val canvasBmp = faceScaledBmp!!
+                val canvasBmp = faceScaledBmp
+                    ?: Bitmap.createBitmap(faceSampleSize, faceSampleSize, Bitmap.Config.ARGB_8888)
+                        .also { faceScaledBmp = it }
                 val scaledSizeF = faceSampleSize.toFloat()
                 val fitScale = minOf(scaledSizeF / fw, scaledSizeF / fh)
                 val drawW = (fw * fitScale).toInt().coerceAtLeast(1)
