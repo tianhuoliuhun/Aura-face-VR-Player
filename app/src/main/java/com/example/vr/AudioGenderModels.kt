@@ -168,18 +168,54 @@ object AudioGenderModels {
     const val LADA_NCNN_PARAM_NAME = "lada_v4_fast.ncnn.param"
     const val LADA_NCNN_BIN_NAME = "lada_v4_fast.ncnn.bin"
 
+    const val YOLO11_SEG_NCNN_PARAM_NAME = "yolo11n_seg_fp16.ncnn.param"
+    const val YOLO11_SEG_NCNN_BIN_NAME = "yolo11n_seg_fp16.ncnn.bin"
+
+    const val LITE_RESTORE_NCNN_PARAM_NAME = "lite_restore_v2_trained.ncnn.param"
+    const val LITE_RESTORE_NCNN_BIN_NAME = "lite_restore_v2_trained.ncnn.bin"
+
     /**
      * 真人马赛克检测权重（Lada v4 fast YOLO11n-seg，320×320 NCNN FP16，约 5.3MB）。
      * 按需下载到私有目录，不打入 APK。
      */
     val MOSAIC_LADA = ModelSpec(
         id = "mosaic_lada",
-        displayName = "Lada v4 fast（真人马赛克检测）",
+        displayName = "Lada v4 fast（真人马赛克检测 320）",
         url = "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/mosaic-detect-ncnn-v1/lada_v4_fast_ncnn.zip",
         archive = true,
         fileName = LADA_NCNN_BIN_NAME,
         approxMb = 6,
         minBytes = 4_000_000L,
+    )
+
+    /**
+     * 高精真人马赛克检测权重（YOLO11n-seg 原始卷积头，640×640 NCNN FP16，约 5.42MB）。
+     * 实测骁龙 8 至尊版 Adreno 830 Vulkan FP16 ≈ 18.5ms / 54.1fps，DFL 解码 0.05ms。
+     * 按需下载到私有目录，不打入 APK；未上传远端包时也可直接放入 files/audio_gender_models/ 使用。
+     */
+    val MOSAIC_YOLO11_SEG_640 = ModelSpec(
+        id = "mosaic_yolo11_seg_640",
+        displayName = "YOLO11n-seg 640（真人马赛克高精检测）",
+        url = "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/mosaic-detect-ncnn-v1/yolo11n_seg_fp16_ncnn.zip",
+        archive = true,
+        fileName = YOLO11_SEG_NCNN_BIN_NAME,
+        approxMb = 6,
+        minBytes = 4_000_000L,
+    )
+
+    /**
+     * 轻量单帧马赛克修复权重（LiteRestoreNetV2 base=24，256×256 NCNN FP16，约 2.95MB）。
+     * 实测骁龙 8 至尊版 Adreno 830 Vulkan FP16 ≈ 21.15ms / 47.3fps，零 deform_conv2d 依赖。
+     * 按需下载到私有目录，不打入 APK。
+     */
+    val MOSAIC_LITE_RESTORE = ModelSpec(
+        id = "mosaic_lite_restore_v2",
+        displayName = "LiteRestoreNetV2（端侧轻量单帧修复 256）",
+        url = "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/mosaic-detect-ncnn-v1/lite_restore_v2_ncnn.zip",
+        archive = true,
+        fileName = LITE_RESTORE_NCNN_BIN_NAME,
+        approxMb = 3,
+        minBytes = 2_000_000L,
     )
 
     val ALL: List<ModelSpec> = listOf(VAD, SEGMENTATION, EMBEDDING, GENDER)
@@ -208,9 +244,29 @@ object AudioGenderModels {
         return if (ok) param to bin else null
     }
 
+    fun yolo11SegNcnnFiles(context: Context): Pair<File, File>? {
+        val d = dir(context)
+        val param = File(d, YOLO11_SEG_NCNN_PARAM_NAME)
+        val bin = File(d, YOLO11_SEG_NCNN_BIN_NAME)
+        val ok = param.isFile && param.length() >= 4_000L && param.canRead() &&
+            bin.isFile && bin.length() >= MOSAIC_YOLO11_SEG_640.minBytes && bin.canRead()
+        return if (ok) param to bin else null
+    }
+
+    fun liteRestoreNcnnFiles(context: Context): Pair<File, File>? {
+        val d = dir(context)
+        val param = File(d, LITE_RESTORE_NCNN_PARAM_NAME)
+        val bin = File(d, LITE_RESTORE_NCNN_BIN_NAME)
+        val ok = param.isFile && param.length() >= 4_000L && param.canRead() &&
+            bin.isFile && bin.length() >= MOSAIC_LITE_RESTORE.minBytes && bin.canRead()
+        return if (ok) param to bin else null
+    }
+
     fun isReady(context: Context, spec: ModelSpec): Boolean = when (spec.id) {
         MDX_NCNN.id -> mdxNcnnFiles(context) != null
         MOSAIC_LADA.id -> ladaNcnnFiles(context) != null
+        MOSAIC_YOLO11_SEG_640.id -> yolo11SegNcnnFiles(context) != null
+        MOSAIC_LITE_RESTORE.id -> liteRestoreNcnnFiles(context) != null
         else -> fileOf(context, spec).let { it.isFile && it.length() > 0L }
     }
 
@@ -224,6 +280,8 @@ object AudioGenderModels {
     fun isUsable(context: Context, spec: ModelSpec): Boolean {
         if (spec.id == MDX_NCNN.id) return mdxNcnnFiles(context) != null
         if (spec.id == MOSAIC_LADA.id) return ladaNcnnFiles(context) != null
+        if (spec.id == MOSAIC_YOLO11_SEG_640.id) return yolo11SegNcnnFiles(context) != null
+        if (spec.id == MOSAIC_LITE_RESTORE.id) return liteRestoreNcnnFiles(context) != null
         val f = fileOf(context, spec)
         return f.isFile && f.length() >= spec.minBytes && f.canRead()
     }

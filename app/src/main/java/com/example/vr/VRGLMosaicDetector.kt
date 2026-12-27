@@ -26,6 +26,8 @@ internal class VRGLMosaicDetector(
 ) {
     private var fboId = 0
     private var texId = 0
+    private var fboW = 0
+    private var fboH = 0
     private var pCopyOes = 0
     private var pCopy2d = 0
 
@@ -38,9 +40,9 @@ internal class VRGLMosaicDetector(
     private var frameCounter = 0
     private var missStreak = 0
 
-    private val pixelBuf: ByteBuffer = ByteBuffer.allocateDirect(DETECT_W * DETECT_H * 4)
+    private var pixelBuf: ByteBuffer = ByteBuffer.allocateDirect(DETECT_W * DETECT_H * 4)
         .order(ByteOrder.nativeOrder())
-    private val workBuf: ByteBuffer = ByteBuffer.allocateDirect(DETECT_W * DETECT_H * 4)
+    private var workBuf: ByteBuffer = ByteBuffer.allocateDirect(DETECT_W * DETECT_H * 4)
         .order(ByteOrder.nativeOrder())
 
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r ->
@@ -111,7 +113,9 @@ internal class VRGLMosaicDetector(
         if (frameCounter != 1 && frameCounter % DETECT_INTERVAL != 0) return
         if (inferInFlight.get()) return
 
-        ensureResources()
+        val ai = ncnnDetector
+        val targetSize = ai?.inputSize ?: DETECT_W
+        ensureResources(targetSize, targetSize)
         val useOes = isVideoActive && enhanceTexId == 0
         val prog = if (useOes) pCopyOes else pCopy2d
         val inputTex = when {
@@ -122,7 +126,7 @@ internal class VRGLMosaicDetector(
         if (fboId == 0 || prog == 0 || inputTex <= 0) return
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fboId)
-        GLES20.glViewport(0, 0, DETECT_W, DETECT_H)
+        GLES20.glViewport(0, 0, targetSize, targetSize)
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glUseProgram(prog)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -146,12 +150,12 @@ internal class VRGLMosaicDetector(
         GLES20.glDisableVertexAttribArray(texCoordLoc)
 
         pixelBuf.position(0)
-        GLES20.glReadPixels(0, 0, DETECT_W, DETECT_H, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixelBuf)
+        GLES20.glReadPixels(0, 0, targetSize, targetSize, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixelBuf)
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, displayWidth.coerceAtLeast(1), displayHeight.coerceAtLeast(1))
 
-        val ai = ncnnDetector ?: return
+        if (ai == null) return
         pixelBuf.position(0)
         workBuf.position(0)
         workBuf.put(pixelBuf)
@@ -161,7 +165,7 @@ internal class VRGLMosaicDetector(
         worker.execute {
             try {
                 if (released.get()) return@execute
-                val detected = ai.detect(workBuf, DETECT_W, DETECT_H)
+                val detected = ai.detect(workBuf, targetSize, targetSize)
                 synchronized(rectLock) {
                     if (detected != null) {
                         missStreak = 0
@@ -186,10 +190,21 @@ internal class VRGLMosaicDetector(
         }
     }
 
-    private fun ensureResources() {
-        if (texId == 0) {
-            texId = VRGLShaders.createFboTexture(DETECT_W, DETECT_H)
+    private fun ensureResources(w: Int, h: Int) {
+        if (texId == 0 || fboW != w || fboH != h) {
+            if (fboId != 0) { GLES20.glDeleteFramebuffers(1, intArrayOf(fboId), 0); fboId = 0 }
+            if (texId != 0) { GLES20.glDeleteTextures(1, intArrayOf(texId), 0); texId = 0 }
+            texId = VRGLShaders.createFboTexture(w, h)
             fboId = VRGLShaders.createFboFor(texId)
+            fboW = w
+            fboH = h
+            val needBytes = w * h * 4
+            if (pixelBuf.capacity() < needBytes) {
+                pixelBuf = ByteBuffer.allocateDirect(needBytes).order(ByteOrder.nativeOrder())
+            }
+            if (workBuf.capacity() < needBytes) {
+                workBuf = ByteBuffer.allocateDirect(needBytes).order(ByteOrder.nativeOrder())
+            }
         }
         if (pCopyOes == 0) pCopyOes = buildQuadProgram(copyFragmentShader(true))
         if (pCopy2d == 0) pCopy2d = buildQuadProgram(copyFragmentShader(false))
