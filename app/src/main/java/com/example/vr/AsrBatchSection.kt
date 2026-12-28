@@ -241,6 +241,15 @@ fun BatchTranscribeSection(
                 onUserInteraction = onUserInteraction
             )
 
+            // ===== Telegram TinyASR（INT4 极速多语种按需下载）=====
+            TinyAsrCard(
+                context = context,
+                accentColor = accentColor,
+                accentOnColor = accentOnColor,
+                compact = true,
+                onUserInteraction = onUserInteraction
+            )
+
             // v2.4.30：`activeModelId` 已上移到函数开头统一计算（顶部 SenseVoice 区块也要用）。
             // ===== 识别语言 =====
             // v2.1.232：改用与设置面板**同一份** AsrLanguageChips。

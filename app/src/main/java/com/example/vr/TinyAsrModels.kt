@@ -19,7 +19,9 @@ import java.util.zip.GZIPInputStream
 internal object TinyAsrModels {
     private const val TAG = "TinyAsrModels"
     private const val DIR = "tinyasr_models"
-    private const val HF_PRIMARY = "https://hf-mirror.com/TelegramMessenger/TinyASR/resolve/main/"
+    private const val GH_RELEASE_PRIMARY =
+        "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/tinyasr-models-v1/"
+    private const val HF_MIRROR = "https://hf-mirror.com/TelegramMessenger/TinyASR/resolve/main/"
     private const val HF_FALLBACK = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/"
 
     const val VAD_FILE_NAME = "silero_vad.onnx"
@@ -75,25 +77,47 @@ internal object TinyAsrModels {
         downloadAndGunzip(pack.gzName, dst) { p -> onProgress(10 + (p * 0.9f).toInt()) }
     }
 
+    private fun openWithRedirects(startUrl: String, maxHops: Int = 5): HttpURLConnection? {
+        var current = startUrl
+        for (hop in 0..maxHops) {
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 60_000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "AuraLens/2.8 TinyASR")
+            }
+            val code = conn.responseCode
+            if (code in 200..299) return conn
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) return null
+                current = URL(URL(current), loc).toString()
+                continue
+            }
+            Log.w(TAG, "下载失败 HTTP $code: $current")
+            conn.disconnect()
+            return null
+        }
+        Log.w(TAG, "下载重定向次数过多: $startUrl")
+        return null
+    }
+
     private fun downloadAndGunzip(
         remoteGzName: String,
         dest: File,
         onProgress: (Int) -> Unit,
     ): Boolean {
-        val urls = listOf("$HF_PRIMARY$remoteGzName", "$HF_FALLBACK$remoteGzName")
+        val urls = listOf(
+            "$GH_RELEASE_PRIMARY$remoteGzName",
+            "$HF_MIRROR$remoteGzName",
+            "$HF_FALLBACK$remoteGzName",
+        )
         val tmp = File(dest.parentFile, "${dest.name}.part")
         for (urlStr in urls) {
             var conn: HttpURLConnection? = null
             try {
-                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15_000
-                    readTimeout = 60_000
-                    instanceFollowRedirects = true
-                }
-                if (conn.responseCode !in 200..299) {
-                    Log.w(TAG, "下载失败 HTTP ${conn.responseCode}: $urlStr")
-                    continue
-                }
+                conn = openWithRedirects(urlStr) ?: continue
                 val total = conn.contentLengthLong.coerceAtLeast(1L)
                 var readBytes = 0L
                 val buf = ByteArray(32 * 1024)
