@@ -1835,6 +1835,52 @@ fun VRPlayerScreen(
                 onExternalUriConsumed?.invoke()
                 return@LaunchedEffect
             }
+            if (com.example.BuildConfig.ENABLE_WEB_SNIFFER && MagnetStreamEngine.isTorrentUri(context, initialVideoUri)) {
+                val uriStr = initialVideoUri
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val u = Uri.parse(uriStr)
+                        if (u.scheme.equals("file", ignoreCase = true) && !u.path.isNullOrEmpty()) {
+                            java.io.File(u.path!!).readBytes()
+                        } else {
+                            context.contentResolver.openInputStream(u)?.use { it.readBytes() }
+                        }
+                    }.getOrNull()
+                }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    MagnetStreamEngine.startTorrentBytes(
+                        context = context,
+                        torrentBytes = bytes,
+                        onSubtitleReady = { subName, subFile ->
+                            runCatching {
+                                val cues = SubtitleParser.parse(subFile.readText(Charsets.UTF_8))
+                                if (cues.isNotEmpty()) {
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        if (loadedSubtitleCues.isEmpty()) {
+                                            loadedSubtitleCues = cues
+                                            Toast.makeText(context, "已自动挂载字幕: $subName", Toast.LENGTH_SHORT).show()
+                                        }
+                                        pendingWebSubtitle = WebSubtitle(name = subName, cues = cues)
+                                    }
+                                }
+                            }
+                        },
+                    ) { localUrl, fileName ->
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            selectedMediaItem = MediaItem(
+                                id = "torrent_${System.currentTimeMillis()}",
+                                title = fileName,
+                                uri = localUrl,
+                                isVideo = true
+                            )
+                        }
+                    }
+                } else {
+                    Toast.makeText(context, "无法读取种子文件", Toast.LENGTH_SHORT).show()
+                }
+                onExternalUriConsumed?.invoke()
+                return@LaunchedEffect
+            }
             val realName = Uri.parse(initialVideoUri).lastPathSegment
                 ?.substringAfterLast('/')
                 ?.substringBeforeLast('.')

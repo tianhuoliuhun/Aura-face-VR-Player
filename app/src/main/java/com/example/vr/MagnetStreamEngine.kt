@@ -158,6 +158,20 @@ object MagnetStreamEngine {
     fun isMagnetUri(raw: String): Boolean =
         raw.trim().startsWith("magnet:", ignoreCase = true)
 
+    /** 是否为本地/分享的 .torrent 种子文件 URI */
+    fun isTorrentUri(context: Context, raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || isMagnetUri(trimmed)) return false
+        val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return false
+        val path = (uri.lastPathSegment ?: uri.path ?: "").lowercase()
+        if (path.endsWith(".torrent")) return true
+        if (uri.scheme.equals("content", ignoreCase = true)) {
+            val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+            if (mime.equals("application/x-bittorrent", ignoreCase = true)) return true
+        }
+        return false
+    }
+
     fun selectFile(fileIndex: Int) {
         pendingSelection?.complete(fileIndex)
     }
@@ -219,13 +233,49 @@ object MagnetStreamEngine {
 
         activeJob = scope.launch {
             try {
-                runSession(dir, enrichedUri, onReady)
+                runSession(dir, enrichedUri, null, onReady)
             } catch (_: CancellationException) {
                 // 正常取消
             } catch (t: Throwable) {
                 Log.e(TAG, "magnet stream failed", t)
                 if (!stopFlag.get()) {
                     _state.value = State.Error(t.message ?: "磁力链接解析失败")
+                }
+            }
+        }
+    }
+
+    /** 直接从本地 `.torrent` 种子字节启动边下边播（免等待 DHT 元数据） */
+    @Synchronized
+    fun startTorrentBytes(
+        context: Context,
+        torrentBytes: ByteArray,
+        onSubtitleReady: ((name: String, file: File) -> Unit)? = null,
+        onReady: (localUrl: String, fileName: String) -> Unit,
+    ) {
+        stopInternal(clearCache = autoCleanCache)
+        stopFlag.set(false)
+        lastSeekOffset.set(-1L)
+        activeSwitchRequested = -1
+
+        val dir = File(context.cacheDir, CACHE_DIR_NAME).apply {
+            if (!exists()) mkdirs()
+        }
+        cacheDir = dir
+        currentSaveDir = dir
+        currentReadyCallback = onReady
+        currentSubtitleCallback = onSubtitleReady
+        _state.value = State.Connecting(uri = "torrent", statusText = "正在解析本地种子文件…")
+
+        activeJob = scope.launch {
+            try {
+                runSession(dir, null, torrentBytes, onReady)
+            } catch (_: CancellationException) {
+                // 正常取消
+            } catch (t: Throwable) {
+                Log.e(TAG, "torrent stream failed", t)
+                if (!stopFlag.get()) {
+                    _state.value = State.Error(t.message ?: "种子文件解析失败")
                 }
             }
         }
@@ -278,7 +328,8 @@ object MagnetStreamEngine {
 
     private suspend fun runSession(
         saveDir: File,
-        magnetUri: String,
+        magnetUri: String?,
+        rawTorrentBytes: ByteArray?,
         onReady: (localUrl: String, fileName: String) -> Unit,
     ) {
         val sp = SettingsPack().apply {
@@ -297,7 +348,7 @@ object MagnetStreamEngine {
         sm.start(SessionParams(sp))
         session = sm
 
-        val metadataBytes = sm.fetchMagnet(magnetUri, METADATA_TIMEOUT_SEC, saveDir)
+        val metadataBytes = rawTorrentBytes ?: sm.fetchMagnet(magnetUri!!, METADATA_TIMEOUT_SEC, saveDir)
         if (stopFlag.get()) return
         if (metadataBytes == null || metadataBytes.isEmpty()) {
             error("获取种子元数据超时，当前可能无做种节点")

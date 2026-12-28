@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity(), LanguageManager.LanguageHost {
                 Log.d("MainActivity", "ACTION_VIEW video Uri: $externalMediaUriState")
             }
         } else if (Intent.ACTION_SEND == action && type != null) {
-            if (type.startsWith("video/")) {
+            if (type.startsWith("video/") || type.equals("application/x-bittorrent", ignoreCase = true)) {
                 val streamUri = intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? android.net.Uri
                 if (streamUri != null) {
                     externalMediaUriState = streamUri.toString()
