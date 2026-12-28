@@ -77,6 +77,23 @@ internal object TinyAsrModels {
     val RO_SQ = Pack("tinyasr_ro_sq", "罗马尼亚/阿尔巴尼亚（INT4 35MB）", "罗/阿尔", "ro-sq.tzf.gz", "ro", 35)
     val HU_FI_ET = Pack("tinyasr_hu_fi_et", "匈牙利/芬兰/爱沙尼亚（INT4 36MB）", "匈/芬/爱", "hu-fi-et.tzf.gz", "hu", 36)
     val BALKAN = Pack("tinyasr_balkan", "保/塞/克/斯洛文尼亚（INT4 35MB）", "南斯拉夫语系", "bg-sr-hr-bs-sl-mk.tzf.gz", "bg", 35)
+    val AM = Pack("tinyasr_am", "阿姆哈拉语（INT4 35MB）", "阿姆哈拉", "am.tzf.gz", "am", 35)
+    val BE = Pack("tinyasr_be", "白俄罗斯语（INT4 35MB）", "白俄罗斯", "be.tzf.gz", "be", 35)
+    val BN = Pack("tinyasr_bn", "孟加拉语（INT4 34MB）", "孟加拉", "bn.tzf.gz", "bn", 34)
+    val EN_FA = Pack("tinyasr_en_fa", "英/波斯双语（INT4 29MB）", "英/波斯", "en-fa.tzf.gz", "fa", 29)
+    val EN_KM = Pack("tinyasr_en_km", "英/高棉语（INT4 29MB）", "英/高棉", "en-km.tzf.gz", "km", 29)
+    val INDIC_EXT = Pack("tinyasr_indic_ext", "古吉拉特/旁遮普/僧伽罗等（INT4 37MB）", "南亚语系", "gu-bn-pa-si-or-as.tzf.gz", "gu", 37)
+    val KA_HY = Pack("tinyasr_ka_hy", "格鲁吉亚/亚美尼亚（INT4 35MB）", "格/亚美", "ka-hy.tzf.gz", "ka", 35)
+    val KK_KY = Pack("tinyasr_kk_ky", "哈萨克/吉尔吉斯（INT4 36MB）", "哈/吉尔", "kk-ky.tzf.gz", "kk", 36)
+    val KU = Pack("tinyasr_ku", "库尔德语（INT4 35MB）", "库尔德", "ku.tzf.gz", "ku-Kurmanji", 35)
+    val LT_LV = Pack("tinyasr_lt_lv", "立陶宛/拉脱维亚（INT4 35MB）", "波罗的海", "lt-lv.tzf.gz", "lt", 35)
+    val MN = Pack("tinyasr_mn", "蒙古语（INT4 35MB）", "蒙古语", "mn.tzf.gz", "mn", 35)
+    val MY = Pack("tinyasr_my", "缅甸语（INT4 34MB）", "缅甸语", "my.tzf.gz", "my", 34)
+    val DRAVIDIAN = Pack("tinyasr_dravidian", "泰米尔/泰卢固/卡纳达等（INT4 37MB）", "南印语系", "ta-te-kn-ml.tzf.gz", "ta", 37)
+    val TG = Pack("tinyasr_tg", "塔吉克语（INT4 35MB）", "塔吉克", "tg.tzf.gz", "tg", 35)
+    val TK = Pack("tinyasr_tk", "土库曼语（INT4 35MB）", "土库曼", "tk.tzf.gz", "tk", 35)
+    val TT_BA = Pack("tinyasr_tt_ba", "鞑靼/巴什基尔（INT4 36MB）", "鞑靼/巴什", "tt-ba.tzf.gz", "tt", 36)
+    val UZ = Pack("tinyasr_uz", "乌兹别克语（INT4 33MB）", "乌兹别克", "uz.tzf.gz", "uz", 33)
 
     val ALL: List<Pack> = listOf(
         ZH, JA, YUE, KO,
@@ -84,7 +101,11 @@ internal object TinyAsrModels {
         TH_LO, ID_MS, HI_MR_UR, AR,
         TR_AZ, FA, HE, EL,
         PL_CS_SK, NL_NORDIC, RO_SQ, HU_FI_ET,
-        BALKAN,
+        BALKAN, AM, BE, BN,
+        EN_FA, EN_KM, INDIC_EXT, KA_HY,
+        KK_KY, KU, LT_LV, MN,
+        MY, DRAVIDIAN, TG, TK,
+        TT_BA, UZ,
     )
 
     fun dir(context: Context): File = File(context.filesDir, DIR).apply { mkdirs() }
