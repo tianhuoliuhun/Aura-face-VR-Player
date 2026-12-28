@@ -408,7 +408,7 @@
     <string name="beauty_mosaic_model_anime">애니（내장 MIT）</string>
     <string name="beauty_mosaic_model_real">실사（Lada）</string>
     <string name="beauty_mosaic_model_downloading">다운로드 %d%%</string>
-    <string name="beauty_mosaic_soften_desc">GLSL 실시간 디블로킹 필터로 모자이크 경계 완화 (60fps, 무모델)</string>
+    <string name="beauty_mosaic_soften_desc">저비트레이트 영상의 블록 노이즈·모자이크 현상을 최적화해 경계를 부드럽게 처리 (NCNN Vulkan 탐지·복원 모델 선택 다운로드)</string>
     <string name="beauty_compare_desc">미용은 재생 화면 전체에 적용 · 꺼진 동안에는 미용 처리를 하지 않습니다 · 스위치 상태 기억</string>
     <string name="beauty_engine_title">미용 엔진</string>
     <string name="beauty_engine_gp_limited">GPUPixel 엔진은 피부 보정 / 미백 / 얼굴 축소 / 눈 확대를 지원합니다. 메이크업 등 세부 효과는 GLSL 엔진으로 전환하세요.</string>

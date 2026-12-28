@@ -408,7 +408,7 @@
     <string name="beauty_mosaic_model_anime">アニメ（内蔵 MIT）</string>
     <string name="beauty_mosaic_model_real">実写（Lada）</string>
     <string name="beauty_mosaic_model_downloading">DL中 %d%%</string>
-    <string name="beauty_mosaic_soften_desc">GLSL リアルタイムデブロッキングでモザイクの角を滑らかに（60fps・モデル不要）</string>
+    <string name="beauty_mosaic_soften_desc">低ビットレート動画のブロックノイズ・モザイク現象を最適化し、エッジを滑らかに（NCNN Vulkan 検出・修復モデル任意ダウンロード）</string>
     <string name="beauty_compare_desc">美顔は再生画面全体に適用 · オフの間は美顔処理を行いません · スイッチは記憶されます</string>
     <string name="beauty_engine_title">美顔エンジン</string>
     <string name="beauty_engine_gp_limited">GPUPixel エンジンは肌補正 / 美白 / 小顔 / 目ヂカラに対応。メイクやクマ消しなどの細かい効果は GLSL エンジンに切り替えてください。</string>

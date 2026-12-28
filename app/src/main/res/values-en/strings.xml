@@ -431,7 +431,7 @@
     <string name="beauty_mosaic_model_anime">Anime (Built-in MIT)</string>
     <string name="beauty_mosaic_model_real">Real-life (Lada)</string>
     <string name="beauty_mosaic_model_downloading">Downloading %d%%</string>
-    <string name="beauty_mosaic_soften_desc">Pure GLSL real-time deblocking filter to smooth mosaic block edges (60fps, zero model)</string>
+    <string name="beauty_mosaic_soften_desc">Optimization for macroblocking and mosaic artifacts in low-bitrate video, smoothing hard block edges (optional NCNN Vulkan detect &amp; restore models)</string>
     <string name="beauty_compare_desc">Beauty applies to the entire playback area · No processing when off · State is remembered</string>
     <string name="beauty_engine_title">Beauty Engine</string>
     <string name="beauty_engine_gp_limited">The GPUPixel engine supports smoothing / whitening / face slimming / big eyes. Switch to the GLSL engine for makeup and other fine effects.</string>

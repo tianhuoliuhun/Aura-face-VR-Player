@@ -441,7 +441,7 @@
     <string name="beauty_mosaic_model_anime">動漫（內建 MIT）</string>
     <string name="beauty_mosaic_model_real">真人（Lada 按需）</string>
     <string name="beauty_mosaic_model_downloading">下載真人權重中 %d%%</string>
-    <string name="beauty_mosaic_soften_desc">純 GLSL 即時去塊濾波，平滑馬賽克硬邊緣鋸齒（60fps 零模型）</string>
+    <string name="beauty_mosaic_soften_desc">針對低碼率影片馬賽克／色塊現象的最佳化，即時柔化硬邊緣鋸齒（可選下載 NCNN Vulkan 偵測與修復模型）</string>
     <string name="beauty_compare_desc">美顏對整個播放畫面生效 · 關閉後不做任何美顏處理 · 狀態自動記憶</string>
     <string name="beauty_engine_title">美顏方案</string>
     <string name="beauty_engine_gp_limited">GPUPixel 引擎支援磨皮 / 美白 / 瘦臉 / 大眼；妝容、去黑眼圈、瘦鼻等精細項請切換到 GLSL 引擎。</string>

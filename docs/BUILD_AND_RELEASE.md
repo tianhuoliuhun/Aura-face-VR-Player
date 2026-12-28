@@ -26,7 +26,7 @@
 
 ## 第一步（无需执行）：运行时按需下载模型 / On-demand model downloads
 
-**默认不需要预置任何 ASR 或去马赛克模型。** `v3.0.0` 起，所有语音与去马赛克模型均托管于 GitHub Releases，首次使用时由 App 按需下载到设备私有目录 `filesDir`（支持 `Range` 断点续传、取消与启动自动清理旧模型缓存）：
+**默认不需要预置任何 ASR 或马赛克柔化模型。** `v3.0.0` 起，所有语音与马赛克柔化模型均托管于 GitHub Releases，首次使用时由 App 按需下载到设备私有目录 `filesDir`（支持 `Range` 断点续传、取消与启动自动清理旧模型缓存）：
 - **`TinyASR` INT4（38 个 `.tzf.gz` 包，覆盖 75 种语言）**：`tinyasr-models-v1`
 - **`YOLO11n-seg 640` 检测 + `LiteRestoreNetV2 256` 单帧修复**：`mosaic-detect-ncnn-v1`
 
@@ -39,7 +39,7 @@
 > python scripts/fetch_asr_model.py --check  # 只检查是否就绪
 > ```
 >
-> All `TinyASR` packs, mosaic models, and custom subtitle fonts are downloaded on demand at runtime into `filesDir` (not bundled in the APK).
+> All `TinyASR` packs, mosaic softening models, and custom subtitle fonts are downloaded on demand at runtime into `filesDir` (not bundled in the APK).
 
 ## 构建命令 / Commands
 
