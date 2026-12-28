@@ -101,6 +101,11 @@
 -keep class com.huawei.hvr.** { *; }
 -keep class com.huawei.** { *; }
 
+# 5.8 libtorrent4j（磁力 / .torrent 边下边播）：SWIG 生成的 JNI 层与 C++ 反向回调
+#     未 keep 时 Release R8 会混淆/裁剪 org.libtorrent4j.swig.settings_pack 等符号导致运行失败。
+-keep class org.libtorrent4j.** { *; }
+-dontwarn org.libtorrent4j.**
+
 # ---------------------------------------------------------------------------
 # 6. DLNA 投屏接收（Jetty 9 + jUPnP）
 # ---------------------------------------------------------------------------
