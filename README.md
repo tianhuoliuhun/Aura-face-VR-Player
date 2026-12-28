@@ -1,9 +1,9 @@
 # 🎬 Aura Lens 灵境
 
-> 一款面向移动端的 **AI 离线字幕与 VR 全能播放器**：主打 **60+/87 语种离线语音转字幕（ASR）与 15 引擎实时双语翻译**，
+> 一款面向移动端的 **AI 离线字幕与 VR 全能播放器**：主打 **75 语种离线语音转字幕（TinyASR · 38 个语言包）与 15 引擎实时双语翻译**，
 > 同时支持 VR180/360° 全景、鱼眼、3D SBS/TAB 立体与普通 **2D 平面视频**，内置实时 AI 人脸美颜、3D LUT 电影调色、MEMC/FSR/SGSR 与局域网 SMB 播放。
 >
-> An Android **AI Auto-Subtitle & VR Media Player** centered on **offline multi-language ASR subtitles (60+/87 languages & dialects) and 15-engine live bilingual translation**,
+> An Android **AI Auto-Subtitle & VR Media Player** centered on **offline multi-language ASR subtitles (TinyASR · 75 languages, 38 packs) and 15-engine live bilingual translation**,
 > plus **plain 2D, VR180/360° panorama, fisheye, and 3D SBS/TAB** playback, real-time AI beauty filters, 3D LUT color grading, MEMC/FSR/SGSR, and LAN (SMB) streaming.
 
 <p align="center">
