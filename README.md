@@ -1,10 +1,29 @@
 # 🎬 Aura Lens 灵境
 
-> 一款面向移动端的**专业级美颜 VR 播放器**：支持 360°/180° 全景、鱼眼、3D SBS/TAB 立体与普通 **2D 平面视频**，
-> 内置实时 AI 人脸美颜、3D LUT 电影调色、**60+ 种语言与方言的离线语音转字幕**、15 种翻译引擎与局域网 SMB 播放。
+> 一款面向移动端的 **AI 离线字幕与 VR 全能播放器**：主打 **60+/87 语种离线语音转字幕（ASR）与 15 引擎实时双语翻译**，
+> 同时支持 VR180/360° 全景、鱼眼、3D SBS/TAB 立体与普通 **2D 平面视频**，内置实时 AI 人脸美颜、3D LUT 电影调色、MEMC/FSR/SGSR 与局域网 SMB 播放。
 >
-> A professional mobile VR player for **plain 2D, 360°/180° panorama, fisheye and 3D SBS/TAB** videos with real-time AI beauty filters, 3D LUT color grading,
-> offline ASR subtitles (**60+ languages & dialects**), 13 translation engines and LAN (SMB) playback.
+> An Android **AI Auto-Subtitle & VR Media Player** centered on **offline multi-language ASR subtitles (60+/87 languages & dialects) and 15-engine live bilingual translation**,
+> plus **plain 2D, VR180/360° panorama, fisheye, and 3D SBS/TAB** playback, real-time AI beauty filters, 3D LUT color grading, MEMC/FSR/SGSR, and LAN (SMB) streaming.
+
+<p align="center">
+  <a href="https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/latest"><img src="https://img.shields.io/github/v/release/tianhuoliuhun/Aura-face-VR-Player?style=for-the-badge&color=2563eb&label=Release" alt="Latest Release"></a>
+  <a href="https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases"><img src="https://img.shields.io/github/downloads/tianhuoliuhun/Aura-face-VR-Player/total?style=for-the-badge&color=16a34a&label=Downloads" alt="Downloads"></a>
+  <a href="https://github.com/tianhuoliuhun/Aura-face-VR-Player/stargazers"><img src="https://img.shields.io/github/stars/tianhuoliuhun/Aura-face-VR-Player?style=for-the-badge&color=eab308&label=Stars" alt="Stars"></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-green" alt="Platform">
+  <img src="https://img.shields.io/badge/Kotlin-2.2.10-purple" alt="Kotlin">
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material3-blue" alt="Compose">
+  <img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License">
+</p>
+
+<p align="center">
+  <a href="https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/latest">
+    <img src="https://img.shields.io/badge/%E2%AC%87_%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E6%AD%A3%E5%BC%8F%E7%89%88_APK_%2F_Download_Latest_APK-111827?style=for-the-badge" alt="Download Latest APK">
+  </a>
+</p>
 
 > **版本里程碑 / Milestones**：
 > - **v1.0**：VR 基础播放（全景/立体/陀螺仪/LUT 调色） · Core VR playback (projection / stereo / gyro / LUT)
@@ -15,10 +34,8 @@
 > - **v2.7**：HLS/DASH/RTMP/RTSP 直播流支持、直播延迟调节与后台 ASR 供词 · Live stream support, adjustable live delay & background ASR
 > - **v2.8**：网页直链嗅探与 Cardboard 40×40 光学网格/双目畸变精准化、**【实验功能】裸眼 VR180 单目主观 3D 视差（AD-Census + PatchMatch）**、8K 软解调优、长片流式去男声、LUT 二进制压缩（-9.5 MB）、Seek 兜底体系、SGSR1/SGSR2 超分、双引擎美颜画质升级、多梯队离线 ASR 模型（含标点补全与性能等级标注）、零体积系统默认字体 + 特殊字体按需下载、二次元 360° 全景画廊、11 槽位紧致防堆叠悬浮球（含音量/美颜/播放时长）、GitHub 检查更新 & Google Play 合规开关（`-PplayStore=true`）与陀螺仪自由上下水平线归中修复 · Web sniffing, Cardboard 40×40 optical distortion mesh, **[Experimental] VR180 mono 3D parallax (AD-Census + PatchMatch)**, 8K SW tuning, streaming voice filter, binary LUTs, SGSR1/2 upscaling, dual-engine beauty upgrades, multi-tier ASR models, zero-size system font + on-demand fonts, anime 360° gallery, 11-slot compact anti-overlap floating balls, GitHub update check & `-PplayStore=true` switch, and gyro pitch+horizon recenter fix
 
-![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-green) ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple) ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material3-blue) ![License](https://img.shields.io/badge/License-Apache%202.0-blue)
-
 <p align="center">
-  <img src="docs/images/hero.png" alt="Aura Lens 灵境 · 移动端专业级美颜 VR 播放器" width="100%">
+  <img src="docs/images/hero.png" alt="Aura Lens 灵境 · 离线 AI 字幕翻译与美颜 VR 播放器" width="100%">
 </p>
 
 ---
@@ -169,15 +186,15 @@ The README keeps only the **overview and getting started**; everything else is s
 
 | 文档 / Document | 内容 / Contents |
 |---|---|
-| [HUAWEI_VR_ENGINE_PLAN_2026-09-26.md](HUAWEI_VR_ENGINE_PLAN_2026-09-26.md) | 华为 VR Engine（OpenXR）接入规划与实施记录 |
-| [GPUPIXEL_PERF_FACE_OPTIMIZATION_2026-09-29.md](GPUPIXEL_PERF_FACE_OPTIMIZATION_2026-09-29.md) | GPUPixel 美颜性能与人脸检测优化 |
-| [GPUPIXEL_TEXTURE_PATH_FEASIBILITY_2026-09-29.md](GPUPIXEL_TEXTURE_PATH_FEASIBILITY_2026-09-29.md) | GPUPixel 纹理零拷贝通道可行性验证 |
-| [BEAUTY_EVALUATION_2026-09-23.md](BEAUTY_EVALUATION_2026-09-23.md) | 美颜算法评估报告（椭圆遮罩、频域分离磨皮的依据） |
-| [BEAUTY_DUAL_ENGINE_PLAN_2026-09-23.md](BEAUTY_DUAL_ENGINE_PLAN_2026-09-23.md) | 美颜双引擎（GLSL / GPUPixel）规划 |
-| [RELEASE_SIGNING.md](RELEASE_SIGNING.md) | Release 签名与发布流程（细节） |
-| [DEPENDENCY_MAP.md](DEPENDENCY_MAP.md) | 模块依赖图 |
-| [BUG_AUDIT_2026-09-12.md](BUG_AUDIT_2026-09-12.md) | 缺陷审计记录 |
-| [FIREBASE_ANALYTICS.md](FIREBASE_ANALYTICS.md) | 用户统计接入说明 |
+| [HUAWEI_VR_ENGINE_PLAN_2026-09-26.md](docs/archive/HUAWEI_VR_ENGINE_PLAN_2026-09-26.md) | 华为 VR Engine（OpenXR）接入规划与实施记录 |
+| [GPUPIXEL_PERF_FACE_OPTIMIZATION_2026-09-29.md](docs/archive/GPUPIXEL_PERF_FACE_OPTIMIZATION_2026-09-29.md) | GPUPixel 美颜性能与人脸检测优化 |
+| [GPUPIXEL_TEXTURE_PATH_FEASIBILITY_2026-09-29.md](docs/archive/GPUPIXEL_TEXTURE_PATH_FEASIBILITY_2026-09-29.md) | GPUPixel 纹理零拷贝通道可行性验证 |
+| [BEAUTY_EVALUATION_2026-09-23.md](docs/archive/BEAUTY_EVALUATION_2026-09-23.md) | 美颜算法评估报告（椭圆遮罩、频域分离磨皮的依据） |
+| [BEAUTY_DUAL_ENGINE_PLAN_2026-09-23.md](docs/archive/BEAUTY_DUAL_ENGINE_PLAN_2026-09-23.md) | 美颜双引擎（GLSL / GPUPixel）规划 |
+| [RELEASE_SIGNING.md](docs/archive/RELEASE_SIGNING.md) | Release 签名与发布流程（细节） |
+| [DEPENDENCY_MAP.md](docs/archive/DEPENDENCY_MAP.md) | 模块依赖图 |
+| [BUG_AUDIT_2026-09-12.md](docs/archive/BUG_AUDIT_2026-09-12.md) | 缺陷审计记录 |
+| [FIREBASE_ANALYTICS.md](docs/archive/FIREBASE_ANALYTICS.md) | 用户统计接入说明 |
 
 ---
 
