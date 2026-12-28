@@ -24,26 +24,22 @@
 >
 > This repo has **no Gradle Wrapper** — invoke your local Gradle installation instead of `gradlew`.
 
-## 第一步（可选）：把 ASR 模型预置进 APK / Optional: pre-bundle the ASR model
+## 第一步（无需执行）：运行时按需下载模型 / On-demand model downloads
 
-**默认不需要这一步。** v2.6.11 起，ASR 模型（Dolphin，约 100MB）**不再随包分发** ——
-安装后首次使用语音识别时由 App 按需下载（ModelScope 按文件、支持断点续传），
-因此 **clone 下来直接编译即可得到完整可用的 APK**（体积小约 100MB）。
+**默认不需要预置任何 ASR 或去马赛克模型。** `v3.0.0` 起，所有语音与去马赛克模型均托管于 GitHub Releases，首次使用时由 App 按需下载到设备私有目录 `filesDir`（支持 `Range` 断点续传、取消与启动自动清理旧模型缓存）：
+- **`TinyASR` INT4（38 个 `.tzf.gz` 包，覆盖 75 种语言）**：`tinyasr-models-v1`
+- **`YOLO11n-seg 640` 检测 + `LiteRestoreNetV2 256` 单帧修复**：`mosaic-detect-ncnn-v1`
 
-只有在需要「离线安装、装完即用 ASR」的场景（如内网分发、无网环境部署）时，
-才把模型预置回 `app/src/main/assets/dolphin/`：
+因此 **clone 下来直接编译即可得到完整可用的 Release APK**（`v3.0.0` 实测 `60.44 MiB` / `63,377,510` 字节）。
 
-```powershell
-python scripts/fetch_asr_model.py          # 缺失才下载，支持断点续传
-python scripts/fetch_asr_model.py --check  # 只检查是否就绪
-```
-
-> 预置后 APK 会增大约 100MB。镜像源为 `hf-mirror.com`；
-> 不可达时脚本会提示手动下载地址（HuggingFace 官方仓库）。
-> 预置的模型优先级高于下载版：只要 assets 完好就一直用它，不走网络。
+> 仅在需要为旧版 `Sherpa-ONNX` 离线内网包预置 Dolphin 时，才需调用 `scripts/fetch_asr_model.py`：
 >
-> Mirror: `hf-mirror.com`; the script prints a manual download URL when unreachable.
-> All ASR models and custom subtitle fonts are downloaded on demand at runtime into `filesDir` (not bundled in the APK).
+> ```powershell
+> python scripts/fetch_asr_model.py          # 缺失才下载，支持断点续传
+> python scripts/fetch_asr_model.py --check  # 只检查是否就绪
+> ```
+>
+> All `TinyASR` packs, mosaic models, and custom subtitle fonts are downloaded on demand at runtime into `filesDir` (not bundled in the APK).
 
 ## 构建命令 / Commands
 

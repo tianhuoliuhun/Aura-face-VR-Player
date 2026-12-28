@@ -24,7 +24,8 @@
 ├─────────────────────────────────────────────────────┤
 │  智能模块 / Intelligence                             │
 │  MediaPipe Face Landmarker（人脸关键点 468 点）      │
-│  SenseVoice + 多语言 transducer + Silero VAD        │
+│  TinyASR（INT4 · 38 包 / 75 语种）+ Silero VAD        │
+│  NCNN Vulkan 去马赛克（YOLO11n-seg 640 + LiteRestoreV2）│
 │  15 引擎字幕翻译                                      │
 │  Room 持久化（设置记忆/字幕缓存）                     │
 └─────────────────────────────────────────────────────┘
@@ -34,10 +35,10 @@
 
 | 模块 | 技术 | 说明 |
 |---|---|---|
-| `VRGLRenderer.kt` | OpenGL ES 2.0/3.0 Shader | 核心渲染：投影、变形、美颜、LUT、合成，并统一调度 Cardboard 光学网格与 VR180 单目视差通道 |
+| `VRGLRenderer.kt` | OpenGL ES 2.0/3.0 Shader | 核心渲染：投影、变形、美颜、LUT、合成，并统一调度 Cardboard 光学网格（VR180 单目视差通道已在 `v2.8.23` 暂注释下线） |
 | `CardboardOpticalPass.kt` | GLES 2.0 + 纯数学 | Cardboard `40×40` 双目光学畸变网格（Brown-Conrady 校准、瞳距光心、色差补偿与暗角） |
 | `GLFrameBufferPool.kt` | GLES 2.0 | 离屏 FBO 与纹理复用池（按 key/尺寸缓存，消除反复创建抖动） |
-| `StereoMonoParallaxConfig.kt` / `StereoMonoParallaxShaders.kt` / `VRGLStereoMonoParallax.kt` | ESSL 100 | **【实验】**VR180 SBS 单目主观视角 + 3D 视差（AD-Census + PatchMatch + 2-Ring 联合双边滤波，零 8K 拷贝直采 OES） |
+| `StereoMonoParallaxConfig.kt` / `StereoMonoParallaxShaders.kt` / `VRGLStereoMonoParallax.kt` | ESSL 100 | **【实验 · 暂下线】**VR180 SBS 单目主观视角 + 3D 视差（AD-Census + PatchMatch + 2-Ring 联合双边滤波；UI 与运行时入口已在 `v2.8.23` 暂注释） |
 | `VRSensorManager.kt` | SensorManager | 陀螺仪姿态追踪：Android→GL 世界坐标转换、Yaw+Pitch 自由归中与水平线锁定、Roll 驱动单目视差 |
 | `GitHubUpdateChecker.kt` | HTTP / JSON | 设置「关于」GitHub Releases 更新检测（受 `-PplayStore=true` 合规开关控制） |
 | `VRPlayerScreen.kt` | Compose | 播放器主界面 + 设置面板（v120/v121 已按功能拆分） |
@@ -78,7 +79,7 @@ Aura-face-VR-Player/
 │       │   ├── gpupixel/          # GPUPixel 引擎资源（⚠️ 不可删！7 张 lookup png + 2 个 .mars_model）
 │       │   ├── face_landmarker.task  # MediaPipe 人脸模型
 │       │   ├── silero_vad.onnx    # Silero VAD 语音活动检测（629KB）
-│       │   │                      # 注：ASR 模型（Dolphin ~100MB）v2.6.11 起**不再随包**，首次使用按需下载
+│       │   │                      # 注：ASR（TinyASR 38 包）与去马赛克模型均**不随包内置**，首次使用按需下载至 filesDir
 │       │   └── licenses.json      # 开源许可清单（自动生成）
 │       ├── cpp/                   # 华为 VR Glass 的 OpenXR 原生会话层
 │       └── res/                   # 资源与字符串（内置特殊字体已移除，改为按需下载）
@@ -88,8 +89,8 @@ Aura-face-VR-Player/
 ├── scripts/fetch_asr_model.py     # 可选：把 ASR 模型预置回 assets（默认不内置，运行时按需下载）
 ├── scripts/gen_licenses.py        # 许可清单生成脚本
 ├── LICENSE                        # Apache License 2.0
-├── RELEASE_SIGNING.md             # 签名与发布流程
-├── FIREBASE_ANALYTICS.md          # 统计接入说明
+├── docs/archive/RELEASE_SIGNING.md      # 签名与发布流程（归档）
+├── docs/archive/FIREBASE_ANALYTICS.md   # 统计接入说明（归档）
 └── README.md
 ```
 

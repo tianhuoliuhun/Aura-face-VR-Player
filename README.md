@@ -104,7 +104,7 @@
 | 项目 | 说明 / Notes |
 |---|---|
 | 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v3.0.0-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
-| 体积 | 约 **61MB**（`v2.8.25` 实测 **60.44 MiB**，已含 `libtinyasr_jni.so` `0.87 MB`；内置字体已改为零体积系统默认字体，ASR 与去马赛克模型均按需下载）/ ~61MB (`v2.8.25` measured **60.44 MiB** including `0.87 MB` `libtinyasr_jni.so`; ASR & mosaic models download on demand) |
+| 体积 | 约 **60.44 MiB**（`v3.0.0` 实测 **63,377,510 字节**，已含 `libtinyasr_jni.so` `889.5 KB`；内置字体已改为零体积系统默认字体，ASR 与去马赛克模型均按需下载）/ ~60.44 MiB (`v3.0.0` measured **63,377,510 bytes** including `889.5 KB` `libtinyasr_jni.so`; ASR & mosaic models download on demand) |
 | 包含 ABI | **仅 `arm64-v8a`**（v2.4.10 起）。闭源预编译库（旷视 Mars-Face / MediaPipe / VR SDK）只提供 arm64 / v7a，`CMakeLists.txt` 对缺失 ABI 是 `FATAL_ERROR`，故 **x86 / x86_64 物理上无法构建** / **`arm64-v8a` only** (since v2.4.10): the closed-source prebuilt libs ship only arm64 / v7a and CMake fails hard on a missing ABI, so x86 / x86_64 cannot be built at all |
 | 安装 | 普通手机与 VR 眼镜均直接安装，系统自动选原生库 / Installs directly on both phones and VR glasses; the OS picks the native libs |
 
@@ -152,11 +152,11 @@ gradle.bat :app:assembleAllRelease -x lintVitalAllRelease             # 全兼�
 | # | 中文 | English |
 |---|---|---|
 | 1 | **8K 硬解为实验功能**——默认关闭，需在「设置 → 8K 硬解实验」中按需开启，可能花屏或失败 | **8K decoding is experimental** — off by default; enable under Settings → 8K experiments; artifacts possible |
-| 2 | **首次使用语音识别需下载模型（约 100MB）**——ASR 模型已不再随包内置（安装包因此小约 100MB）；在字幕面板的模型状态旁点「下载」即可，支持断点续传，下完永久离线可用 | **First ASR use downloads the model (~100MB)** — it is no longer bundled (that keeps the APK ~100MB smaller); tap "Download" next to the model status in the subtitle panel. Resumable, then fully offline |
+| 2 | **首次使用语音识别需下载对应 `TinyASR` 语言包**——`TinyASR` 38 个 `.tzf.gz` 语言包（覆盖 75 种语言）均托管于 `tinyasr-models-v1` Release，支持断点续传与实时 `MB/s`；下完永久离线可用并支持即时热切换 | **First ASR use downloads the chosen `TinyASR` pack** — all 38 `.tzf.gz` packs (75 languages) are mirrored on `tinyasr-models-v1` with resume and live `MB/s`; once downloaded they work offline with instant hot-switch |
 | 3 | **陀螺仪漂移**——长时间观看后水平朝向缓慢漂移，双击画面重置视角即可（原理性，GAME_ROTATION_VECTOR 无绝对北向基准） | **Gyroscope drift** — yaw drifts slowly over long sessions; double-tap to recenter (inherent to game rotation vector) |
 | 4 | **AI 字幕多行时间线可能不匹配**——断句/静音判断误差导致时间轴偏移 | **Multi-line ASR subtitle timeline mismatch** — auto-generated timestamps may not perfectly align |
 | 5 | **免费翻译端点有额度限制**——必应与 Google 均为非官方网页端点、MyMemory 匿名仅 5000 字符/天（已内置限速与冷却），重度使用建议自配 LLM API Key 或自建 LibreTranslate | **Free translation endpoints are rate-limited** — Bing and Google are both unofficial web endpoints; MyMemory allows ~5000 chars/day anonymously (pacing & cooldown built in) |
-| 6 | **多语言 ASR 模型需联网首次下载**——11 种语言共用 102MB 包；泰语无「按文件」源，需下 664MB 整包（解压后仅保留约 154MB） | **Multi-language ASR models need a one-time download** — 11 languages share a 102MB package; Thai has no per-file source (664MB package, ~154MB kept) |
+| 6 | **部分冷门语言包体积差异较大**——`TinyASR` 采用分语系打包，常见语种（中/日/英/韩等）按需单个下载即可；旧版 `Sherpa-ONNX` 整包模型已在 UI 暂下线，手机端旧残留缓存会在启动时自动清理 | **Per-family `TinyASR` packs** — download only the language pack you need (38 packs cover 75 languages); legacy `Sherpa-ONNX` packs are shelved in UI and old device caches are auto-cleaned on startup |
 | 7 | **画质增强只在视频播放时生效**——MEMC / FSR 的启用判定基于**视频源分辨率**，图片与全景浏览模式下开关虽可打开但不参与（副标题会显示「等待视频信息」） | **Video enhancement applies to video playback only** — MEMC / FSR are keyed off the video source resolution, so the toggles stay inert while browsing images or panoramas (the subtitle reads "waiting for video info") |
 | 8 | **MEMC 目标帧率是「输出上限」而非保证值**——它只能向下限制输出节奏，无法把渲染循环帧率提上去；实际可达帧率受**屏幕刷新率**与 GPU 负载限制（例如 60Hz 屏上选 120 不会有额外效果，但也不会出错） | **The MEMC target frame rate is an output cap, not a guarantee** — it can only slow the output down, never raise the render loop's rate; the achievable rate is bounded by the display refresh rate and GPU load |
 | 9 | **超分不能增加信息量**——FSR 的本质是「低分辨率渲染 + 高质量放大」，只能减少放大模糊。**源分辨率越接近显示分辨率，效果越不可见**（如 1920×960 源在 1080p 屏上几乎无差别）；另外 3840p / 4320p 档位的 ping-pong 纹理约占 236MB 显存，低端设备慎用 | **Upscaling cannot add information** — FSR is high-quality magnification, so it only reduces blur; the closer the source resolution is to the display, the less visible the difference. The 3840p / 4320p tiers also need roughly 236MB of VRAM for their ping-pong textures |
@@ -204,7 +204,7 @@ The README keeps only the **overview and getting started**; everything else is s
 - [x] ~~**实现并验证 LUT 滤镜链路**（UI → 纹理 → 着色器采样）~~ ✅ v117 已完成 / Done in v117
 - [x] ~~**实时 AI 字幕**（边播边生成 + 翻译预读）~~ ✅ v1.0.126 / Done in v1.0.126
 - [x] ~~**多语言 ASR（11 种可下载语言 + 内置 5 语）**~~ ✅ v2.0.148 / Done in v2.0.148
-- [ ] **把多语言模型搬到 ModelScope**，免去 102MB/664MB 的整包下载（可改为按文件、国内更快）/ Mirror models on ModelScope for faster per-file downloads
+- [x] ~~**多语言 ASR 分包按需下载与全语种镜像**~~ ✅ v3.0.0 已由 **`TinyASR`（38 包 / 75 语种，全量镜像至 `tinyasr-models-v1`）** 替代 / Superseded in v3.0.0 by `TinyASR` (38 packs / 75 languages mirrored on `tinyasr-models-v1`)
 - [ ] 修复陀螺仪漂移（方向问题已在 v125 修正，剩余为长时间 yaw 漂移）/ Fix gyro drift (direction fixed in v125; residual slow yaw drift)
 - [ ] 字幕时间轴对齐优化 / Subtitle timing alignment (VAD/endpoint calibration)
 - [x] ~~**人脸关键点 x86_64 支持**~~ ❌ **不再计划** —— v2.4.10 起 ABI 收敛为 `arm64-v8a`，闭源库只提供 arm64 / v7a，x86_64 无法构建 / ~~x86_64 face-landmark support~~ **dropped** — the ABI is `arm64-v8a` only since v2.4.10 (blobs ship arm64 / v7a)

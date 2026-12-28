@@ -24,10 +24,10 @@
   - Touch: drag to look around, pinch to zoom, UI auto-hides after 2s idle
 - 曲面沉浸：圆柱面曲率可调，双中心变形（Warp Dual Center）优化
   - Immersive: adjustable cylinder curvature, dual-center warp distortion
-- **Telegram `TinyASR` INT4 离线语音字幕（v2.8.25–v2.8.28，当前唯一主推）**：内置 `libtinyasr_jni.so`（strip 后仅 **`889.5 KB`**，零第三方依赖，`GPL-3.0-or-later`）；**38 个 `.tzf.gz` 语言包 100% 覆盖 75 种语言**（已全量镜像至 `tinyasr-models-v1` Release），支持 `64 KB` 缓冲解压、`Range` 断点续传、取消、实时 `MB/s`、**点击即时热切换**与大核绑定（`beam = 1` + `0.25s` 尾静音填充）；旧 `Sherpa-ONNX` 模型与选项已在 UI 暂下线并在启动时自动清理手机端旧残留权重（`sherpa_models/`、`vosk_models/`、`lada_v4_fast.ncnn.*`）。
-  - **Telegram `TinyASR` INT4 offline ASR (v2.8.25–v2.8.28, primary engine)**: **`889.5 KB`** stripped `libtinyasr_jni.so` (zero 3rd-party deps, `GPL-3.0-or-later`), **38 packs covering all 75 languages** mirrored on `tinyasr-models-v1` with `64 KB` buffered gunzip, `Range` resume, cancel, live `MB/s`, **instant hot-switch**, and big-core pinning; legacy `Sherpa-ONNX` UI is shelved and legacy device caches are auto-cleaned on startup.
-- **端侧 NCNN Vulkan 去马赛克（v2.8.24–v2.8.25）**：画质增强面板已全面切换至新一代模型——**`YOLO11n-seg 640`** 检测（`SM8750 / Adreno 830` 实测 `18.49 ms / 54.1 fps`）+ **`LiteRestoreNetV2 256`** 单帧修复（`2.71 MiB` zip，实测 `21.15 ms / 47.3 fps`），均按需从 `mosaic-detect-ncnn-v1` 下载；老的动漫 `censor_v1_n` 与 `lada_v4_fast 320` 已下线。
-  - **On-device NCNN Vulkan mosaic pipeline (v2.8.24–v2.8.25)**: Video Enhance switched fully to **`YOLO11n-seg 640`** (`18.49 ms / 54.1 fps` on `SM8750 / Adreno 830`) + **`LiteRestoreNetV2 256`** (`2.71 MiB` zip, `21.15 ms / 47.3 fps`), downloaded on demand from `mosaic-detect-ncnn-v1`; legacy anime/`320` models retired.
+- **Telegram `TinyASR` INT4 离线语音字幕（v3.0.0 正式主推）**：内置 `libtinyasr_jni.so`（strip 后仅 **`889.5 KB`**，零第三方依赖，`GPL-3.0-or-later`）；**38 个 `.tzf.gz` 语言包 100% 覆盖 75 种语言**（已全量镜像至 `tinyasr-models-v1` Release），支持 `64 KB` 缓冲解压、`Range` 断点续传、取消、实时 `MB/s`、**点击即时热切换**与大核绑定（`beam = 1` + `0.25s` 尾静音填充）；旧 `Sherpa-ONNX` 模型与选项已在 UI 暂下线并在启动时自动清理手机端旧残留权重（`sherpa_models/`、`vosk_models/`、`lada_v4_fast.ncnn.*`）。
+  - **Telegram `TinyASR` INT4 offline ASR (v3.0.0 primary engine)**: **`889.5 KB`** stripped `libtinyasr_jni.so` (zero 3rd-party deps, `GPL-3.0-or-later`), **38 packs covering all 75 languages** mirrored on `tinyasr-models-v1` with `64 KB` buffered gunzip, `Range` resume, cancel, live `MB/s`, **instant hot-switch**, and big-core pinning; legacy `Sherpa-ONNX` UI is shelved and legacy device caches are auto-cleaned on startup.
+- **端侧 NCNN Vulkan 去马赛克（v3.0.0 默认管线）**：画质增强面板已全面切换至新一代模型——**`YOLO11n-seg 640`** 检测（`SM8750 / Adreno 830` 实测 `18.49 ms / 54.1 fps`）+ **`LiteRestoreNetV2 256`** 单帧修复（`2.71 MiB` zip，实测 `21.15 ms / 47.3 fps`），均按需从 `mosaic-detect-ncnn-v1` 下载；老的动漫 `censor_v1_n` 与 `lada_v4_fast 320` 已下线。
+  - **On-device NCNN Vulkan mosaic pipeline (v3.0.0 default)**: Video Enhance switched fully to **`YOLO11n-seg 640`** (`18.49 ms / 54.1 fps` on `SM8750 / Adreno 830`) + **`LiteRestoreNetV2 256`** (`2.71 MiB` zip, `21.15 ms / 47.3 fps`), downloaded on demand from `mosaic-detect-ncnn-v1`; legacy anime/`320` models retired.
 - **【实验功能 · 暂已注释下线】裸眼 VR180 双目 → 单目主观视角 + 3D 视差（v2.8.21–v2.8.22）**：`v2.8.21` 引入零 8K 拷贝 `OES` 管线（AD-Census + PatchMatch + 2-Ring 联合双边 + 主导眼合成），`v2.8.22` 补齐零重影合成、5-tap 保直线低通场、稳态 3-tap 轮询提速约 35%～40%、3D LUT 兼容、`roll + yaw` 复合陀螺仪驱动、`parallaxGain`（`0.5x–3.5x`）滑块与视差热力图调试开关；**当前 UI 与运行时入口已暂注释下线**，待后续重做再启用。
   - **[Experimental · Temporarily Shelved] VR180 Stereo-to-Mono Center View + 3D Parallax (v2.8.21–v2.8.22)**: introduced the zero-8K-copy OES AD-Census + PatchMatch pipeline in `v2.8.21` and overhauled it in `v2.8.22` (zero-ghosting dominant-eye synthesis, 5-tap straight-line low-pass field, staggered 3-tap ME sweep, 3D LUT, `roll + yaw` gyro, `parallaxGain` slider, heatmap debug); **UI and runtime hooks are currently commented out** pending future rework.
 - **Cardboard 40×40 光学网格与双目畸变精准化（v2.8.20）**：分屏 VR 开启反畸变时以标准 `40×40` 双目光学网格替代 4 顶点 Quad 扭曲，按物理纵横比计算校准后的 Brown-Conrady 参数（Box / Cardboard v2 / v1），结合瞳距 `vrIpdOffsetRatio` 对称偏移光轴中心，附带轻量径向色差补偿、抗锯齿越界黑边裁切与光学暗角，统一覆盖 2D / 180° / 360° / EAC / Dome / 鱼眼 / SBS / TAB 全模式。
@@ -132,20 +132,12 @@
   - All LUTs are self-generated via numpy scripts (no third-party copyright)
 
 ## 🗣️ 字幕与语音转写 / Subtitles & ASR
-- 离线语音识别：**Dolphin**（sherpa-onnx，CPU int8，**首次使用时按需下载**）
-  - **40 种东方语言 + 22 种中文方言**，自带语种识别（LID），无需指定语言
-  - 中文 WER 9.2%（Whisper large-v3 为 27.9%）；RTF 0.094（官方四个 Dolphin 变体中最快）
-  - **模型约 100MB，不再随 APK 内置**（v2.6.11 起，安装包因此小约 100MB）：在字幕面板模型状态旁点「下载」即可，支持断点续传，**下完永久离线可用**；一次下载覆盖全部 62 项语言与方言
-  - 语言选择里的**「自动」**走同一份本地模型（真·语种识别）；模型未下载时面板会显示「需下载」并给出下载入口，不会出现「不可用且无从下手」的死状态
-  - Offline ASR: **Dolphin**, **downloaded on first use** — 40 Eastern languages + 22 Chinese dialects with auto language detection. Since v2.6.11 the ~100MB model is no longer bundled (keeping the APK ~100MB smaller); tap "Download" next to the model status in the subtitle panel (resumable), then it works fully offline. One download covers all 62 languages & dialects; the 「Auto」 entry uses the same local model and the panel always offers a download entry when it is missing
-- 🌍 **多梯队离线 ASR 模型扩展（性能等级标注：`[轻量]/[均衡]/[高精]/[旗舰]`）/ Multi-tier Offline ASR Models**
-  - 在 Dolphin（亚洲 40 语 + 中文 22 方言）之外，支持按需下载多梯队模型：
-    - **轻量 `[轻量]`**：Zipformer 英语（27MB）、Zipformer 中文（60MB）、Whisper-Tiny（99MB，14 语）、Moonshine-Tiny（119MB）、FastConformer（102MB，欧语）、Zipformer 越南语/泰语
-    - **均衡 `[均衡]`**：ReazonSpeech 日语（153MB）、Whisper-Base（153MB，14 语）、SenseVoice（161MB，中英日韩粤）、Canary-180M（198MB，英德法西）
-    - **高精 `[高精]`**：Paraformer 中文（217MB）、Whisper-Small（359MB）、Parakeet 0.6B 日语（626MB）
-    - **旗舰 `[旗舰]`**：Haas-ja 日语（629MB，CER 4.78%）、Parakeet v3（640MB，欧语 25 语）、FireRedASR 中英（1658MB）
-  - 支持离线标点模型（CT-Transformer）自动为长句/无标点输出补全标点，全部模型均从 `hf-mirror.com` 下载到**应用私有目录**，**不需要任何存储权限**
-  - All models are **downloaded on demand** from `hf-mirror.com` into the **app-private directory** with `[轻量]/[均衡]/[高精]/[旗舰]` tier badges and optional CT-Transformer punctuation restoration — **no storage permission required**
+- **主推离线语音识别：`TinyASR`（INT4 极速多语种 · v3.0.0 默认唯一 UI 引擎）**
+  - 内置 `libtinyasr_jni.so`（`arm64-v8a` strip 后仅 **`889.5 KB`**，零第三方依赖，`GPL-3.0-or-later`）
+  - **38 个 `.tzf.gz` 语言包 100% 覆盖 75 种语言**，全部镜像至 GitHub Release `tinyasr-models-v1`，按需下载到应用私有目录（**无需任何存储权限**）
+  - 支持 **`64 KB` 缓冲解压、`Range` 断点续传、取消、实时 `MB/s`、点击即时热切换**与大核绑定（`beam = 1` + `0.25s` 尾静音填充）
+  - 旧 `Sherpa-ONNX`（Dolphin / Whisper / SenseVoice / Parakeet / FireRedASR 等）UI 入口已暂下线；启动时通过 `TinyAsrModels.cleanupLegacyModels(context)` **自动清理手机端旧模型残留权重**（`sherpa_models/`、`vosk_models/`、`lada_v4_fast.ncnn.*`）
+  - Primary offline ASR (**v3.0.0**): **`TinyASR`** (`889.5 KB` stripped `libtinyasr_jni.so`, zero 3rd-party deps, `GPL-3.0-or-later`), **38 `.tzf.gz` packs covering all 75 languages** mirrored on `tinyasr-models-v1` with `64 KB` buffered gunzip, `Range` resume, cancel, live `MB/s`, instant hot-switch, and big-core pinning. Legacy `Sherpa-ONNX` UI options are temporarily shelved and old device caches are auto-cleaned on startup.
 - **实时 AI 字幕**：边播边生成，不写临时文件
   - 独立解码音频（AudioTee）+ **Silero VAD** 分段 + 按优先级全局生成
   - 优先补当前播放点（**含前 5 秒回补**）及其后内容，再回头补齐其余；跳转后可即时命中已生成部分
@@ -337,12 +329,10 @@
 
 #### 🌍 多语言识别支持矩阵 / ASR Language Matrix
 
-| 语言 / Language | 模型 / Model | 体积 / Size | 下载源 / Source |
+| 引擎 / Engine | 覆盖范围 / Coverage | 分发方式 / Distribution | 下载源 / Source |
 |---|---|---|---|
-| 自动 · 中 · 日 · 韩 · 粤 · 英语 · 22 种中文方言 · 40 种东方语言<br>auto / zh / ja / ko / yue / en / 22 Chinese dialects / 40 Eastern languages | **Dolphin**（**按需下载 / on-demand**） | ≈100MB（首次使用下载）<br>≈100MB (downloaded on first use) | ModelScope（按文件、断点续传）<br>ModelScope, resumable |
-| 越南语 / Vietnamese | `sherpa-onnx-zipformer-vi-int8` | ≈74MB | hf-mirror |
-| 俄·法·德·西·白俄·克·意·波·乌<br>ru / fr / de / es / be / hr / it / pl / uk | `NeMo FastConformer 20k int8`<br>（**一个模型覆盖 11 语 / one model, 11 languages**） | 整包 102MB → 解压 ≈132MB<br>pkg 102MB → ≈132MB extracted | GitHub releases |
-| 泰语 / Thai | `sherpa-onnx-zipformer-thai-2024-06-20` | 整包 664MB → 解压 ≈154MB<br>pkg 664MB → ≈154MB extracted | GitHub releases |
+| **`TinyASR` INT4（v3.0.0 主推）** | **38 个 `.tzf.gz` 语言包，100% 覆盖 75 种语言**（含中/日/韩/粤/英/西/意/葡/法/德/俄/乌/越/泰/印地/阿拉伯/土耳其/波斯等） | 按语言包按需下载，支持断点续传、取消与即时热切换 | GitHub Release `tinyasr-models-v1` |
+| 旧版 `Sherpa-ONNX`（已暂下线） | Dolphin / FastConformer / Zipformer 等 | UI 入口已在 `v2.8.26` 暂下线；旧设备缓存会在启动时自动清理 | — |
 
 ## 🌐 字幕在线翻译 / Online Translation
 - **15 种引擎**：必应翻译（免费，**非官方端点**） / **Google 免密**（**非官方端点**） / **MyMemory**（免费） / **LibreTranslate**（免费，可自建） / **Pollinations**（免密，短请求约 1 秒） / **Reverso**（免密，实测 1266 字符长文一次过、0.8~1.7 秒） / **OpenRouter**（官方 API，`:free` 免费模型池自动轮换，需自备免费 Key） / **DeepL**（官方 API） / **本地 AI**（离线） / DeepSeek / 通义千问 / 智谱 GLM / MiniMax / OpenAI GPT / 自定义（OpenAI 兼容）
