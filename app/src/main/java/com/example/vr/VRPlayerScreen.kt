@@ -1804,6 +1804,37 @@ fun VRPlayerScreen(
     // Monitor external video intent loads from third-party applications
     LaunchedEffect(initialVideoUri) {
         if (!initialVideoUri.isNullOrEmpty()) {
+            if (com.example.BuildConfig.ENABLE_WEB_SNIFFER && MagnetStreamEngine.isMagnetUri(initialVideoUri)) {
+                MagnetStreamEngine.start(
+                    context = context,
+                    magnetUri = initialVideoUri,
+                    onSubtitleReady = { subName, subFile ->
+                        runCatching {
+                            val cues = SubtitleParser.parse(subFile.readText(Charsets.UTF_8))
+                            if (cues.isNotEmpty()) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    if (loadedSubtitleCues.isEmpty()) {
+                                        loadedSubtitleCues = cues
+                                        Toast.makeText(context, "已自动挂载字幕: $subName", Toast.LENGTH_SHORT).show()
+                                    }
+                                    pendingWebSubtitle = WebSubtitle(name = subName, cues = cues)
+                                }
+                            }
+                        }
+                    },
+                ) { localUrl, fileName ->
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        selectedMediaItem = MediaItem(
+                            id = "magnet_${System.currentTimeMillis()}",
+                            title = fileName,
+                            uri = localUrl,
+                            isVideo = true
+                        )
+                    }
+                }
+                onExternalUriConsumed?.invoke()
+                return@LaunchedEffect
+            }
             val realName = Uri.parse(initialVideoUri).lastPathSegment
                 ?.substringAfterLast('/')
                 ?.substringBeforeLast('.')

@@ -191,7 +191,22 @@ class MainActivity : ComponentActivity(), LanguageManager.LanguageHost {
                     externalMediaUriState = streamUri.toString()
                     Log.d("MainActivity", "ACTION_SEND video Uri: $externalMediaUriState")
                 }
+            } else if (type.startsWith("text/")) {
+                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                val extracted = extractSharedPlayableUri(sharedText)
+                if (extracted != null) {
+                    externalMediaUriState = extracted
+                    Log.d("MainActivity", "ACTION_SEND text Uri: $externalMediaUriState")
+                }
             }
         }
+    }
+
+    private fun extractSharedPlayableUri(text: String): String? {
+        if (text.isBlank()) return null
+        if (BuildConfig.ENABLE_WEB_SNIFFER) {
+            Regex("""magnet:\?[^\s"'<>]+""", RegexOption.IGNORE_CASE).find(text)?.value?.let { return it }
+        }
+        return Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE).find(text)?.value
     }
 }
