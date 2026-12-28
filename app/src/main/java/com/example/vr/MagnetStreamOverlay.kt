@@ -79,6 +79,11 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                             color = Color.White.copy(alpha = 0.55f),
                             fontSize = 11.sp,
                         )
+                        Text(
+                            text = "提示：P2P 边下边播会向节点暴露本机 IP，请仅播放拥有合法权利的内容",
+                            color = Color.White.copy(alpha = 0.42f),
+                            fontSize = 10.sp,
+                        )
                     }
                 },
                 confirmButton = {
