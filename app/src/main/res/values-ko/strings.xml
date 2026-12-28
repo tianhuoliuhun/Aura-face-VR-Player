@@ -846,12 +846,12 @@
     <string name="info_ball_battery_enable">배터리 버블</string>
     <string name="url_play_title">URL 재생</string>
     <string name="url_play_entry_desc">영상 직링크(m3u8 / mp4 / flv)를 붙여넣어 바로 재생</string>
-    <string name="url_play_hint">https://…</string>
-    <string name="url_play_note">http / https 만 지원. URL은 제목과 최근 목록에 표시되지 않습니다.</string>
+    <string name="url_play_hint">https://… 또는 magnet:?xt=…</string>
+    <string name="url_play_note">http / https 직접 링크 및 magnet: 링크 지원 (기기 내 순차 스트리밍·다중 파일 선택·탐색 지원). 최근 목록에 저장되지 않습니다.</string>
     <string name="url_play_referer_label">원본 페이지 (선택)</string>
     <string name="url_play_referer_hint">동영상이 있는 페이지 URL. 비우면 Referer 를 보내지 않습니다</string>
     <string name="url_play_action">재생</string>
-    <string name="url_play_invalid">주소는 http:// 또는 https:// 로 시작해야 합니다</string>
+    <string name="url_play_invalid">주소는 http://, https:// 또는 magnet: 로 시작해야 합니다</string>
     <string name="url_play_playing_title">URL 영상</string>
     <string name="web_sniffer_title">웹 영상 직접 재생</string>
     <string name="web_sniffer_entry_desc">페이지를 열어 영상 직링크를 자동 인식해 바로 재생</string>

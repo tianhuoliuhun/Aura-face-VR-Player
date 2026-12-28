@@ -45,8 +45,8 @@ android {
     // 代价：不再支持 Android 7.x（7.0/7.1）。已与用户确认。
     minSdk = 26
     targetSdk = 37
-    versionCode = 375
-    versionName = "3.0.1"
+    versionCode = 376
+    versionName = "3.1.0"
 
     buildConfigField("boolean", "PLAY_STORE_BUILD", playStoreMode.toString())
     buildConfigField("boolean", "ENABLE_GITHUB_UPDATE", (!playStoreMode).toString())
@@ -731,6 +731,9 @@ dependencies {
   add("allImplementation", "org.khronos.openxr:openxr_loader_for_android:1.1.63")
   // tar.bz2 模型解压支持（sherpa-onnx 模型打包格式）
   implementation("org.apache.commons:commons-compress:1.27.1")
+  // 磁力链接 (magnet:) 纯端侧顺序下载 + 本地 HTTP Range 边下边播（arm64-v8a）
+  implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
+  implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

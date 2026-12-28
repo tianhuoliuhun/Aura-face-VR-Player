@@ -558,6 +558,9 @@ fun VRPlayerScreen(
     var isWatchPlaying by remember { mutableStateOf(false) }
     // v2.6.4：URL 直接播放对话框
     var showUrlPlayDialog by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { MagnetStreamEngine.stop() }
+    }
     // v2.9.0：网页直链播放（v2.6.5 曾按用户要求移除入口，仅保留 WebSnifferScreen 实现）。
     // 现在重新接回「选择文件来源」—— 页面地址 → WebView 旁听 → 抓出真实视频流。
     var showWebSniffer by remember { mutableStateOf(false) }
@@ -4750,13 +4753,45 @@ fun VRPlayerScreen(
             onDismissUrlPlayDialog = { showUrlPlayDialog = false },
             onPlayDirectUrl = { u, referer ->
                 showUrlPlayDialog = false
-                HttpPlaybackHeaders.forWebPlayback(referer, u)
-                selectedMediaItem = MediaItem(
-                    id = "url_${System.currentTimeMillis()}",
-                    title = context.getString(R.string.url_play_playing_title),
-                    uri = u,
-                    isVideo = true
-                )
+                if (com.example.BuildConfig.ENABLE_WEB_SNIFFER && MagnetStreamEngine.isMagnetUri(u)) {
+                    MagnetStreamEngine.start(
+                        context = context,
+                        magnetUri = u,
+                        onSubtitleReady = { subName, subFile ->
+                            runCatching {
+                                val text = subFile.readText(Charsets.UTF_8)
+                                val cues = SubtitleParser.parse(text)
+                                if (cues.isNotEmpty()) {
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        if (loadedSubtitleCues.isEmpty()) {
+                                            loadedSubtitleCues = cues
+                                            Toast.makeText(context, "已自动挂载字幕: $subName", Toast.LENGTH_SHORT).show()
+                                        }
+                                        pendingWebSubtitle = WebSubtitle(name = subName, cues = cues)
+                                    }
+                                }
+                            }
+                        },
+                    ) { localUrl, fileName ->
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            selectedMediaItem = MediaItem(
+                                id = "magnet_${System.currentTimeMillis()}",
+                                title = fileName,
+                                uri = localUrl,
+                                isVideo = true
+                            )
+                        }
+                    }
+                } else {
+                    MagnetStreamEngine.stop()
+                    HttpPlaybackHeaders.forWebPlayback(referer, u)
+                    selectedMediaItem = MediaItem(
+                        id = "url_${System.currentTimeMillis()}",
+                        title = context.getString(R.string.url_play_playing_title),
+                        uri = u,
+                        isVideo = true
+                    )
+                }
             },
             videoInfoDialogText = videoInfoDialogText,
             onDismissVideoInfoDialog = { videoInfoDialogText = null },

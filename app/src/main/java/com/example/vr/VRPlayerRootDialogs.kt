@@ -86,6 +86,11 @@ internal fun PlayerRootDialogsHost(
         )
     }
 
+    if (com.example.BuildConfig.ENABLE_WEB_SNIFFER) {
+        MagnetStreamStatusDialog(accentColor = accentColor)
+        MagnetStreamStatusBadge(accentColor = accentColor)
+    }
+
     videoInfoDialogText?.let { info ->
         AlertDialog(
             onDismissRequest = onDismissVideoInfoDialog,

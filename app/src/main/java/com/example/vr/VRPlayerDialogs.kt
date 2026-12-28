@@ -145,7 +145,8 @@ fun UrlPlayDialog(
             TextButton(
                 onClick = {
                     val u = urlText.trim()
-                    if (u.startsWith("http://", true) || u.startsWith("https://", true)) {
+                    val isMagnet = com.example.BuildConfig.ENABLE_WEB_SNIFFER && MagnetStreamEngine.isMagnetUri(u)
+                    if (u.startsWith("http://", true) || u.startsWith("https://", true) || isMagnet) {
                         onPlay(u, refererText.trim().takeIf { it.isNotBlank() })
                     } else {
                         Toast.makeText(

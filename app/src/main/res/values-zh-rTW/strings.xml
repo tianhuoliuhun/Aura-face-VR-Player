@@ -889,12 +889,12 @@
     <string name="info_ball_battery_enable">電量懸浮球</string>
     <string name="url_play_title">URL 播放</string>
     <string name="url_play_entry_desc">貼上影片直連（m3u8 / mp4 / flv）直接播放</string>
-    <string name="url_play_hint">https://…</string>
-    <string name="url_play_note">支援 http / https；連結不會顯示在播放標題與最近播放裡</string>
+    <string name="url_play_hint">https://… 或 magnet:?xt=…</string>
+    <string name="url_play_note">支援 http / https 直連與 magnet: 磁力連結（本機邊下邊播，多檔案彈窗自選，支援字幕與拖動）；連結不會顯示在最近播放裡</string>
     <string name="url_play_referer_label">來源頁面（選填）</string>
     <string name="url_play_referer_hint">影片所在網頁網址，留空則不傳送 Referer</string>
     <string name="url_play_action">播放</string>
-    <string name="url_play_invalid">位址需以 http:// 或 https:// 開頭</string>
+    <string name="url_play_invalid">位址需以 http://、https:// 或 magnet: 開頭</string>
     <string name="url_play_playing_title">URL 影片</string>
     <string name="web_sniffer_title">網頁直連播放</string>
     <string name="web_sniffer_entry_desc">開啟網頁，自動識別影片直連並直接播放</string>

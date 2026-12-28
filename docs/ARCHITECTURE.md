@@ -59,6 +59,7 @@
 | `SubtitleTranslator.kt` | 自研多引擎 | 字幕翻译（**15 种引擎**可切换，含 MyMemory 限速与配额冷却、Google 免密端点、OpenRouter `:free` 池轮换、限流冷却兜底） |
 | `LutUtils.kt` | 自研 | .cube 解析 + 三线性重采样 + 512×512 网格打包 |
 | `SchemeRoutingDataSource.kt` | 自研 | 按 scheme 分流数据源（`smb://` → jcifs，其余 → HTTP + 缓存） |
+| `MagnetStreamEngine.kt` / `MagnetStreamOverlay.kt` | `libtorrent4j 2.1.0-39` | 纯端侧 `magnet:` 边下边播（`127.0.0.1` HTTP Range 代理、多文件选择/热切、内嵌字幕自动挂载、状态胶囊、智能 Seek 与缓存保护） |
 
 ---
 

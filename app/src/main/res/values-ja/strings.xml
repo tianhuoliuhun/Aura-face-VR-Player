@@ -846,12 +846,12 @@
     <string name="info_ball_battery_enable">バッテリーバブル</string>
     <string name="url_play_title">URL 再生</string>
     <string name="url_play_entry_desc">動画の直リンク（m3u8 / mp4 / flv）を貼り付けて直接再生</string>
-    <string name="url_play_hint">https://…</string>
-    <string name="url_play_note">http / https のみ。URL はタイトルや再生履歴に表示されません。</string>
+    <string name="url_play_hint">https://… または magnet:?xt=…</string>
+    <string name="url_play_note">http / https 直リンクおよび magnet: リンクに対応（端末内順次ストリーミング・複数ファイル選択・シーク対応）。履歴には残りません。</string>
     <string name="url_play_referer_label">参照元ページ（任意）</string>
     <string name="url_play_referer_hint">動画があるページのURL。空欄なら Referer を送信しません</string>
     <string name="url_play_action">再生</string>
-    <string name="url_play_invalid">アドレスは http:// または https:// で始まる必要があります</string>
+    <string name="url_play_invalid">アドレスは http://、https://、または magnet: で始まる必要があります</string>
     <string name="url_play_playing_title">URL 動画</string>
     <string name="web_sniffer_title">Web 動画ダイレクト再生</string>
     <string name="web_sniffer_entry_desc">ページを開いて動画の直リンクを自動識別し、そのまま再生</string>

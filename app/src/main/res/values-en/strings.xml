@@ -885,12 +885,12 @@
     <string name="info_ball_battery_enable">Battery bubble</string>
     <string name="url_play_title">Play from URL</string>
     <string name="url_play_entry_desc">Paste a video stream URL (m3u8 / mp4 / flv) to play directly</string>
-    <string name="url_play_hint">https://…</string>
-    <string name="url_play_note">http / https only. The URL is not shown in the title or recent list.</string>
+    <string name="url_play_hint">https://… or magnet:?xt=…</string>
+    <string name="url_play_note">Supports http / https direct URLs and magnet: links (on-device sequential streaming, multi-file picker, seeking &amp; subtitles). The URL is not saved in history.</string>
     <string name="url_play_referer_label">Source page (optional)</string>
     <string name="url_play_referer_hint">Web page the video is on; leave blank to omit Referer</string>
     <string name="url_play_action">Play</string>
-    <string name="url_play_invalid">The address must start with http:// or https://</string>
+    <string name="url_play_invalid">The address must start with http://, https://, or magnet:</string>
     <string name="url_play_playing_title">URL video</string>
     <string name="web_sniffer_title">Web video playback</string>
     <string name="web_sniffer_entry_desc">Open a page and play its video stream directly</string>
