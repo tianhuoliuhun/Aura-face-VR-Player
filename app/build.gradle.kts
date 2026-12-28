@@ -45,8 +45,8 @@ android {
     // 代价：不再支持 Android 7.x（7.0/7.1）。已与用户确认。
     minSdk = 26
     targetSdk = 37
-    versionCode = 373
-    versionName = "2.8.28"
+    versionCode = 374
+    versionName = "3.0.0"
 
     buildConfigField("boolean", "PLAY_STORE_BUILD", playStoreMode.toString())
     buildConfigField("boolean", "ENABLE_GITHUB_UPDATE", (!playStoreMode).toString())
