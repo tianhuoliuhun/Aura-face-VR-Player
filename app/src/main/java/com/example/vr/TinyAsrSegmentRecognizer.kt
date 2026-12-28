@@ -24,8 +24,10 @@ internal class TinyAsrSegmentRecognizer private constructor(
             pinned = true
             runCatching { TinyAsrNative.pinToBigCores() }
         }
+        // 给外层 Silero VAD 切出的短句尾部补 0.25s 静音，确保 TinyASR 内部 VAD 完整 flush 尾字
+        val padded = padTrailingSilence(samples)
         return models.openFileTranscriber(langCode, beam)?.use { file ->
-            file.push(samples, samples.size)
+            file.push(padded, padded.size)
             file.finish()
             val sb = StringBuilder()
             while (true) {
@@ -46,18 +48,22 @@ internal class TinyAsrSegmentRecognizer private constructor(
 
     companion object {
         private const val TAG = "TinyAsrRecognizer"
+        /** 0.25s @ 16kHz 静音填充，防止双重 Silero VAD 吞掉句尾 */
+        internal const val TRAILING_SILENCE_SAMPLES = 4000
 
+        /** 默认 `beam = 1`（greedy，实时短句字幕最快，显著减轻 CPU/转译压力） */
         fun create(
             context: Context,
             pack: TinyAsrModels.Pack,
-            beam: Int = 0,
+            beam: Int = 1,
         ): TinyAsrSegmentRecognizer? {
             if (!TinyAsrModels.isReady(context, pack)) {
                 Log.w(TAG, "TinyASR 模型未就绪: ${pack.id}")
                 return null
             }
             val bigCores = runCatching { TinyAsrNative.pinToBigCores() }.getOrDefault(0)
-            val threads = if (bigCores > 0) bigCores.coerceIn(1, 4) else 2
+            // 仅在成功绑定到同频大核时开多线程；未知/模拟器环境用单线程避免自旋等待抢核空转
+            val threads = if (bigCores > 0) bigCores.coerceIn(1, 4) else 1
             val handle = TinyAsrNative.loadModels(
                 asrPath = TinyAsrModels.modelFile(context, pack).absolutePath,
                 vadPath = TinyAsrModels.vadFile(context).absolutePath,
@@ -73,6 +79,16 @@ internal class TinyAsrSegmentRecognizer private constructor(
             }
             Log.i(TAG, "TinyASR 就绪: pack=${pack.id} lang=$resolvedLang threads=$threads")
             return TinyAsrSegmentRecognizer(handle, resolvedLang, beam)
+        }
+
+        internal fun padTrailingSilence(
+            samples: FloatArray,
+            padSamples: Int = TRAILING_SILENCE_SAMPLES,
+        ): FloatArray {
+            if (padSamples <= 0) return samples
+            val out = FloatArray(samples.size + padSamples)
+            System.arraycopy(samples, 0, out, 0, samples.size)
+            return out
         }
 
         internal fun resolveLangCode(requested: String, available: List<String>): String? {

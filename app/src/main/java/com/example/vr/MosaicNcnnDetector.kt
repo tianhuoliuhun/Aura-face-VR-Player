@@ -63,60 +63,23 @@ internal class MosaicNcnnDetector private constructor(
             }
         }
 
-        fun open(context: Context, modelMode: Int = MODEL_ANIME, useVulkan: Boolean = true): MosaicNcnnDetector? {
+        fun open(context: Context, modelMode: Int = MODEL_REAL_640, useVulkan: Boolean = true): MosaicNcnnDetector? {
             if (!libLoaded) return null
-            if (modelMode == MODEL_REAL_640 || modelMode == MODEL_REAL) {
-                val segFiles = AudioGenderModels.yolo11SegNcnnFiles(context)
-                if (segFiles != null) {
-                    val det = openRawYoloSegFromFiles(
-                        paramPath = segFiles.first.absolutePath,
-                        binPath = segFiles.second.absolutePath,
-                        useVulkan = useVulkan,
-                        inputSize = INPUT_SIZE_640,
-                        numClasses = 2,
-                        targetClass = 0, // mosaic_nsfw
-                        defaultConf = 0.25f,
-                    )
-                    if (det != null) return det
-                }
+            // 全面切换至新模型 YOLO11n-seg 640（不再回落老的动漫 censor_v1_n / 320 lada）
+            val segFiles = AudioGenderModels.yolo11SegNcnnFiles(context)
+            if (segFiles == null) {
+                Log.w(TAG, "新模型 YOLO11n-seg 640 未下载: mode=$modelMode")
+                return null
             }
-            if (modelMode == MODEL_REAL) {
-                val files = AudioGenderModels.ladaNcnnFiles(context)
-                if (files != null) {
-                    val handle = try {
-                        nativeCreateFromFiles(
-                            paramPath = files.first.absolutePath,
-                            binPath = files.second.absolutePath,
-                            useVulkan = useVulkan,
-                            numClasses = 2,
-                            targetClass = 0, // mosaic_nsfw
-                        )
-                    } catch (t: Throwable) {
-                        Log.w(TAG, "nativeCreateFromFiles 异常: ${t.message}")
-                        0L
-                    }
-                    if (handle != 0L) {
-                        val vk = runCatching { nativeIsVulkanActive(handle) }.getOrDefault(false)
-                        return MosaicNcnnDetector(handle, vk, defaultConf = 0.25f, inputSize = INPUT_SIZE)
-                    }
-                }
-            }
-            val handle = try {
-                nativeCreateFromAssets(
-                    assetManager = context.assets,
-                    paramAsset = ANIME_PARAM_ASSET,
-                    binAsset = ANIME_BIN_ASSET,
-                    useVulkan = useVulkan,
-                    numClasses = 3,
-                    targetClass = -1,
-                )
-            } catch (t: Throwable) {
-                Log.w(TAG, "nativeCreateFromAssets 异常: ${t.message}")
-                0L
-            }
-            if (handle == 0L) return null
-            val vk = runCatching { nativeIsVulkanActive(handle) }.getOrDefault(false)
-            return MosaicNcnnDetector(handle, vk, defaultConf = 0.278f)
+            return openRawYoloSegFromFiles(
+                paramPath = segFiles.first.absolutePath,
+                binPath = segFiles.second.absolutePath,
+                useVulkan = useVulkan,
+                inputSize = INPUT_SIZE_640,
+                numClasses = 2,
+                targetClass = 0, // mosaic_nsfw
+                defaultConf = 0.25f,
+            )
         }
 
         fun openRawYoloSegFromFiles(

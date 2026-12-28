@@ -199,7 +199,6 @@ fun VRPlayerScreen(
     var beautyMasterEnabled by remember {
         mutableStateOf(prefs.getBoolean("beauty_master_enabled", false))
     }
-    /* 暂时下线去马赛克功能
     var mosaicSoftenEnabled by remember {
         mutableStateOf(prefs.getBoolean("beauty_mosaic_soften", false))
     }
@@ -207,9 +206,12 @@ fun VRPlayerScreen(
         mutableFloatStateOf(prefs.getFloat("beauty_mosaic_soften_level", 0.6f))
     }
     var mosaicModelMode by remember {
-        mutableIntStateOf(prefs.getInt("beauty_mosaic_model_mode", MosaicNcnnDetector.MODEL_ANIME))
+        mutableIntStateOf(
+            prefs.getInt("beauty_mosaic_model_mode", MosaicNcnnDetector.MODEL_REAL_640)
+                .takeIf { it == MosaicNcnnDetector.MODEL_REAL_640 }
+                ?: MosaicNcnnDetector.MODEL_REAL_640
+        )
     }
-    */
     // v2.0.160：美颜引擎（0 = GLSL 内置，1 = GPUPixel）。
     // v2.6.22（美颜审查 P1-4）：**参数已统一** —— 原先这里另有 beautyGpSmooth / beautyGpWhite /
     // beautyGpSlim / beautyGpEyeZoom 四个独立 state（prefs 前缀 beauty_gp_*），
@@ -1307,11 +1309,9 @@ fun VRPlayerScreen(
         beautyLevel,
         beautyTextureDetail,
         beautyMasterEnabled,
-        /* 暂时下线去马赛克功能
         mosaicSoftenEnabled,
         mosaicSoftenLevel,
         mosaicModelMode,
-        */
         beautyEngineType,
         gpuPixelVrFaceBeauty,
         gpuPixelHalfResBeauty,
@@ -1434,11 +1434,9 @@ fun VRPlayerScreen(
             // v2.4.35（#13）：美颜参数与记忆模式解耦 —— 以下美颜 key 始终落盘，不受 isMemoryModeEnabled 影响
             putInt("beauty_engine_type", beautyEngineType)
             putBoolean("beauty_master_enabled", beautyMasterEnabled)
-            /* 暂时下线去马赛克功能
             putBoolean("beauty_mosaic_soften", mosaicSoftenEnabled)
             putFloat("beauty_mosaic_soften_level", mosaicSoftenLevel)
             putInt("beauty_mosaic_model_mode", mosaicModelMode)
-            */
             putFloat("beauty_level", beautyLevel)
             putFloat("beauty_texture_detail", beautyTextureDetail)
             putBoolean("beauty_gp_vr_face", gpuPixelVrFaceBeauty)
@@ -3007,6 +3005,11 @@ fun VRPlayerScreen(
         realtimeSubtitleEngine.start(
             mediaUri = Uri.parse(uriStr),
             factory = {
+                // 若用户启用了 TinyASR（INT4 极速多语种）且本地包已就绪，则优先使用；否则回落 Sherpa-ONNX
+                val tinyPack = TinyAsrModels.activePack(context)
+                if (tinyPack != null && TinyAsrModels.isReady(context, tinyPack)) {
+                    TinyAsrSegmentRecognizer.create(context, tinyPack)?.let { return@start it }
+                }
                 // v127：只剩 SenseVoice 一条路线；线程数取用户设置（1~10）
                 SherpaAsrManager
                     .createRecognizer(context, sherpaLangCode, asrThreads)
@@ -3629,11 +3632,9 @@ fun VRPlayerScreen(
                 view.renderer.beautyLevel = beautyLevel
                 view.renderer.beautyTextureDetail = beautyTextureDetail
                 view.renderer.beautyMasterEnabled = beautyMasterEnabled
-                /* 暂时下线去马赛克功能
                 view.renderer.mosaicSoftenEnabled = mosaicSoftenEnabled
                 view.renderer.mosaicSoftenLevel = mosaicSoftenLevel
                 view.renderer.mosaicModelMode = mosaicModelMode
-                */
                 view.renderer.beautyEngineType = beautyEngineType
                 view.renderer.gpuPixelVrFaceBeauty = gpuPixelVrFaceBeauty
                 view.renderer.gpuPixelHalfResBeauty = gpuPixelHalfResBeauty
@@ -4648,14 +4649,12 @@ fun VRPlayerScreen(
                     projectionMode = projectionMode,
                     beautyMasterEnabled = beautyMasterEnabled,
                     onBeautyMasterEnabledChange = { beautyMasterEnabled = it },
-                    /* 暂时下线去马赛克功能
                     mosaicSoftenEnabled = mosaicSoftenEnabled,
                     onMosaicSoftenEnabledChange = { mosaicSoftenEnabled = it },
                     mosaicSoftenLevel = mosaicSoftenLevel,
                     onMosaicSoftenLevelChange = { mosaicSoftenLevel = it },
                     mosaicModelMode = mosaicModelMode,
                     onMosaicModelModeChange = { mosaicModelMode = it },
-                    */
                     beautyEngineType = beautyEngineType,
                     onBeautyEngineTypeChange = { beautyEngineType = it },
                     gpuPixelVrFaceBeauty = gpuPixelVrFaceBeauty,

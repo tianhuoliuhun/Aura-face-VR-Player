@@ -253,14 +253,12 @@ internal fun PlayerSettingsBeautySection(
     projectionMode: ProjectionMode,
     beautyMasterEnabled: Boolean,
     onBeautyMasterEnabledChange: (Boolean) -> Unit,
-    /* 暂时下线去马赛克功能
     mosaicSoftenEnabled: Boolean,
     onMosaicSoftenEnabledChange: (Boolean) -> Unit,
     mosaicSoftenLevel: Float,
     onMosaicSoftenLevelChange: (Float) -> Unit,
     mosaicModelMode: Int,
     onMosaicModelModeChange: (Int) -> Unit,
-    */
     beautyEngineType: Int,
     onBeautyEngineTypeChange: (Int) -> Unit,
     gpuPixelVrFaceBeauty: Boolean,
@@ -345,8 +343,7 @@ internal fun PlayerSettingsBeautySection(
     )
 
     val engineContext = LocalContext.current
-    /* 暂时下线去马赛克功能
-    // 马赛克柔化开关（纯 GLSL 实时去块滤波，60fps 零模型）
+    // 马赛克柔化/检测开关（画质增强面板）
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -377,6 +374,7 @@ internal fun PlayerSettingsBeautySection(
     val mosaicScope = rememberCoroutineScope()
     var downloadingLada by remember { mutableStateOf(false) }
     var downloadLadaPct by remember { mutableIntStateOf(0) }
+    var downloadingMode by remember { mutableIntStateOf(-1) }
     if (mosaicSoftenEnabled) {
         BeautySliderItem(
             label = stringResource(R.string.beauty_mosaic_soften_level),
@@ -391,52 +389,58 @@ internal fun PlayerSettingsBeautySection(
                 .padding(bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf(
-                MosaicNcnnDetector.MODEL_ANIME to stringResource(R.string.beauty_mosaic_model_anime),
-                MosaicNcnnDetector.MODEL_REAL to if (downloadingLada) {
-                    stringResource(R.string.beauty_mosaic_model_downloading, downloadLadaPct)
-                } else {
-                    stringResource(R.string.beauty_mosaic_model_real)
-                }
-            ).forEach { (mode, label) ->
-                val selected = mosaicModelMode == mode
+            // 新一代 NCNN Vulkan 模型：检测 YOLO11n-seg 640 + 修复 LiteRestoreNetV2 256（老模型已下线）
+            val detReady = AudioGenderModels.isUsable(engineContext, AudioGenderModels.MOSAIC_YOLO11_SEG_640)
+            val resReady = AudioGenderModels.isUsable(engineContext, AudioGenderModels.MOSAIC_LITE_RESTORE)
+            val items = listOf(
+                Triple(
+                    AudioGenderModels.MOSAIC_YOLO11_SEG_640,
+                    detReady,
+                    if (downloadingLada && downloadingMode == 0) "检测 $downloadLadaPct%"
+                    else if (detReady) "检测 640 ✓" else "下载检测 640"
+                ),
+                Triple(
+                    AudioGenderModels.MOSAIC_LITE_RESTORE,
+                    resReady,
+                    if (downloadingLada && downloadingMode == 1) "修复 $downloadLadaPct%"
+                    else if (resReady) "修复 256 ✓" else "下载修复 256"
+                )
+            )
+            items.forEachIndexed { idx, (spec, ready, label) ->
                 OutlinedButton(
                     onClick = {
-                        if (mode == MosaicNcnnDetector.MODEL_REAL &&
-                            !AudioGenderModels.isUsable(engineContext, AudioGenderModels.MOSAIC_LADA)
-                        ) {
-                            if (!downloadingLada) {
-                                downloadingLada = true
-                                downloadLadaPct = 0
-                                mosaicScope.launch {
-                                    val ok = AudioGenderModels.download(
+                        if (!ready && !downloadingLada) {
+                            downloadingLada = true
+                            downloadingMode = idx
+                            downloadLadaPct = 0
+                            mosaicScope.launch {
+                                val ok = AudioGenderModels.download(engineContext, spec) {
+                                    downloadLadaPct = it
+                                }
+                                downloadingLada = false
+                                downloadingMode = -1
+                                if (ok) {
+                                    onMosaicModelModeChange(MosaicNcnnDetector.MODEL_REAL_640)
+                                    onKeepUiAlight()
+                                } else {
+                                    Toast.makeText(
                                         engineContext,
-                                        AudioGenderModels.MOSAIC_LADA
-                                    ) { downloadLadaPct = it }
-                                    downloadingLada = false
-                                    if (ok) {
-                                        onMosaicModelModeChange(MosaicNcnnDetector.MODEL_REAL)
-                                        onKeepUiAlight()
-                                    } else {
-                                        Toast.makeText(
-                                            engineContext,
-                                            engineContext.getString(R.string.audio_gender_download_failed),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
+                                        engineContext.getString(R.string.audio_gender_download_failed),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
                             }
                         } else {
-                            onMosaicModelModeChange(mode)
+                            onMosaicModelModeChange(MosaicNcnnDetector.MODEL_REAL_640)
                             onKeepUiAlight()
                         }
                     },
-                    enabled = !downloadingLada || mode == MosaicNcnnDetector.MODEL_ANIME,
+                    enabled = !downloadingLada,
                     shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (selected) accentColor.copy(alpha = 0.28f) else Color.Transparent,
-                        contentColor = if (selected) accentColor else Color.White.copy(alpha = 0.78f)
+                        containerColor = if (ready) accentColor.copy(alpha = 0.28f) else Color.Transparent,
+                        contentColor = if (ready) accentColor else Color.White.copy(alpha = 0.78f)
                     ),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -445,7 +449,6 @@ internal fun PlayerSettingsBeautySection(
             }
         }
     }
-    */
     BeautyEngineSection(
         accentColor = accentColor,
         engineType = beautyEngineType,

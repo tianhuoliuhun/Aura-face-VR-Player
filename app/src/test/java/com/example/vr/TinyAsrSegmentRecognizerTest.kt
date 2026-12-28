@@ -27,4 +27,14 @@ class TinyAsrSegmentRecognizerTest {
         assertEquals("", TinyAsrSegmentRecognizer.extractTextFromJson("[]"))
         assertEquals("", TinyAsrSegmentRecognizer.extractTextFromJson("not-json"))
     }
+
+    @Test
+    fun padTrailingSilence_appendsZeroSamples() {
+        val src = floatArrayOf(0.5f, -0.5f)
+        val out = TinyAsrSegmentRecognizer.padTrailingSilence(src, 4)
+        assertEquals(6, out.size)
+        assertEquals(0.5f, out[0], 1e-6f)
+        assertEquals(-0.5f, out[1], 1e-6f)
+        assertEquals(0f, out[5], 1e-6f)
+    }
 }
