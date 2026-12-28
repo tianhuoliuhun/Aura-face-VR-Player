@@ -2983,7 +2983,15 @@ fun VRPlayerScreen(
     // 播放头只需查缓存即可显示，不再等整片转写完成。
     // v2.6.24：**"要不要跑引擎"与"要不要显示字幕"是两件事** —— 后台执行模式下
     // 只跑引擎不显示（台词给 AI 弹幕用），所以这里读 isRealtimeAsrActive。
-    LaunchedEffect(isRealtimeAsrActive, selectedMediaItem.uri, asrEngineType, sherpaLangCode, SherpaAsrManager.modelChoiceVersion, isLiveStream) {
+    LaunchedEffect(
+        isRealtimeAsrActive,
+        selectedMediaItem.uri,
+        asrEngineType,
+        sherpaLangCode,
+        SherpaAsrManager.modelChoiceVersion,
+        TinyAsrModels.activePackVersion,
+        isLiveStream
+    ) {
         // v127f：切语言/切媒体/开关都会重跑本 effect，必须把**全部**相关状态清干净，
         // 否则屏上会残留上一轮的字幕或进度（会让用户以为"改了语言没反应"）。
         realtimeCues = emptyList()

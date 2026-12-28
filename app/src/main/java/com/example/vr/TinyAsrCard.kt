@@ -5,7 +5,6 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -30,16 +28,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /**
- * Telegram `TinyASR`（INT4 · 30–38MB · 零依赖 Rust Native）按需下载、断点续传与激活切换卡片。
+ * Telegram `TinyASR`（INT4 极速多语种 · 21 个语言包覆盖约 50+ 语种）按需下载与即时热切换卡片。
  *
  * - 点击未下载包：走 GitHub Release 首选源下载（支持断点续传、取消、实时 MB/s）。
- * - 点击已就绪包：直接切换激活/停用为当前实时字幕 ASR 引擎（停用则回落 `sherpa-onnx`）。
- * - 点击已就绪包右侧 `×`：删除模型文件释放空间。
+ * - 点击已就绪包：立即触发 `TinyAsrModels.activePackVersion++` **热切换**字幕引擎（无需重启播放）。
+ * - 当前其他 ASR 模型与选项已暂时下线，聚焦 TinyASR。
  */
 @Composable
 fun TinyAsrCard(
@@ -54,8 +53,11 @@ fun TinyAsrCard(
     var progress by remember { mutableIntStateOf(0) }
     var speedMbps by remember { mutableFloatStateOf(0f) }
     var refreshTick by remember { mutableIntStateOf(0) }
-    var activePackId by remember(refreshTick) { mutableStateOf(TinyAsrModels.activePackId(context)) }
-    val readyCount = remember(refreshTick) { TinyAsrModels.ALL.count { TinyAsrModels.isReady(context, it) } }
+    val activePackId = TinyAsrModels.activePackId(context)
+    val activeVersion = TinyAsrModels.activePackVersion
+    val readyCount = remember(refreshTick, activeVersion) {
+        TinyAsrModels.ALL.count { TinyAsrModels.isReady(context, it) }
+    }
 
     Column(
         modifier = Modifier
@@ -73,14 +75,14 @@ fun TinyAsrCard(
         ) {
             Text(
                 text = "TinyASR · INT4 极速多语种（GPL-3.0）",
-                color = Color.White.copy(alpha = 0.9f),
+                color = Color.White.copy(alpha = 0.92f),
                 fontSize = if (compact) 10.sp else 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text = when {
                     !TinyAsrNative.isAvailable -> "不可用"
-                    activePackId != null -> "已启用 · $readyCount/${TinyAsrModels.ALL.size}"
+                    activePackId != null -> "热切就绪 · $readyCount/${TinyAsrModels.ALL.size}"
                     else -> "已就绪 $readyCount/${TinyAsrModels.ALL.size}"
                 },
                 color = if (activePackId != null) accentColor else Color.White.copy(alpha = 0.55f),
@@ -121,92 +123,103 @@ fun TinyAsrCard(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            TinyAsrModels.ALL.forEach { pack ->
-                val isReady = remember(refreshTick, pack.id) { TinyAsrModels.isReady(context, pack) }
-                val isActive = isReady && activePackId == pack.id
-                val isBusy = downloadingId == pack.id
-                val shortLabel = when (pack.id) {
-                    TinyAsrModels.ZH.id -> "中文"
-                    TinyAsrModels.JA.id -> "日语"
-                    TinyAsrModels.YUE.id -> "粤语"
-                    TinyAsrModels.EN_ES_IT_PT.id -> "英/西/意/葡"
-                    TinyAsrModels.EN_RU_UK.id -> "俄/乌"
-                    TinyAsrModels.FR_DE.id -> "法/德"
-                    TinyAsrModels.KO.id -> "韩语"
-                    else -> pack.langCode
-                }
-                val badge = when {
-                    isBusy -> "$progress%"
-                    isActive -> "启用中"
-                    isReady -> "点击启用"
-                    else -> "${pack.approxMb}M"
-                }
+        // 多行网格排布（每行 3 个），无需横向滑动即可一眼看到全部语种
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            TinyAsrModels.ALL.chunked(3).forEach { rowPacks ->
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            when {
-                                isActive -> accentColor
-                                isReady -> accentColor.copy(alpha = 0.18f)
-                                else -> Color.White.copy(alpha = 0.08f)
-                            }
-                        )
-                        .border(
-                            1.dp,
-                            if (isReady) accentColor else Color.White.copy(alpha = 0.12f),
-                            RoundedCornerShape(6.dp)
-                        )
-                        .clickable(enabled = downloadingId == null && TinyAsrNative.isAvailable) {
-                            onUserInteraction()
-                            if (isReady) {
-                                val next = if (isActive) null else pack.id
-                                TinyAsrModels.setActivePackId(context, next)
-                                refreshTick++
-                                Toast.makeText(
-                                    context,
-                                    if (next != null) "已启用 ${pack.displayName}（下次生成字幕生效）"
-                                    else "已切回 Sherpa-ONNX 字幕引擎",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                return@clickable
-                            }
-                            downloadingId = pack.id
-                            progress = 0
-                            speedMbps = 0f
-                            scope.launch {
-                                val ok = TinyAsrModels.ensurePack(context, pack) { p, mbps ->
-                                    progress = p
-                                    speedMbps = mbps
-                                }
-                                downloadingId = null
-                                speedMbps = 0f
-                                refreshTick++
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "${pack.displayName} 下载完成，再次点击即可启用"
-                                    else "TinyASR 下载已取消或失败（支持断点续传）",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Text(
-                        text = "$shortLabel · $badge",
-                        color = when {
-                            isActive -> accentOnColor
-                            isReady -> accentColor
-                            else -> Color.White.copy(alpha = 0.85f)
-                        },
-                        fontSize = 9.sp,
-                        fontWeight = if (isReady) FontWeight.Bold else FontWeight.Normal,
-                    )
+                    rowPacks.forEach { pack ->
+                        val isReady = remember(refreshTick, activeVersion, pack.id) {
+                            TinyAsrModels.isReady(context, pack)
+                        }
+                        val isActive = isReady && activePackId == pack.id
+                        val isBusy = downloadingId == pack.id
+                        val badge = when {
+                            isBusy -> "$progress%"
+                            isActive -> "✓"
+                            isReady -> "切换"
+                            else -> "${pack.approxMb}M"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    when {
+                                        isActive -> accentColor
+                                        isReady -> accentColor.copy(alpha = 0.18f)
+                                        else -> Color.White.copy(alpha = 0.08f)
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isReady) accentColor else Color.White.copy(alpha = 0.12f),
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .clickable(enabled = downloadingId == null && TinyAsrNative.isAvailable) {
+                                    onUserInteraction()
+                                    if (isReady) {
+                                        if (!isActive) {
+                                            TinyAsrModels.setActivePackId(context, pack.id)
+                                            refreshTick++
+                                            Toast.makeText(
+                                                context,
+                                                "已热切换至 TinyASR ${pack.shortLabel}",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        return@clickable
+                                    }
+                                    downloadingId = pack.id
+                                    progress = 0
+                                    speedMbps = 0f
+                                    scope.launch {
+                                        val ok = TinyAsrModels.ensurePack(context, pack) { p, mbps ->
+                                            progress = p
+                                            speedMbps = mbps
+                                        }
+                                        downloadingId = null
+                                        speedMbps = 0f
+                                        if (ok) {
+                                            // 下载完成自动热切换至该语种
+                                            TinyAsrModels.setActivePackId(context, pack.id)
+                                            Toast.makeText(
+                                                context,
+                                                "已下载并切换至 TinyASR ${pack.shortLabel}",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "下载已取消或失败（支持断点续传）",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        refreshTick++
+                                    }
+                                }
+                                .padding(horizontal = 4.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${pack.shortLabel} · $badge",
+                                color = when {
+                                    isActive -> accentOnColor
+                                    isReady -> accentColor
+                                    else -> Color.White.copy(alpha = 0.85f)
+                                },
+                                fontSize = 9.sp,
+                                fontWeight = if (isReady) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    repeat(3 - rowPacks.size) {
+                        Box(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }

@@ -117,6 +117,7 @@ fun BatchTranscribeSection(
                 )
             }
 
+            /* 暂时下线其他 ASR 模型与选项（当前聚焦 TinyASR INT4）
             val currentModelInfo = SherpaAsrManager.modelInfoFor(context, sherpaLangCode)
             // ===== 模型状态 / 下载 =====
             Column(
@@ -240,8 +241,9 @@ fun BatchTranscribeSection(
                 compact = true,
                 onUserInteraction = onUserInteraction
             )
+            */
 
-            // ===== Telegram TinyASR（INT4 极速多语种按需下载）=====
+            // ===== Telegram TinyASR（INT4 极速多语种 · 唯一启用入口）=====
             TinyAsrCard(
                 context = context,
                 accentColor = accentColor,
@@ -250,6 +252,7 @@ fun BatchTranscribeSection(
                 onUserInteraction = onUserInteraction
             )
 
+            /* 暂时下线其他 ASR 语言芯片与说明
             // v2.4.30：`activeModelId` 已上移到函数开头统一计算（顶部 SenseVoice 区块也要用）。
             // ===== 识别语言 =====
             // v2.1.232：改用与设置面板**同一份** AsrLanguageChips。
@@ -276,6 +279,7 @@ fun BatchTranscribeSection(
                 fontSize = 9.sp,
                 lineHeight = 11.sp
             )
+            */
         }
     }
 }

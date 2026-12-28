@@ -2,6 +2,9 @@ package com.example.vr
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -37,9 +40,14 @@ internal object TinyAsrModels {
 
     @Volatile private var cancelRequested = false
 
+    /** 每次切换激活语言包时自增，触发 `VRPlayerScreen` 的 `LaunchedEffect` 立即热切换字幕引擎 */
+    var activePackVersion by mutableIntStateOf(0)
+        private set
+
     data class Pack(
         val id: String,
         val displayName: String,
+        val shortLabel: String,
         val gzName: String,
         val langCode: String,
         val approxMb: Int,
@@ -48,15 +56,36 @@ internal object TinyAsrModels {
         val localFileName: String get() = gzName.removeSuffix(".gz")
     }
 
-    val ZH = Pack("tinyasr_zh", "TinyASR 中文（简体/繁体 · INT4 36MB）", "zh.tzf.gz", "zh", 36)
-    val JA = Pack("tinyasr_ja", "TinyASR 日语（汉字/假名 · INT4 37MB）", "ja.tzf.gz", "ja", 37)
-    val YUE = Pack("tinyasr_yue", "TinyASR 粤语（INT4 38MB）", "yue.tzf.gz", "yue", 38)
-    val EN_ES_IT_PT = Pack("tinyasr_en_es_it_pt", "TinyASR 英/西/意/葡（INT4 31MB）", "en-es-it-pt.tzf.gz", "en", 31)
-    val EN_RU_UK = Pack("tinyasr_en_ru_uk", "TinyASR 英/俄/乌（INT4 32MB）", "en-ru-uk.tzf.gz", "ru", 32)
-    val FR_DE = Pack("tinyasr_fr_de", "TinyASR 法/德（INT4 31MB）", "fr-de.tzf.gz", "fr", 31)
-    val KO = Pack("tinyasr_ko", "TinyASR 韩语（INT4 36MB）", "ko.tzf.gz", "ko", 36)
+    val ZH = Pack("tinyasr_zh", "中文（简/繁 · INT4 36MB）", "中文", "zh.tzf.gz", "zh", 36)
+    val JA = Pack("tinyasr_ja", "日语（汉字/假名 · INT4 37MB）", "日语", "ja.tzf.gz", "ja", 37)
+    val YUE = Pack("tinyasr_yue", "粤语（INT4 38MB）", "粤语", "yue.tzf.gz", "yue", 38)
+    val KO = Pack("tinyasr_ko", "韩语（INT4 36MB）", "韩语", "ko.tzf.gz", "ko", 36)
+    val EN_ES_IT_PT = Pack("tinyasr_en_es_it_pt", "英/西/意/葡（INT4 31MB）", "英/西/意/葡", "en-es-it-pt.tzf.gz", "en", 31)
+    val EN_RU_UK = Pack("tinyasr_en_ru_uk", "俄/乌/英（INT4 32MB）", "俄/乌", "en-ru-uk.tzf.gz", "ru", 32)
+    val FR_DE = Pack("tinyasr_fr_de", "法/德（INT4 31MB）", "法/德", "fr-de.tzf.gz", "fr", 31)
+    val VI = Pack("tinyasr_vi", "越南语（INT4 35MB）", "越南语", "vi.tzf.gz", "vi", 35)
+    val TH_LO = Pack("tinyasr_th_lo", "泰/老挝语（INT4 35MB）", "泰/老挝", "th-lo.tzf.gz", "th", 35)
+    val ID_MS = Pack("tinyasr_id_ms", "印尼/马来语（INT4 30MB）", "印尼/马来", "id-ms.tzf.gz", "id", 30)
+    val HI_MR_UR = Pack("tinyasr_hi_mr_ur", "印地/乌尔都（INT4 30MB）", "印地/乌尔都", "hi-mr-ur.tzf.gz", "hi", 30)
+    val AR = Pack("tinyasr_ar", "阿拉伯语（INT4 30MB）", "阿拉伯语", "ar.tzf.gz", "ar", 30)
+    val TR_AZ = Pack("tinyasr_tr_az", "土耳其/阿塞拜疆（INT4 30MB）", "土耳其", "tr-az.tzf.gz", "tr", 30)
+    val FA = Pack("tinyasr_fa", "波斯语（INT4 34MB）", "波斯语", "fa.tzf.gz", "fa", 34)
+    val HE = Pack("tinyasr_he", "希伯来语（INT4 36MB）", "希伯来", "he.tzf.gz", "he", 36)
+    val EL = Pack("tinyasr_el", "希腊语（INT4 34MB）", "希腊语", "el.tzf.gz", "el", 34)
+    val PL_CS_SK = Pack("tinyasr_pl_cs_sk", "波兰/捷克/斯洛伐克（INT4 30MB）", "波/捷/斯", "pl-cs-sk.tzf.gz", "pl", 30)
+    val NL_NORDIC = Pack("tinyasr_nl_nordic", "荷/瑞典/挪威/丹麦（INT4 37MB）", "荷/北欧", "nl-sv-no-da-is-af.tzf.gz", "nl", 37)
+    val RO_SQ = Pack("tinyasr_ro_sq", "罗马尼亚/阿尔巴尼亚（INT4 35MB）", "罗/阿尔", "ro-sq.tzf.gz", "ro", 35)
+    val HU_FI_ET = Pack("tinyasr_hu_fi_et", "匈牙利/芬兰/爱沙尼亚（INT4 36MB）", "匈/芬/爱", "hu-fi-et.tzf.gz", "hu", 36)
+    val BALKAN = Pack("tinyasr_balkan", "保/塞/克/斯洛文尼亚（INT4 35MB）", "南斯拉夫语系", "bg-sr-hr-bs-sl-mk.tzf.gz", "bg", 35)
 
-    val ALL: List<Pack> = listOf(ZH, JA, YUE, EN_ES_IT_PT, EN_RU_UK, FR_DE, KO)
+    val ALL: List<Pack> = listOf(
+        ZH, JA, YUE, KO,
+        EN_ES_IT_PT, EN_RU_UK, FR_DE, VI,
+        TH_LO, ID_MS, HI_MR_UR, AR,
+        TR_AZ, FA, HE, EL,
+        PL_CS_SK, NL_NORDIC, RO_SQ, HU_FI_ET,
+        BALKAN,
+    )
 
     fun dir(context: Context): File = File(context.filesDir, DIR).apply { mkdirs() }
     fun vadFile(context: Context): File = File(dir(context), VAD_FILE_NAME)
@@ -77,6 +106,7 @@ internal object TinyAsrModels {
             if (packId.isNullOrBlank()) remove(KEY_ACTIVE_PACK) else putString(KEY_ACTIVE_PACK, packId)
             apply()
         }
+        activePackVersion++
     }
 
     fun activePack(context: Context): Pack? {
