@@ -46,7 +46,11 @@
 | `BeautySettingsSections.kt` | Compose | 美颜/模式提示/对比原图/预设等设置区块（v120–v121 拆出） |
 | `VRPlayerComponents.kt` | Compose | 通用组件：`TooltipIconButton` / `BeautySliderItem` / `ExperimentalSwitchRow` |
 | `MediaPipeFaceManager.kt` | MediaPipe Tasks | 468 点人脸关键点检测（arm64 真机） |
-| `SherpaAsrManager.kt` | sherpa-onnx | 识别器管理：**Dolphin（按需下载）/ SenseVoice / FastConformer / Parakeet** 多候选装配；含断点续传 / 整包解压 / 尺寸校验 / 单模型冷却 |
+| `TinyAsrNative.kt` / `tinyasr_jni.cpp` | Rust `TinyASR` C API | `arm64-v8a` strip 后 **`889.5 KB`** 零依赖 native 桥接（含大核绑定与滑窗文件转写） |
+| `TinyAsrModels.kt` / `TinyAsrCard.kt` | 自研 | **38 个 `TinyASR` INT4 语言包（75 语种）** 按需下载（`tinyasr-models-v1` 首选、`Range` 续传、取消、`MB/s`）、即时热切换与启动自动清理旧模型缓存 |
+| `TinyAsrSegmentRecognizer.kt` | 自研 | `TinyASR` → `RealtimeSubtitleEngine.SegmentRecognizer` 适配（`beam = 1`、`0.25s` 尾静音填充、未绑大核回落单线程） |
+| `MosaicNcnnDetector.kt` / `MosaicNcnnRestorer.kt` / `MosaicRestorePipeline.kt` | NCNN + Vulkan FP16 | `YOLO11n-seg 640` 检测 + `LiteRestoreNetV2 256` 单帧修复与 ROI 裁剪调度 |
+| `SherpaAsrManager.kt` | sherpa-onnx | 旧 ASR 引擎管理（UI 入口已在 `v2.8.26` 暂下线，仅作底层回落保留） |
 | `AsrExtModels.kt` | 自研 | **多语言扩展模型注册表**（语言 → 文件名清单 / 下载源 / 校验体积）；支持**多语言共用一个模型** |
 | `RealtimeSubtitleEngine.kt` | 自研 | 实时字幕引擎：独立音频解码 + Silero VAD + 优先级调度 + seek 处理 |
 | `SubtitleCache.kt` | 自研 | 字幕稀疏时间索引（TreeMap + 二分查找，O(log n)） |
@@ -66,6 +70,8 @@ Aura-face-VR-Player/
 │   ├── libs/
 │   │   └── sherpa-onnx-1.13.6.aar  # sherpa-onnx ASR 引擎
 │   └── src/main/
+│       ├── jniLibs/arm64-v8a/
+│       │   └── libtinyasr_jni.so  # TinyASR INT4 引擎（889.5 KB，零第三方依赖，GPL-3.0）
 │       ├── java/com/example/vr/   # Kotlin 源码
 │       ├── assets/
 │       │   ├── luts/              # 36 款内置 3D LUT（.cube，v117 起生效；人像美颜 24 + 风格滤镜 12）
