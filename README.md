@@ -21,7 +21,7 @@
 
 <p align="center">
   <a href="https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/latest">
-    <img src="https://img.shields.io/badge/%E2%AC%87_%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E6%AD%A3%E5%BC%8F%E7%89%88_APK_%2F_Download_Latest_APK-111827?style=for-the-badge" alt="Download Latest APK">
+    <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E6%AD%A3%E5%BC%8F%E7%89%88%20v2.8.25%20APK-111827?style=for-the-badge" alt="下载最新正式版 v2.8.25 APK">
   </a>
 </p>
 
