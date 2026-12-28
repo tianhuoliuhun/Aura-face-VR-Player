@@ -102,7 +102,7 @@
 
 | 项目 | 说明 / Notes |
 |---|---|
-| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v2.8.27-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
+| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v2.8.28-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
 | 体积 | 约 **61MB**（`v2.8.25` 基于 `v2.8.24` 实测 `59.97 MB` + `libtinyasr_jni.so` `0.87 MB`，内置字体已改为零体积系统默认字体，ASR 模型与特殊字体按需下载）/ ~61MB (`v2.8.24` measured **59.97 MB** + `0.87 MB` `libtinyasr_jni.so`; ASR models and custom fonts download on demand) |
 | 包含 ABI | **仅 `arm64-v8a`**（v2.4.10 起）。闭源预编译库（旷视 Mars-Face / MediaPipe / VR SDK）只提供 arm64 / v7a，`CMakeLists.txt` 对缺失 ABI 是 `FATAL_ERROR`，故 **x86 / x86_64 物理上无法构建** / **`arm64-v8a` only** (since v2.4.10): the closed-source prebuilt libs ship only arm64 / v7a and CMake fails hard on a missing ABI, so x86 / x86_64 cannot be built at all |
 | 安装 | 普通手机与 VR 眼镜均直接安装，系统自动选原生库 / Installs directly on both phones and VR glasses; the OS picks the native libs |

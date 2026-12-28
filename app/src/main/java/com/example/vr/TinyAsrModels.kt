@@ -143,6 +143,33 @@ internal object TinyAsrModels {
         return !f.exists() || f.delete()
     }
 
+    /**
+     * 清理手机私有目录中已下线的旧模型残留权重，绝不影响 `tinyasr_models/`、`silero_vad.onnx`
+     * 以及新一代 `yolo11n_seg_fp16` / `lite_restore_v2_trained`。
+     * 返回实际释放的字节数。
+     */
+    fun cleanupLegacyModels(context: Context): Long {
+        var freed = 0L
+        val legacyTargets = listOf(
+            File(context.filesDir, "sherpa_models"),
+            File(context.filesDir, "vosk_models"),
+            File(AudioGenderModels.dir(context), AudioGenderModels.LADA_NCNN_PARAM_NAME),
+            File(AudioGenderModels.dir(context), AudioGenderModels.LADA_NCNN_BIN_NAME),
+            File(AudioGenderModels.dir(context), "${AudioGenderModels.LADA_NCNN_BIN_NAME}.part"),
+        )
+        for (target in legacyTargets) {
+            if (!target.exists()) continue
+            val size = target.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+            if (runCatching { target.deleteRecursively() }.getOrDefault(false)) {
+                freed += size
+            }
+        }
+        if (freed > 0L) {
+            Log.i(TAG, "已清理旧模型本地残留权重: ${freed / 1048576L} MB ($freed bytes)")
+        }
+        return freed
+    }
+
     fun cancelDownload() {
         cancelRequested = true
     }

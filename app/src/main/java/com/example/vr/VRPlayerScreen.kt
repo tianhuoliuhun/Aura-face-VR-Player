@@ -2983,6 +2983,17 @@ fun VRPlayerScreen(
     // 播放头只需查缓存即可显示，不再等整片转写完成。
     // v2.6.24：**"要不要跑引擎"与"要不要显示字幕"是两件事** —— 后台执行模式下
     // 只跑引擎不显示（台词给 AI 弹幕用），所以这里读 isRealtimeAsrActive。
+    LaunchedEffect(Unit) {
+        val freed = withContext(Dispatchers.IO) { TinyAsrModels.cleanupLegacyModels(context) }
+        if (freed >= 1_048_576L) {
+            Toast.makeText(
+                context,
+                "已清理旧模型残留，释放 ${freed / 1_048_576L} MB",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     LaunchedEffect(
         isRealtimeAsrActive,
         selectedMediaItem.uri,
