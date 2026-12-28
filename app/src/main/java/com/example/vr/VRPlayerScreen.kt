@@ -4670,8 +4670,6 @@ fun VRPlayerScreen(
                     onBeautyMasterEnabledChange = { beautyMasterEnabled = it },
                     mosaicSoftenEnabled = mosaicSoftenEnabled,
                     onMosaicSoftenEnabledChange = { mosaicSoftenEnabled = it },
-                    mosaicSoftenLevel = mosaicSoftenLevel,
-                    onMosaicSoftenLevelChange = { mosaicSoftenLevel = it },
                     mosaicModelMode = mosaicModelMode,
                     onMosaicModelModeChange = { mosaicModelMode = it },
                     beautyEngineType = beautyEngineType,

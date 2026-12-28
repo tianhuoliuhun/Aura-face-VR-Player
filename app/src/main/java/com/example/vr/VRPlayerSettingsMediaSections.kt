@@ -255,8 +255,6 @@ internal fun PlayerSettingsBeautySection(
     onBeautyMasterEnabledChange: (Boolean) -> Unit,
     mosaicSoftenEnabled: Boolean,
     onMosaicSoftenEnabledChange: (Boolean) -> Unit,
-    mosaicSoftenLevel: Float,
-    onMosaicSoftenLevelChange: (Float) -> Unit,
     mosaicModelMode: Int,
     onMosaicModelModeChange: (Int) -> Unit,
     beautyEngineType: Int,
@@ -376,13 +374,6 @@ internal fun PlayerSettingsBeautySection(
     var downloadLadaPct by remember { mutableIntStateOf(0) }
     var downloadingMode by remember { mutableIntStateOf(-1) }
     if (mosaicSoftenEnabled) {
-        BeautySliderItem(
-            label = stringResource(R.string.beauty_mosaic_soften_level),
-            value = mosaicSoftenLevel,
-            onValueChange = { onMosaicSoftenLevelChange(it); onKeepUiAlight() },
-            valueRange = 0f..1f,
-            accentColor = accentColor
-        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()

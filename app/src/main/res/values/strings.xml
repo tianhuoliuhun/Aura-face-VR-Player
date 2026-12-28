@@ -311,6 +311,8 @@
     <string name="danmu_err_url_no_host">接口地址缺少主机名：请检查斜杠位置，例如 https://api.xiaomimimo.com/v1</string>
     <string name="group_title_enhance">画质增强</string>
     <string name="group_title_about">关于与开源许可</string>
+    <string name="settings_tab_general">常规与字幕</string>
+    <string name="settings_tab_beauty">美颜与调色</string>
     <string name="licenses_group_disclaimer">声明</string>
     <string name="licenses_group_decoders">解码内核（LGPL）</string>
     <string name="licenses_group_engines">开源引擎</string>

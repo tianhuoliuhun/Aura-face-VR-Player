@@ -294,6 +294,8 @@
     <string name="danmu_err_url_no_host">엔드포인트 주소에 호스트 이름이 없습니다. 슬래시 위치를 확인하세요(예: https://api.xiaomimimo.com/v1)</string>
     <string name="group_title_enhance">화질 향상</string>
     <string name="group_title_about">정보와 오픈소스 라이선스</string>
+    <string name="settings_tab_general">일반·자막</string>
+    <string name="settings_tab_beauty">뷰티·색감</string>
     <string name="licenses_group_disclaimer">고지</string>
     <string name="licenses_group_decoders">디코더(LGPL)</string>
     <string name="licenses_group_engines">오픈소스 엔진</string>

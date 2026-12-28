@@ -1206,7 +1206,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         */
         val enhanceTexId = runVideoEnhance(newVideoFrameThisFrame)
 
-        if (mosaicSoftenEnabled && mosaicSoftenLevel > 0.01f) {
+        if (mosaicSoftenEnabled) {
             val sW = if (isVideoActive) {
                 1.0f / (if (videoWidth > 0) videoWidth else displayWidth.coerceAtLeast(1))
             } else if (imageTexelW > 0f) {
@@ -1226,7 +1226,7 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
             }
             det.detectIfNeeded(
                 enabled = mosaicSoftenEnabled,
-                level = mosaicSoftenLevel,
+                level = 1.0f,
                 modelMode = mosaicModelMode,
                 isVideoActive = isVideoActive,
                 enhanceTexId = enhanceTexId,
@@ -1356,7 +1356,8 @@ class VRGLRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // v2.0.159：磨皮的高频保留度。刻意不随对比模式归零 —— 对比模式下磨皮本身不执行（
         // uBeautyStrength = 0），这个值不会被用到。半分辨率合成 pass 仍消费它。
         uniform1f(prog.hTextureDetail, beautyTextureDetail)
-        uniform1f(prog.hMosaicSoften, if (mosaicSoftenEnabled) mosaicSoftenLevel.coerceIn(0f, 1f) else 0f)
+        // 已全面切换为新方案（YOLO11n-seg 640 + LiteRestoreNetV2 256），关闭旧 GLSL 柔化强度
+        uniform1f(prog.hMosaicSoften, 0f)
         val det = mosaicDetector
         if (prog.hMosaicRect != -1) {
             if (det != null && mosaicSoftenEnabled) {

@@ -311,6 +311,8 @@
     <string name="danmu_err_url_no_host">Endpoint address is missing a host name — check the slashes, e.g. https://api.xiaomimimo.com/v1</string>
     <string name="group_title_enhance">Image enhancement</string>
     <string name="group_title_about">About &amp; open source licenses</string>
+    <string name="settings_tab_general">General</string>
+    <string name="settings_tab_beauty">Beauty &amp; Color</string>
     <string name="licenses_group_disclaimer">Notices</string>
     <string name="licenses_group_decoders">Decoders (LGPL)</string>
     <string name="licenses_group_engines">Open-source engines</string>

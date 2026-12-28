@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.ViewInAr
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.heightIn
@@ -47,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.example.BuildConfig
@@ -99,12 +102,20 @@ internal fun BoxScope.PlayerSettingsDialogOverlay(
             scaleOut(targetScale = 0.95f, animationSpec = tween(250, easing = EaseInOutCubic)),
         modifier = Modifier.fillMaxSize()
     ) {
+        val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+        var portraitTab by remember { mutableIntStateOf(0) }
+        val generalScrollState = rememberScrollState()
+        val beautyScrollState = rememberScrollState()
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.65f))
                 .clickable { onDismiss() }
-                .padding(horizontal = 40.dp, vertical = 20.dp),
+                .padding(
+                    horizontal = if (isPortrait) 16.dp else 40.dp,
+                    vertical = if (isPortrait) 24.dp else 20.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
             Card(
@@ -130,33 +141,22 @@ internal fun BoxScope.PlayerSettingsDialogOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(if (isPortrait) 16.dp else 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isPortrait) 12.dp else 16.dp)
                 ) {
                     headerContent()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1.3f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            SettingsGroup(stringResource(R.string.group_title_ui_theme), "theme", Icons.Default.Palette, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionTheme() }
-                            SettingsGroup(stringResource(R.string.group_title_projection), "proj", Icons.Default.ViewInAr, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionProjection() }
-                            SettingsGroup(stringResource(R.string.group_title_subtitle), "sub", Icons.Default.Subtitles, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionSubtitle() }
-                            SettingsGroup(stringResource(R.string.group_title_ai_subtitle), "aisub", Icons.Default.Mic, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionAiSubtitle() }
-                            SettingsGroup(stringResource(R.string.group_title_danmu), "danmu", Icons.Default.ChatBubble, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionDanmu() }
-                            SettingsGroup(stringResource(R.string.group_title_floating_ball), "ball", Icons.Default.BubbleChart, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionFloatingBall() }
-                            SettingsGroup(stringResource(R.string.group_title_decoder), "decode", Icons.Default.Memory, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionDecoder() }
-                            SettingsGroup(stringResource(R.string.group_title_enhance), "enhance", Icons.Default.AutoAwesome, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionEnhance() }
-                            SettingsGroup(stringResource(R.string.group_title_8k_hw), "8k", Icons.Default.HighQuality, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { section8K() }
-                            SettingsGroup(stringResource(R.string.group_title_about), "about", Icons.Default.Info, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) {
+
+                    val generalGroupsContent: @Composable () -> Unit = {
+                        SettingsGroup(stringResource(R.string.group_title_ui_theme), "theme", Icons.Default.Palette, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionTheme() }
+                        SettingsGroup(stringResource(R.string.group_title_projection), "proj", Icons.Default.ViewInAr, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionProjection() }
+                        SettingsGroup(stringResource(R.string.group_title_subtitle), "sub", Icons.Default.Subtitles, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionSubtitle() }
+                        SettingsGroup(stringResource(R.string.group_title_ai_subtitle), "aisub", Icons.Default.Mic, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionAiSubtitle() }
+                        SettingsGroup(stringResource(R.string.group_title_danmu), "danmu", Icons.Default.ChatBubble, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionDanmu() }
+                        SettingsGroup(stringResource(R.string.group_title_floating_ball), "ball", Icons.Default.BubbleChart, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionFloatingBall() }
+                        SettingsGroup(stringResource(R.string.group_title_decoder), "decode", Icons.Default.Memory, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionDecoder() }
+                        SettingsGroup(stringResource(R.string.group_title_enhance), "enhance", Icons.Default.AutoAwesome, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { sectionEnhance() }
+                        SettingsGroup(stringResource(R.string.group_title_8k_hw), "8k", Icons.Default.HighQuality, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) { section8K() }
+                        SettingsGroup(stringResource(R.string.group_title_about), "about", Icons.Default.Info, expandedGroups = expandedSettings, onToggle = onToggleSettings, accentColor = accentColor, onInteract = onKeepUiAlight) {
                                 if (BuildConfig.ENABLE_GITHUB_UPDATE) {
                                 val aboutCtx = LocalContext.current
                                 val aboutScope = rememberCoroutineScope()
@@ -318,14 +318,76 @@ internal fun BoxScope.PlayerSettingsDialogOverlay(
                                 }
                             }
                         }
+
+                    if (isPortrait) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                0 to stringResource(R.string.settings_tab_general),
+                                1 to stringResource(R.string.settings_tab_beauty)
+                            ).forEach { (idx, label) ->
+                                val selected = portraitTab == idx
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (selected) accentColor.copy(alpha = 0.28f) else Color.Transparent)
+                                        .clickable {
+                                            portraitTab = idx
+                                            onKeepUiAlight()
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) accentColor else Color.White.copy(alpha = 0.7f),
+                                        fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
                         Column(
                             modifier = Modifier
-                                .weight(1.3f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState()),
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(if (portraitTab == 0) generalScrollState else beautyScrollState),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            beautyColumnContent()
+                            if (portraitTab == 0) generalGroupsContent() else beautyColumnContent()
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(generalScrollState),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                generalGroupsContent()
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(beautyScrollState),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                beautyColumnContent()
+                            }
                         }
                     }
                 }

@@ -294,6 +294,8 @@
     <string name="danmu_err_url_no_host">エンドポイントにホスト名がありません。スラッシュの位置を確認してください（例: https://api.xiaomimimo.com/v1）</string>
     <string name="group_title_enhance">画質強化</string>
     <string name="group_title_about">アプリについてとオープンソースライセンス</string>
+    <string name="settings_tab_general">一般・字幕</string>
+    <string name="settings_tab_beauty">美顔・色調</string>
     <string name="licenses_group_disclaimer">声明</string>
     <string name="licenses_group_decoders">デコーダー（LGPL）</string>
     <string name="licenses_group_engines">オープンソースエンジン</string>
