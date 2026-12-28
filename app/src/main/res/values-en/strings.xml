@@ -428,12 +428,12 @@
     <string name="beauty_status_2d">2D mode (%1$s): all effects available; portrait retouch needs a detected face</string>
     <string name="beauty_status_3d">3D mode (%1$s): only general effects apply; portrait retouch is off until you switch to 2D</string>
     <string name="beauty_compare_original">Beauty Switch</string>
-    <string name="beauty_mosaic_soften">Mosaic Softening</string>
-    <string name="beauty_mosaic_soften_level">Softening Level</string>
+    <string name="beauty_mosaic_soften">Deblocking Restoration</string>
+    <string name="beauty_mosaic_soften_level">Restoration Level</string>
     <string name="beauty_mosaic_model_anime">Anime (Built-in MIT)</string>
     <string name="beauty_mosaic_model_real">Real-life (Lada)</string>
     <string name="beauty_mosaic_model_downloading">Downloading %d%%</string>
-    <string name="beauty_mosaic_soften_desc">Optimization for macroblocking and mosaic artifacts in low-bitrate video, smoothing hard block edges (optional NCNN Vulkan detect &amp; restore models)</string>
+    <string name="beauty_mosaic_soften_desc">Optimization for compression macroblocking artifacts in low-bitrate video, smoothing hard block edges (optional NCNN Vulkan detect &amp; restore models)</string>
     <string name="beauty_compare_desc">Beauty applies to the entire playback area · No processing when off · State is remembered</string>
     <string name="beauty_engine_title">Beauty Engine</string>
     <string name="beauty_engine_gp_limited">The GPUPixel engine supports smoothing / whitening / face slimming / big eyes. Switch to the GLSL engine for makeup and other fine effects.</string>
