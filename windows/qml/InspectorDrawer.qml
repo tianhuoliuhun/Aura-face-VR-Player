@@ -205,8 +205,14 @@ GlassPanel {
             }
 
             // Tab 1: Subtitles & TinyASR
-            ColumnLayout {
-                spacing: 12
+            Flickable {
+                contentWidth: width
+                contentHeight: subTabCol.implicitHeight
+                clip: true
+                ColumnLayout {
+                    id: subTabCol
+                    width: parent.width
+                    spacing: 10
                 CheckBox {
                     text: "启用 TinyASR 实时字幕（单一流式 VAD）"
                     checked: playerCtrl.aiSubEnabled
@@ -386,7 +392,87 @@ GlassPanel {
                         }
                     }
                 }
+                Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.08) }
+
+                Text { text: "个性化样式（自动保存）"; color: "#9AA7BA"; font.pixelSize: 12 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: "字号 " + playerCtrl.subFontSize + "px"; color: "#D4DCE8"; font.pixelSize: 11; Layout.preferredWidth: 74 }
+                    GlassSlider {
+                        Layout.fillWidth: true
+                        from: 14; to: 38; stepSize: 1
+                        value: playerCtrl.subFontSize
+                        onMoved: playerCtrl.subFontSize = Math.round(value)
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: "高度 +" + playerCtrl.subBottomMargin + "px"; color: "#D4DCE8"; font.pixelSize: 11; Layout.preferredWidth: 74 }
+                    GlassSlider {
+                        Layout.fillWidth: true
+                        from: 0; to: 220; stepSize: 4
+                        value: playerCtrl.subBottomMargin
+                        onMoved: playerCtrl.subBottomMargin = Math.round(value)
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: "背景 " + Math.round(playerCtrl.subBgOpacity * 100) + "%"; color: "#D4DCE8"; font.pixelSize: 11; Layout.preferredWidth: 74 }
+                    GlassSlider {
+                        Layout.fillWidth: true
+                        from: 0; to: 0.95; stepSize: 0.05
+                        value: playerCtrl.subBgOpacity
+                        onMoved: playerCtrl.subBgOpacity = value
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text { text: "原文色"; color: "#9AA7BA"; font.pixelSize: 11; Layout.preferredWidth: 42 }
+                    Repeater {
+                        model: ["#F6FAFF", "#FFE066", "#5CE1E6", "#A3F7B5", "#FFB7C5"]
+                        delegate: Rectangle {
+                            width: 22; height: 22; radius: 11
+                            color: modelData
+                            border.width: playerCtrl.subTextColor === modelData ? 2 : 1
+                            border.color: playerCtrl.subTextColor === modelData ? drawer.accent : Qt.rgba(1, 1, 1, 0.25)
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: playerCtrl.subTextColor = modelData
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text { text: "译文色"; color: "#9AA7BA"; font.pixelSize: 11; Layout.preferredWidth: 42 }
+                    Repeater {
+                        model: ["#5CE1E6", "#F6FAFF", "#FFE066", "#FFB347"]
+                        delegate: Rectangle {
+                            width: 22; height: 22; radius: 11
+                            color: modelData
+                            border.width: playerCtrl.subTransColor === modelData ? 2 : 1
+                            border.color: playerCtrl.subTransColor === modelData ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.25)
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: playerCtrl.subTransColor = modelData
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    CheckBox {
+                        text: "粗体"
+                        checked: playerCtrl.subBold
+                        onToggled: playerCtrl.subBold = checked
+                        palette.windowText: "#D4DCE8"
+                    }
+                }
                 Item { Layout.fillHeight: true }
+                }
             }
 
             // Tab 2: Enhancement & Restoration

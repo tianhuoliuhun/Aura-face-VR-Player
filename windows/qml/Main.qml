@@ -428,13 +428,13 @@ ApplicationWindow {
             visible: playerCtrl.hasMedia && playerCtrl.aiSubEnabled && (showOrig || showTrans)
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: bottomDock.opacity > 0.05 ? bottomDock.top : parent.bottom
-            anchors.bottomMargin: bottomDock.opacity > 0.05 ? 16 : 36
+            anchors.bottomMargin: (bottomDock.opacity > 0.05 ? 12 : 28) + playerCtrl.subBottomMargin
             width: Math.min(parent.width - 120, Math.max(120, subCol.implicitWidth + 32))
             height: subCol.implicitHeight + 16
             radius: 10
-            color: Qt.rgba(0.03, 0.04, 0.06, 0.76)
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.10)
+            color: Qt.rgba(0.03, 0.04, 0.06, playerCtrl.subBgOpacity)
+            border.width: playerCtrl.subBgOpacity > 0.08 ? 1 : 0
+            border.color: Qt.rgba(1, 1, 1, 0.10 * playerCtrl.subBgOpacity)
 
             Column {
                 id: subCol
@@ -445,9 +445,11 @@ ApplicationWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(subOverlay.parent.width - 152, implicitWidth)
                     text: tinyAsr.currentSubtitle
-                    color: "#F6FAFF"
-                    font.pixelSize: 20
-                    font.bold: true
+                    color: playerCtrl.subTextColor
+                    font.pixelSize: playerCtrl.subFontSize
+                    font.bold: playerCtrl.subBold
+                    style: playerCtrl.subBgOpacity < 0.2 ? Text.Outline : Text.Normal
+                    styleColor: "#000000"
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                 }
@@ -456,9 +458,11 @@ ApplicationWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(subOverlay.parent.width - 152, implicitWidth)
                     text: translator.currentTranslation
-                    color: win.accent
-                    font.pixelSize: 18
-                    font.bold: true
+                    color: playerCtrl.subTransColor
+                    font.pixelSize: Math.max(12, playerCtrl.subFontSize - 2)
+                    font.bold: playerCtrl.subBold
+                    style: playerCtrl.subBgOpacity < 0.2 ? Text.Outline : Text.Normal
+                    styleColor: "#000000"
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                 }

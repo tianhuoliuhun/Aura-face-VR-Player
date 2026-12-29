@@ -13,6 +13,7 @@ constexpr int kMaxRecentItems = 8;
 
 PlayerController::PlayerController(QObject* parent) : QObject(parent) {
     loadRecent();
+    loadSubtitleStyle();
 }
 
 void PlayerController::setAlwaysOnTop(bool v) {
@@ -83,6 +84,71 @@ void PlayerController::setRestoreEngine(const QString& engine) {
     m_restoreEngine = engine;
     emit aiStateChanged();
     showToast(QStringLiteral("画质修复：%1").arg(engine));
+}
+
+void PlayerController::setSubFontSize(int v) {
+    const int c = std::clamp(v, 14, 38);
+    if (m_subFontSize == c) return;
+    m_subFontSize = c;
+    saveSubtitleStyle();
+    emit subtitleStyleChanged();
+}
+
+void PlayerController::setSubBottomMargin(int v) {
+    const int c = std::clamp(v, 0, 220);
+    if (m_subBottomMargin == c) return;
+    m_subBottomMargin = c;
+    saveSubtitleStyle();
+    emit subtitleStyleChanged();
+}
+
+void PlayerController::setSubBgOpacity(double v) {
+    const double c = std::clamp(v, 0.0, 0.95);
+    if (qFuzzyCompare(m_subBgOpacity, c)) return;
+    m_subBgOpacity = c;
+    saveSubtitleStyle();
+    emit subtitleStyleChanged();
+}
+
+void PlayerController::setSubTextColor(const QString& c) {
+    if (m_subTextColor == c || c.isEmpty()) return;
+    m_subTextColor = c;
+    saveSubtitleStyle();
+    emit subtitleStyleChanged();
+}
+
+void PlayerController::setSubTransColor(const QString& c) {
+    if (m_subTransColor == c || c.isEmpty()) return;
+    m_subTransColor = c;
+    saveSubtitleStyle();
+    emit subtitleStyleChanged();
+}
+
+void PlayerController::setSubBold(bool v) {
+    if (m_subBold == v) return;
+    m_subBold = v;
+    saveSubtitleStyle();
+    emit subtitleStyleChanged();
+}
+
+void PlayerController::loadSubtitleStyle() {
+    QSettings s;
+    m_subFontSize = std::clamp(s.value(QStringLiteral("sub/fontSize"), 20).toInt(), 14, 38);
+    m_subBottomMargin = std::clamp(s.value(QStringLiteral("sub/bottomMargin"), 16).toInt(), 0, 220);
+    m_subBgOpacity = std::clamp(s.value(QStringLiteral("sub/bgOpacity"), 0.76).toDouble(), 0.0, 0.95);
+    m_subTextColor = s.value(QStringLiteral("sub/textColor"), QStringLiteral("#F6FAFF")).toString();
+    m_subTransColor = s.value(QStringLiteral("sub/transColor"), QStringLiteral("#5CE1E6")).toString();
+    m_subBold = s.value(QStringLiteral("sub/bold"), true).toBool();
+}
+
+void PlayerController::saveSubtitleStyle() {
+    QSettings s;
+    s.setValue(QStringLiteral("sub/fontSize"), m_subFontSize);
+    s.setValue(QStringLiteral("sub/bottomMargin"), m_subBottomMargin);
+    s.setValue(QStringLiteral("sub/bgOpacity"), m_subBgOpacity);
+    s.setValue(QStringLiteral("sub/textColor"), m_subTextColor);
+    s.setValue(QStringLiteral("sub/transColor"), m_subTransColor);
+    s.setValue(QStringLiteral("sub/bold"), m_subBold);
 }
 
 void PlayerController::openLocalFile(const QUrl& url) {

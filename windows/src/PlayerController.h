@@ -26,6 +26,12 @@ class PlayerController : public QObject {
     Q_PROPERTY(bool autoLangRoute READ autoLangRoute WRITE setAutoLangRoute NOTIFY aiStateChanged)
     Q_PROPERTY(QString asrPack READ asrPack WRITE setAsrPack NOTIFY aiStateChanged)
     Q_PROPERTY(QString restoreEngine READ restoreEngine WRITE setRestoreEngine NOTIFY aiStateChanged)
+    Q_PROPERTY(int subFontSize READ subFontSize WRITE setSubFontSize NOTIFY subtitleStyleChanged)
+    Q_PROPERTY(int subBottomMargin READ subBottomMargin WRITE setSubBottomMargin NOTIFY subtitleStyleChanged)
+    Q_PROPERTY(double subBgOpacity READ subBgOpacity WRITE setSubBgOpacity NOTIFY subtitleStyleChanged)
+    Q_PROPERTY(QString subTextColor READ subTextColor WRITE setSubTextColor NOTIFY subtitleStyleChanged)
+    Q_PROPERTY(QString subTransColor READ subTransColor WRITE setSubTransColor NOTIFY subtitleStyleChanged)
+    Q_PROPERTY(bool subBold READ subBold WRITE setSubBold NOTIFY subtitleStyleChanged)
     Q_PROPERTY(QString statusToast READ statusToast NOTIFY statusToastChanged)
     Q_PROPERTY(QVariantList recentItems READ recentItems NOTIFY recentItemsChanged)
 
@@ -48,6 +54,12 @@ public:
     bool autoLangRoute() const { return m_autoLangRoute; }
     QString asrPack() const { return m_asrPack; }
     QString restoreEngine() const { return m_restoreEngine; }
+    int subFontSize() const { return m_subFontSize; }
+    int subBottomMargin() const { return m_subBottomMargin; }
+    double subBgOpacity() const { return m_subBgOpacity; }
+    QString subTextColor() const { return m_subTextColor; }
+    QString subTransColor() const { return m_subTransColor; }
+    bool subBold() const { return m_subBold; }
     QString statusToast() const { return m_statusToast; }
     QVariantList recentItems() const { return m_recentItems; }
 
@@ -62,6 +74,12 @@ public:
     void setAutoLangRoute(bool v);
     void setAsrPack(const QString& pack);
     void setRestoreEngine(const QString& engine);
+    void setSubFontSize(int v);
+    void setSubBottomMargin(int v);
+    void setSubBgOpacity(double v);
+    void setSubTextColor(const QString& c);
+    void setSubTransColor(const QString& c);
+    void setSubBold(bool v);
 
     Q_INVOKABLE void openLocalFile(const QUrl& url);
     Q_INVOKABLE void openStreamOrLink(const QString& rawInput);
@@ -81,12 +99,15 @@ signals:
     void alwaysOnTopChanged();
     void vrStateChanged();
     void aiStateChanged();
+    void subtitleStyleChanged();
     void statusToastChanged();
     void recentItemsChanged();
 
 private:
     void loadRecent();
     void pushRecent(const QString& title, const QString& source);
+    void loadSubtitleStyle();
+    void saveSubtitleStyle();
 
     QString m_sourceTitle;
     QUrl m_mediaSource;
@@ -103,6 +124,12 @@ private:
     bool m_autoLangRoute = true;
     QString m_asrPack = QStringLiteral("zh");
     QString m_restoreEngine = QStringLiteral("Off");
+    int m_subFontSize = 20;
+    int m_subBottomMargin = 16;
+    double m_subBgOpacity = 0.76;
+    QString m_subTextColor = QStringLiteral("#F6FAFF");
+    QString m_subTransColor = QStringLiteral("#5CE1E6");
+    bool m_subBold = true;
     QString m_statusToast;
     QVariantList m_recentItems;
 };
