@@ -1,6 +1,7 @@
 import { media } from '@kit.MediaKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import vrRender from 'libvr_render.so';
+import tinyAsr from 'libtinyasr_napi.so';
 import {
   ACCENT_COLOR,
   BG_DARK,
@@ -40,6 +41,7 @@ struct Index {
   @State swapEyes: boolean = false;
   @State fov: number = 90;
   @State aiSubEnabled: boolean = false;
+  @State tinyAsrVersion: number = 0;
   @State subDisplayMode: SubtitleDisplayMode = 'bilingual';
   @State currentSubtitle: string = '';
   @State currentTranslation: string = '';
@@ -52,6 +54,14 @@ struct Index {
   @State recentItems: RecentMediaItem[] = [];
 
   @StorageLink('pendingWebPlayback') @Watch('onPendingWebPlayback') pendingWebPlayback: string = '';
+
+  aboutToAppear(): void {
+    try {
+      this.tinyAsrVersion = tinyAsr.getVersion();
+    } catch {
+      this.tinyAsrVersion = 0;
+    }
+  }
 
   aboutToDisappear(): void {
     this.clearHideTimer();
@@ -542,8 +552,13 @@ struct Index {
                 }.width('100%')
               }
             } else if (this.activeTab === 'subtitle') {
-              Text('AI 字幕（TinyASR NAPI 预留）').fontSize(12).fontColor('#DCE4EF').alignSelf(ItemAlign.Start)
-              Text('后续将交叉编译 libtinyasr_ohos.so 接入实时流式语音识别与 tinylid 自动语种路由。')
+              Text(this.tinyAsrVersion > 0
+                ? `AI 字幕（TinyASR v${this.tinyAsrVersion} + tinylid 已链接）`
+                : 'AI 字幕（TinyASR NAPI 未链接）')
+                .fontSize(12)
+                .fontColor('#DCE4EF')
+                .alignSelf(ItemAlign.Start)
+              Text('已接入 arm64-v8a Rust 静态库 NAPI（loadModel / createSession / pushPcm / detectLanguage）。')
                 .fontSize(11)
                 .fontColor('#8A99B0')
               Button(this.aiSubEnabled ? '关闭字幕层' : '开启字幕层')

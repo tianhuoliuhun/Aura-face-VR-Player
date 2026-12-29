@@ -4,6 +4,7 @@
   "description": "Aura Lens HarmonyOS Entry Module",
   "main": "",
   "dependencies": {
-    "libvr_render.so": "file:./src/main/cpp/types/libvr_render"
+    "libvr_render.so": "file:./src/main/cpp/types/libvr_render",
+    "libtinyasr_napi.so": "file:./src/main/cpp/types/libtinyasr_napi"
   }
 }

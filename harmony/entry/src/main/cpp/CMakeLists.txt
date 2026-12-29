@@ -18,3 +18,19 @@ target_link_libraries(vr_render PUBLIC
     native_window
     native_image
 )
+
+# TinyASR + tinylid Rust NAPI module (arm64-v8a links static libtinyasr.a; x86_64 builds stub)
+add_library(tinyasr_napi SHARED
+    tinyasr_napi.cpp
+)
+set(TINYASR_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/tinyasr")
+set(TINYASR_LIB "${TINYASR_ROOT}/lib/${OHOS_ARCH}/libtinyasr.a")
+if(EXISTS "${TINYASR_LIB}" AND EXISTS "${TINYASR_ROOT}/include/tinyasr.h")
+    target_compile_definitions(tinyasr_napi PRIVATE AURA_HAS_TINYASR=1)
+    target_include_directories(tinyasr_napi PRIVATE "${TINYASR_ROOT}/include")
+    target_link_libraries(tinyasr_napi PUBLIC "${TINYASR_LIB}" ace_napi.z hilog_ndk.z dl m)
+    message(STATUS "TinyASR enabled for ${OHOS_ARCH}: ${TINYASR_LIB}")
+else()
+    target_link_libraries(tinyasr_napi PUBLIC ace_napi.z hilog_ndk.z)
+    message(STATUS "TinyASR stub build for ${OHOS_ARCH} (no libtinyasr.a)")
+endif()

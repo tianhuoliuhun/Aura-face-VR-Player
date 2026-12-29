@@ -1,0 +1,6 @@
+{
+  "name": "libtinyasr_napi.so",
+  "types": "./index.d.ts",
+  "version": "0.1.0",
+  "description": "Aura Lens HarmonyOS TinyASR + tinylid Rust NAPI"
+}
