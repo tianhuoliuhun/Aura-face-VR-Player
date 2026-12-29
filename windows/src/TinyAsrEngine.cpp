@@ -483,10 +483,13 @@ void TinyAsrEngine::runWorker(QString pathOrUrl, QString preferredLang, bool aut
 
     // For online page URLs (e.g. Bilibili / YouTube / PornHub), resolve direct audio URL via bundled yt-dlp.exe
     QString inputUrl = pathOrUrl;
+    QString effectiveReferer = m_httpReferer;
+    QString effectiveOrigin;
     const QString lowerUrl = inputUrl.toLower();
     const bool isHttp = lowerUrl.startsWith(QLatin1String("http://")) || lowerUrl.startsWith(QLatin1String("https://"));
     if (isHttp) {
-        const QString urlPath = QUrl(inputUrl).path().toLower();
+        const QUrl origUrl(inputUrl);
+        const QString urlPath = origUrl.path().toLower();
         const bool looksDirect = urlPath.contains(QLatin1String(".m3u8"))
             || urlPath.contains(QLatin1String(".mp4"))
             || urlPath.contains(QLatin1String(".webm"))
@@ -519,8 +522,13 @@ void TinyAsrEngine::runWorker(QString pathOrUrl, QString preferredLang, bool aut
                 const QString out = QString::fromUtf8(yt.readAllStandardOutput()).trimmed();
                 const QStringList lines = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
                 if (!lines.isEmpty()) {
+                    // Use the original page origin as Referer/Origin (CDN rejects bare or wrong-origin requests)
+                    if (effectiveReferer.isEmpty() && origUrl.isValid() && !origUrl.host().isEmpty()) {
+                        effectiveOrigin = origUrl.scheme() + QStringLiteral("://") + origUrl.host();
+                        effectiveReferer = effectiveOrigin + QLatin1Char('/');
+                    }
                     inputUrl = lines.last().trimmed();
-                    qInfo() << "TinyASR yt-dlp resolved audio URL:" << inputUrl.left(120);
+                    qInfo() << "TinyASR yt-dlp resolved audio URL:" << inputUrl.left(120) << "ref=" << effectiveReferer;
                 }
             } else {
                 qWarning() << "TinyASR yt-dlp failed exit=" << yt.exitCode() << QString::fromUtf8(yt.readAllStandardError()).left(200);
@@ -543,7 +551,8 @@ void TinyAsrEngine::runWorker(QString pathOrUrl, QString preferredLang, bool aut
             : m_httpUserAgent;
         ffArgs << QStringLiteral("-user_agent") << ua;
         QString hdrs;
-        if (!m_httpReferer.isEmpty()) hdrs += QStringLiteral("Referer: ") + m_httpReferer + QStringLiteral("\r\n");
+        if (!effectiveReferer.isEmpty()) hdrs += QStringLiteral("Referer: ") + effectiveReferer + QStringLiteral("\r\n");
+        if (!effectiveOrigin.isEmpty()) hdrs += QStringLiteral("Origin: ") + effectiveOrigin + QStringLiteral("\r\n");
         if (!m_httpCookie.isEmpty()) hdrs += QStringLiteral("Cookie: ") + m_httpCookie + QStringLiteral("\r\n");
         if (!hdrs.isEmpty()) ffArgs << QStringLiteral("-headers") << hdrs;
     }
