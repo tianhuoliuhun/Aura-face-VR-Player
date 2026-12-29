@@ -18,6 +18,7 @@ ApplicationWindow {
     readonly property color accent: "#5CE1E6"
     property bool chromeVisible: true
     property bool isFullscreen: win.visibility === Window.FullScreen
+    property real savedVolume: 0.85
 
     function wakeChrome() {
         win.chromeVisible = true
@@ -34,7 +35,7 @@ ApplicationWindow {
 
     Timer {
         id: idleTimer
-        interval: 2200
+        interval: 5000
         repeat: false
         onTriggered: {
             if (playerCtrl.hasMedia && !inspector.open && mpvItem.playing) {
@@ -105,27 +106,78 @@ ApplicationWindow {
         Keys.onSpacePressed: {
             if (!playerCtrl.hasMedia) return
             mpvItem.togglePlayPause()
+            playerCtrl.showToast(mpvItem.playing ? "暂停" : "播放")
             win.wakeChrome()
         }
-        Keys.onLeftPressed: {
-            mpvItem.seekMs(Math.max(0, mpvItem.positionMs - 5000))
+        Keys.onLeftPressed: (event) => {
+            if (!playerCtrl.hasMedia) return
+            const step = (event.modifiers & Qt.ShiftModifier) ? 30000 : 5000
+            mpvItem.seekMs(Math.max(0, mpvItem.positionMs - step))
+            playerCtrl.showToast("快退 " + (step / 1000) + "s")
             win.wakeChrome()
         }
-        Keys.onRightPressed: {
-            mpvItem.seekMs(Math.min(mpvItem.durationMs, mpvItem.positionMs + 5000))
+        Keys.onRightPressed: (event) => {
+            if (!playerCtrl.hasMedia) return
+            const step = (event.modifiers & Qt.ShiftModifier) ? 30000 : 5000
+            mpvItem.seekMs(Math.min(mpvItem.durationMs, mpvItem.positionMs + step))
+            playerCtrl.showToast("快进 " + (step / 1000) + "s")
+            win.wakeChrome()
+        }
+        Keys.onUpPressed: {
+            volumeSlider.value = Math.min(1.0, volumeSlider.value + 0.05)
+            playerCtrl.showToast("音量 " + Math.round(volumeSlider.value * 100) + "%")
+            win.wakeChrome()
+        }
+        Keys.onDownPressed: {
+            volumeSlider.value = Math.max(0.0, volumeSlider.value - 0.05)
+            playerCtrl.showToast("音量 " + Math.round(volumeSlider.value * 100) + "%")
             win.wakeChrome()
         }
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_F) {
                 win.toggleFullscreen()
+            } else if (event.key === Qt.Key_K && playerCtrl.hasMedia) {
+                mpvItem.togglePlayPause()
+                win.wakeChrome()
+            } else if (event.key === Qt.Key_M) {
+                if (volumeSlider.value > 0.001) {
+                    win.savedVolume = volumeSlider.value
+                    volumeSlider.value = 0.0
+                    playerCtrl.showToast("已静音 (M)")
+                } else {
+                    volumeSlider.value = win.savedVolume > 0.05 ? win.savedVolume : 0.8
+                    playerCtrl.showToast("取消静音 · 音量 " + Math.round(volumeSlider.value * 100) + "%")
+                }
+                win.wakeChrome()
+            } else if (event.key === Qt.Key_BracketLeft) {
+                mpvItem.speed = Math.max(0.5, mpvItem.speed - 0.25)
+                playerCtrl.showToast("倍速 " + mpvItem.speed.toFixed(2) + "x")
+            } else if (event.key === Qt.Key_BracketRight) {
+                mpvItem.speed = Math.min(3.0, mpvItem.speed + 0.25)
+                playerCtrl.showToast("倍速 " + mpvItem.speed.toFixed(2) + "x")
+            } else if (event.key === Qt.Key_Backslash) {
+                mpvItem.speed = 1.0
+                playerCtrl.showToast("倍速已重置 1.00x")
+            } else if (event.key === Qt.Key_D || event.key === Qt.Key_S) {
+                playerCtrl.aiSubEnabled = !playerCtrl.aiSubEnabled
+            } else if (event.key === Qt.Key_C) {
+                const modes = ["bilingual", "translated", "original"]
+                const labels = { bilingual: "双语", translated: "仅译文", original: "仅原文" }
+                const next = modes[(modes.indexOf(translator.displayMode) + 1) % modes.length]
+                translator.displayMode = next
+                playerCtrl.showToast("字幕显示：" + labels[next])
             } else if (event.key === Qt.Key_R) {
                 playerCtrl.recenterVr()
-            } else if (event.key === Qt.Key_S) {
-                playerCtrl.aiSubEnabled = !playerCtrl.aiSubEnabled
+            } else if (event.key === Qt.Key_T) {
+                playerCtrl.alwaysOnTop = !playerCtrl.alwaysOnTop
+                playerCtrl.showToast(playerCtrl.alwaysOnTop ? "窗口已置顶" : "取消置顶")
+            } else if (event.key === Qt.Key_O && (event.modifiers & Qt.ControlModifier)) {
+                fileDialog.open()
             } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier)) {
                 playerCtrl.openFromClipboard()
-            } else if (event.key === Qt.Key_Escape && win.isFullscreen) {
-                win.showNormal()
+            } else if (event.key === Qt.Key_Escape) {
+                if (win.isFullscreen) win.showNormal()
+                else if (inspector.open) inspector.open = false
             }
         }
 
@@ -196,11 +248,21 @@ ApplicationWindow {
                 anchors.margins: 32
                 spacing: 16
 
+                Image {
+                    Layout.alignment: Qt.AlignHCenter
+                    source: "qrc:/qt/qml/AuraLens/assets/app_icon.png"
+                    width: 68
+                    height: 68
+                    Layout.preferredWidth: 68
+                    Layout.preferredHeight: 68
+                    smooth: true
+                    mipmap: true
+                }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: "AURA LENS"
                     color: win.accent
-                    font.pixelSize: 28
+                    font.pixelSize: 26
                     font.bold: true
                     font.letterSpacing: 4
                 }
@@ -295,6 +357,13 @@ ApplicationWindow {
                 anchors.rightMargin: 10
                 spacing: 10
 
+                Image {
+                    source: "qrc:/qt/qml/AuraLens/assets/app_icon.png"
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    smooth: true
+                    mipmap: true
+                }
                 Text {
                     text: "Aura Lens"
                     color: win.accent

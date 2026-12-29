@@ -20,6 +20,7 @@ qt_standard_project_setup(REQUIRES 6.5)
 
 qt_add_executable(AuraLensWindows
     WIN32
+    assets/app.rc
     src/main.cpp
     src/PlayerController.h
     src/PlayerController.cpp
@@ -40,6 +41,8 @@ qt_add_qml_module(AuraLensWindows
         qml/GlassButton.qml
         qml/GlassSlider.qml
         qml/InspectorDrawer.qml
+    RESOURCES
+        assets/app_icon.png
 )
 
 target_link_libraries(AuraLensWindows PRIVATE

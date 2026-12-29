@@ -21,6 +21,7 @@ class MpvVrItem : public QQuickFramebufferObject {
     Q_PROPERTY(qint64 positionMs READ positionMs NOTIFY positionChanged)
     Q_PROPERTY(qint64 durationMs READ durationMs NOTIFY durationChanged)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY speedChanged)
     Q_PROPERTY(bool libmpvEnabled READ isLibmpvEnabled CONSTANT)
 
 public:
@@ -39,6 +40,7 @@ public:
     qint64 positionMs() const { return m_positionMs; }
     qint64 durationMs() const { return m_durationMs; }
     double volume() const { return m_volume; }
+    double speed() const { return m_speed; }
     bool isLibmpvEnabled() const;
 
     void setProjectionMode(const QString& m);
@@ -48,6 +50,7 @@ public:
     void setYaw(double v);
     void setPitch(double v);
     void setVolume(double v);
+    void setSpeed(double v);
 
     Q_INVOKABLE void load(const QUrl& url);
     Q_INVOKABLE void loadRaw(const QString& pathOrUrl);
@@ -70,6 +73,7 @@ signals:
     void positionChanged();
     void durationChanged();
     void volumeChanged();
+    void speedChanged();
     void frameReady();
 
 private:
@@ -91,4 +95,5 @@ private:
     qint64 m_positionMs = 0;
     qint64 m_durationMs = 0;
     double m_volume = 0.85;
+    double m_speed = 1.0;
 };

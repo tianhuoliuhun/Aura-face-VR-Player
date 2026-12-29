@@ -370,6 +370,19 @@ void MpvVrItem::setVolume(double v) {
     emit volumeChanged();
 }
 
+void MpvVrItem::setSpeed(double v) {
+    const double c = std::clamp(v, 0.5, 3.0);
+    if (qFuzzyCompare(m_speed, c)) return;
+    m_speed = c;
+#ifdef AURA_HAS_LIBMPV
+    if (m_mpv) {
+        double spd = c;
+        mpv_set_property_async(m_mpv, 0, "speed", MPV_FORMAT_DOUBLE, &spd);
+    }
+#endif
+    emit speedChanged();
+}
+
 void MpvVrItem::load(const QUrl& url) {
     loadRaw(url.isLocalFile() ? url.toLocalFile() : url.toString());
 }

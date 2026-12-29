@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QDateTime>
 #include <QFile>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -47,6 +48,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("AuraLens"));
     app.setApplicationName(QStringLiteral("Aura Lens Windows"));
+    app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/AuraLens/assets/app_icon.png")));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     qmlRegisterType<MpvVrItem>("AuraLens", 1, 0, "MpvVrItem");
