@@ -1,0 +1,164 @@
+import { webview } from '@kit.ArkWeb';
+import { router } from '@kit.ArkUI';
+import { ACCENT_COLOR, BG_DARK, DESKTOP_UA, PlaybackPayload } from '../model/PlayerModels';
+
+@Entry
+@Component
+struct BrowserPage {
+  private controller: webview.WebviewController = new webview.WebviewController();
+  @State urlText: string = 'https://www.bilibili.com';
+  @State currentPageUrl: string = '';
+  @State pageTitle: string = '';
+  @State sniffedUrls: string[] = [];
+
+  aboutToAppear(): void {
+    const params = router.getParams() as Record<string, string> | undefined;
+    if (params && params['url'] && params['url'].trim().length > 0) {
+      this.urlText = params['url'].trim();
+    }
+  }
+
+  private isMediaUrl(raw: string): boolean {
+    const lower = raw.toLowerCase();
+    if (!lower.startsWith('http://') && !lower.startsWith('https://')) {
+      return false;
+    }
+    const clean = lower.split('?')[0];
+    if (clean.endsWith('.html') || clean.endsWith('.htm') || clean.endsWith('.js')
+      || clean.endsWith('.css') || clean.endsWith('.png') || clean.endsWith('.jpg')
+      || clean.endsWith('.jpeg') || clean.endsWith('.webp') || clean.endsWith('.gif')) {
+      return false;
+    }
+    return clean.includes('.m3u8') || clean.includes('.mp4') || clean.includes('.webm')
+      || clean.includes('.flv') || clean.includes('.mkv');
+  }
+
+  private recordSniffed(url: string): void {
+    if (!this.isMediaUrl(url)) {
+      return;
+    }
+    if (!this.sniffedUrls.includes(url)) {
+      this.sniffedUrls = [...this.sniffedUrls, url];
+    }
+  }
+
+  private navigate(target: string): void {
+    let url = target.trim();
+    if (url.length === 0) {
+      return;
+    }
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      url = `https://${url}`;
+    }
+    this.sniffedUrls = [];
+    this.urlText = url;
+    try {
+      this.controller.loadUrl(url);
+    } catch {
+      // Controller may not be attached yet
+    }
+  }
+
+  private playLatestWithCookies(): void {
+    if (this.sniffedUrls.length === 0) {
+      return;
+    }
+    const streamUrl = this.sniffedUrls[this.sniffedUrls.length - 1];
+    let cookie = '';
+    try {
+      const lookup = this.currentPageUrl.length > 0 ? this.currentPageUrl : streamUrl;
+      cookie = webview.WebCookieManager.fetchCookieSync(lookup).replace(/[\r\n]+/g, '').trim();
+    } catch {
+      cookie = '';
+    }
+    const payload: PlaybackPayload = {
+      url: streamUrl,
+      title: this.pageTitle,
+      referer: this.currentPageUrl,
+      cookie: cookie,
+      userAgent: DESKTOP_UA
+    };
+    AppStorage.setOrCreate('pendingWebPlayback', JSON.stringify(payload));
+    router.back();
+  }
+
+  build() {
+    Column() {
+      // Top dark glass toolbar
+      Row({ space: 6 }) {
+        Button('←')
+          .width(34)
+          .height(34)
+          .fontSize(14)
+          .fontColor('#E8EFF7')
+          .backgroundColor('rgba(255,255,255,0.08)')
+          .onClick(() => {
+            if (this.controller.accessBackward()) {
+              this.controller.backward();
+            } else {
+              router.back();
+            }
+          })
+
+        Button('↻')
+          .width(34)
+          .height(34)
+          .fontSize(14)
+          .fontColor('#E8EFF7')
+          .backgroundColor('rgba(255,255,255,0.08)')
+          .onClick(() => this.controller.refresh())
+
+        TextInput({ text: this.urlText, placeholder: '输入网址…' })
+          .layoutWeight(1)
+          .height(34)
+          .fontSize(12)
+          .fontColor('#E8EFF7')
+          .placeholderColor('#708098')
+          .backgroundColor('#151C28')
+          .borderRadius(8)
+          .onChange((v) => { this.urlText = v; })
+          .onSubmit(() => this.navigate(this.urlText))
+
+        Button(this.sniffedUrls.length > 0 ? `播放(${this.sniffedUrls.length})` : '嗅探中')
+          .height(34)
+          .fontSize(12)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.sniffedUrls.length > 0 ? '#081016' : '#708098')
+          .backgroundColor(this.sniffedUrls.length > 0 ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+          .enabled(this.sniffedUrls.length > 0)
+          .onClick(() => this.playLatestWithCookies())
+      }
+      .width('100%')
+      .padding({ left: 10, right: 10, top: 38, bottom: 8 })
+      .backgroundColor('#0D121B')
+
+      Web({ src: this.urlText, controller: this.controller })
+        .layoutWeight(1)
+        .width('100%')
+        .javaScriptAccess(true)
+        .domStorageAccess(true)
+        .mixedMode(MixedMode.All)
+        .userAgent(DESKTOP_UA)
+        .onPageBegin((event) => {
+          if (event && event.url) {
+            this.currentPageUrl = event.url;
+            this.urlText = event.url;
+            this.sniffedUrls = [];
+          }
+        })
+        .onTitleReceive((event) => {
+          if (event && event.title) {
+            this.pageTitle = event.title;
+          }
+        })
+        .onResourceLoad((event) => {
+          if (event && event.url) {
+            this.recordSniffed(event.url);
+          }
+        })
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(BG_DARK)
+  }
+}

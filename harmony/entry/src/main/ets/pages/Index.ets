@@ -1,0 +1,600 @@
+import { media } from '@kit.MediaKit';
+import { picker } from '@kit.CoreFileKit';
+import { router } from '@kit.ArkUI';
+import {
+  ACCENT_COLOR,
+  BG_DARK,
+  GLASS_BG,
+  GLASS_BORDER,
+  InspectorTab,
+  PlaybackPayload,
+  ProjectionMode,
+  RecentMediaItem,
+  StereoMode,
+  SubtitleDisplayMode,
+  autoDetectVrFromName,
+  extractTitleFromUrl,
+  formatTimeMs
+} from '../model/PlayerModels';
+import { SubtitleTranslator } from '../services/SubtitleTranslator';
+
+@Entry
+@Component
+struct Index {
+  private xComponentController: XComponentController = new XComponentController();
+  private surfaceId: string = '';
+  private avPlayer?: media.AVPlayer;
+  private translator: SubtitleTranslator = new SubtitleTranslator();
+  private hideTimer: number = -1;
+
+  @State hasMedia: boolean = false;
+  @State sourceTitle: string = '';
+  @State isPlaying: boolean = false;
+  @State positionMs: number = 0;
+  @State durationMs: number = 0;
+  @State volume: number = 0.85;
+  @State projectionMode: ProjectionMode = '2D';
+  @State stereoMode: StereoMode = 'MONO';
+  @State swapEyes: boolean = false;
+  @State fov: number = 90;
+  @State aiSubEnabled: boolean = false;
+  @State subDisplayMode: SubtitleDisplayMode = 'bilingual';
+  @State currentSubtitle: string = '';
+  @State currentTranslation: string = '';
+
+  @State chromeVisible: boolean = true;
+  @State drawerOpen: boolean = false;
+  @State activeTab: InspectorTab = 'projection';
+  @State streamInput: string = '';
+  @State toastText: string = '';
+  @State recentItems: RecentMediaItem[] = [];
+
+  @StorageLink('pendingWebPlayback') @Watch('onPendingWebPlayback') pendingWebPlayback: string = '';
+
+  aboutToDisappear(): void {
+    this.clearHideTimer();
+    this.releasePlayer();
+  }
+
+  private onPendingWebPlayback(): void {
+    if (this.pendingWebPlayback.length === 0) {
+      return;
+    }
+    const raw = this.pendingWebPlayback;
+    this.pendingWebPlayback = '';
+    try {
+      const payload = JSON.parse(raw) as PlaybackPayload;
+      this.openMediaUrl(payload.url, payload.title, payload.referer, payload.cookie, payload.userAgent);
+    } catch {
+      this.showToast('解析浏览器播放参数失败');
+    }
+  }
+
+  private wakeChrome(): void {
+    this.chromeVisible = true;
+    this.clearHideTimer();
+    if (this.hasMedia && !this.drawerOpen) {
+      this.hideTimer = setTimeout(() => {
+        this.chromeVisible = false;
+      }, 5000);
+    }
+  }
+
+  private clearHideTimer(): void {
+    if (this.hideTimer >= 0) {
+      clearTimeout(this.hideTimer);
+      this.hideTimer = -1;
+    }
+  }
+
+  private showToast(msg: string): void {
+    this.toastText = msg;
+    setTimeout(() => {
+      if (this.toastText === msg) {
+        this.toastText = '';
+      }
+    }, 3200);
+  }
+
+  private async releasePlayer(): Promise<void> {
+    if (this.avPlayer) {
+      try {
+        await this.avPlayer.release();
+      } catch {
+        // Ignore release error
+      }
+      this.avPlayer = undefined;
+    }
+  }
+
+  private async openMediaUrl(
+    url: string,
+    titleHint?: string,
+    referer?: string,
+    cookie?: string,
+    userAgent?: string
+  ): Promise<void> {
+    const clean = url.trim();
+    if (clean.length === 0) {
+      return;
+    }
+    const title = titleHint && titleHint.trim().length > 0 ? titleHint.trim() : extractTitleFromUrl(clean);
+    const detected = autoDetectVrFromName(`${title} ${clean}`);
+    this.projectionMode = detected.projection;
+    this.stereoMode = detected.stereo;
+    this.sourceTitle = title;
+    this.hasMedia = true;
+    this.positionMs = 0;
+    this.durationMs = 0;
+    this.wakeChrome();
+
+    // Update recent list
+    const filtered = this.recentItems.filter((item) => item.url !== clean);
+    const entry: RecentMediaItem = {
+      title: title,
+      url: clean,
+      projection: this.projectionMode,
+      stereo: this.stereoMode
+    };
+    this.recentItems = [entry, ...filtered].slice(0, 6);
+
+    await this.releasePlayer();
+    try {
+      const player = await media.createAVPlayer();
+      this.avPlayer = player;
+      player.on('stateChange', async (state: string) => {
+        if (state === 'initialized') {
+          if (this.surfaceId.length > 0) {
+            player.surfaceId = this.surfaceId;
+          }
+          await player.prepare();
+        } else if (state === 'prepared') {
+          this.durationMs = player.duration > 0 ? player.duration : 0;
+          player.setVolume(this.volume);
+          await player.play();
+          this.isPlaying = true;
+        } else if (state === 'playing') {
+          this.isPlaying = true;
+        } else if (state === 'paused' || state === 'stopped' || state === 'completed') {
+          this.isPlaying = false;
+        }
+      });
+      player.on('timeUpdate', (time: number) => {
+        this.positionMs = time;
+      });
+      player.on('error', (err) => {
+        this.showToast(`播放失败：${err.message || err.code}`);
+      });
+
+      const headers: Record<string, string> = {};
+      if (userAgent && userAgent.length > 0) {
+        headers['User-Agent'] = userAgent;
+      }
+      if (referer && referer.length > 0) {
+        headers['Referer'] = referer;
+      }
+      if (cookie && cookie.length > 0) {
+        headers['Cookie'] = cookie;
+      }
+      if (Object.keys(headers).length > 0 && clean.startsWith('http')) {
+        player.setMediaSource(media.createMediaSourceWithUrl(clean, headers));
+      } else {
+        player.url = clean;
+      }
+      this.showToast(`已打开：${title} (${this.projectionMode} · ${this.stereoMode})`);
+    } catch (e) {
+      this.showToast(`播放器初始化失败：${JSON.stringify(e)}`);
+    }
+  }
+
+  private async pickLocalVideo(): Promise<void> {
+    try {
+      const viewPicker = new picker.PhotoViewPicker();
+      const res = await viewPicker.select({
+        MIMEType: picker.PhotoViewMIMETypes.VIDEO_TYPE,
+        maxSelectNumber: 1
+      });
+      if (res.photoUris.length > 0) {
+        await this.openMediaUrl(res.photoUris[0]);
+      }
+    } catch {
+      this.showToast('未选择视频文件');
+    }
+  }
+
+  private togglePlayPause(): void {
+    if (!this.avPlayer) {
+      return;
+    }
+    if (this.isPlaying) {
+      this.avPlayer.pause();
+    } else {
+      this.avPlayer.play();
+    }
+    this.wakeChrome();
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Center }) {
+      // Main Video / VR OpenGL ES3 XComponent Surface
+      XComponent({
+        id: 'vrSurface',
+        type: XComponentType.SURFACE,
+        controller: this.xComponentController
+      })
+        .width('100%')
+        .height('100%')
+        .visibility(this.hasMedia ? Visibility.Visible : Visibility.Hidden)
+        .onLoad(() => {
+          this.surfaceId = this.xComponentController.getXComponentSurfaceId();
+        })
+        .onClick(() => this.wakeChrome())
+
+      // Home Empty State
+      if (!this.hasMedia) {
+        Column({ space: 16 }) {
+          Image($r('app.media.app_icon'))
+            .width(68)
+            .height(68)
+            .borderRadius(34)
+
+          Text('AURA LENS')
+            .fontSize(26)
+            .fontWeight(FontWeight.Bold)
+            .letterSpacing(4)
+            .fontColor(ACCENT_COLOR)
+
+          Text('打开本地 VR 视频，或使用内置 ArkWeb 浏览器嗅探播放')
+            .fontSize(13)
+            .fontColor('#B4C0D0')
+
+          Row({ space: 12 }) {
+            Button('打开本地视频')
+              .height(40)
+              .fontSize(13)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#081016')
+              .backgroundColor(ACCENT_COLOR)
+              .borderRadius(10)
+              .onClick(() => this.pickLocalVideo())
+
+            Button('内置浏览器')
+              .height(40)
+              .fontSize(13)
+              .fontColor('#E8EFF7')
+              .backgroundColor('rgba(255,255,255,0.10)')
+              .borderRadius(10)
+              .onClick(() => router.pushUrl({ url: 'pages/BrowserPage', params: { url: this.streamInput } }))
+          }
+
+          if (this.recentItems.length > 0) {
+            Column({ space: 6 }) {
+              Text('最近播放')
+                .fontSize(11)
+                .fontColor('#8A99B0')
+                .alignSelf(ItemAlign.Start)
+              ForEach(this.recentItems, (item: RecentMediaItem) => {
+                Row() {
+                  Text(item.title)
+                    .fontSize(12)
+                    .fontColor('#DCE4EF')
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .layoutWeight(1)
+                  Text(item.projection)
+                    .fontSize(10)
+                    .fontColor(ACCENT_COLOR)
+                }
+                .width('100%')
+                .height(34)
+                .padding({ left: 10, right: 10 })
+                .backgroundColor('rgba(255,255,255,0.06)')
+                .borderRadius(8)
+                .onClick(() => this.openMediaUrl(item.url, item.title))
+              })
+            }
+            .width('100%')
+            .margin({ top: 6 })
+          }
+        }
+        .width('86%')
+        .constraintSize({ maxWidth: 460 })
+        .padding(28)
+        .backgroundColor(GLASS_BG)
+        .border({ width: 1, color: GLASS_BORDER })
+        .borderRadius(22)
+      }
+
+      // Floating Top Bar
+      if (this.chromeVisible || !this.hasMedia) {
+        Row({ space: 8 }) {
+          Image($r('app.media.app_icon'))
+            .width(22)
+            .height(22)
+            .borderRadius(11)
+          Text('Aura Lens')
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(ACCENT_COLOR)
+          if (this.hasMedia) {
+            Text(`${this.sourceTitle} · ${this.projectionMode}`)
+              .fontSize(11)
+              .fontColor('#DCE4EF')
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+              .backgroundColor('rgba(255,255,255,0.09)')
+              .borderRadius(6)
+          } else {
+            Blank()
+          }
+          Button('浏览器')
+            .height(28)
+            .fontSize(11)
+            .fontColor('#E8EFF7')
+            .backgroundColor('rgba(255,255,255,0.10)')
+            .onClick(() => router.pushUrl({ url: 'pages/BrowserPage', params: { url: this.streamInput } }))
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 38, bottom: 10 })
+        .backgroundColor('rgba(8, 11, 16, 0.70)')
+        .position({ x: 0, y: 0 })
+      }
+
+      // Toast Banner
+      if (this.toastText.length > 0) {
+        Text(this.toastText)
+          .fontSize(12)
+          .fontColor('#E8EFF7')
+          .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          .backgroundColor('rgba(16, 22, 32, 0.88)')
+          .border({ width: 1, color: GLASS_BORDER })
+          .borderRadius(10)
+          .position({ y: 92 })
+          .alignSelf(ItemAlign.Center)
+      }
+
+      // Floating Subtitle Overlay
+      if (this.hasMedia && this.aiSubEnabled && (this.currentSubtitle.length > 0 || this.currentTranslation.length > 0)) {
+        Column({ space: 4 }) {
+          if (this.subDisplayMode !== 'translated' && this.currentSubtitle.length > 0) {
+            Text(this.currentSubtitle)
+              .fontSize(18)
+              .fontColor('#FFFFFF')
+              .textAlign(TextAlign.Center)
+          }
+          if (this.subDisplayMode !== 'original' && this.currentTranslation.length > 0) {
+            Text(this.currentTranslation)
+              .fontSize(16)
+              .fontColor(ACCENT_COLOR)
+              .textAlign(TextAlign.Center)
+          }
+        }
+        .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+        .backgroundColor('rgba(0,0,0,0.58)')
+        .borderRadius(8)
+        .position({ y: '74%' })
+      }
+
+      // Right Glass Inspector Drawer
+      if (this.drawerOpen) {
+        Column({ space: 12 }) {
+          Row() {
+            Text('控制台')
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#E8EFF7')
+            Blank()
+            Button('✕')
+              .width(28)
+              .height(28)
+              .fontSize(12)
+              .fontColor('#C7D2E0')
+              .backgroundColor('rgba(255,255,255,0.08)')
+              .onClick(() => { this.drawerOpen = false; })
+          }.width('100%')
+
+          Row({ space: 5 }) {
+            this.TabPill('投影', 'projection')
+            this.TabPill('字幕', 'subtitle')
+            this.TabPill('画质', 'enhance')
+            this.TabPill('传输', 'transport')
+          }.width('100%')
+
+          if (this.activeTab === 'projection') {
+            Text('投影模式').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(['2D', 'VR360', 'VR180', 'EAC', 'Fisheye'], (m: string) => {
+                Button(m)
+                  .height(30)
+                  .fontSize(11)
+                  .margin({ right: 6, bottom: 6 })
+                  .fontColor(this.projectionMode === m ? '#081016' : '#DCE4EF')
+                  .backgroundColor(this.projectionMode === m ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => { this.projectionMode = m as ProjectionMode; })
+              })
+            }
+            Text('立体格式').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+            Row({ space: 6 }) {
+              ForEach(['MONO', 'SBS', 'TAB'], (s: string) => {
+                Button(s)
+                  .layoutWeight(1)
+                  .height(30)
+                  .fontSize(11)
+                  .fontColor(this.stereoMode === s ? '#081016' : '#DCE4EF')
+                  .backgroundColor(this.stereoMode === s ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => { this.stereoMode = s as StereoMode; })
+              })
+            }.width('100%')
+            if (this.stereoMode !== 'MONO') {
+              Row({ space: 6 }) {
+                Button('左眼')
+                  .layoutWeight(1)
+                  .height(30)
+                  .fontSize(11)
+                  .fontColor(!this.swapEyes ? '#081016' : '#DCE4EF')
+                  .backgroundColor(!this.swapEyes ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => { this.swapEyes = false; })
+                Button('右眼')
+                  .layoutWeight(1)
+                  .height(30)
+                  .fontSize(11)
+                  .fontColor(this.swapEyes ? '#081016' : '#DCE4EF')
+                  .backgroundColor(this.swapEyes ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => { this.swapEyes = true; })
+              }.width('100%')
+            }
+          } else if (this.activeTab === 'subtitle') {
+            Text('AI 字幕（TinyASR NAPI 预留）').fontSize(12).fontColor('#DCE4EF').alignSelf(ItemAlign.Start)
+            Text('后续将交叉编译 libtinyasr_ohos.so 接入实时流式语音识别与 tinylid 自动语种路由。')
+              .fontSize(11)
+              .fontColor('#8A99B0')
+            Button(this.aiSubEnabled ? '关闭字幕层' : '开启字幕层')
+              .width('100%')
+              .height(34)
+              .fontSize(12)
+              .fontColor(this.aiSubEnabled ? '#081016' : '#DCE4EF')
+              .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+              .onClick(() => { this.aiSubEnabled = !this.aiSubEnabled; })
+          } else if (this.activeTab === 'enhance') {
+            Text('画质修复（BasicVSRMobile / ncnn 预留）').fontSize(12).fontColor('#DCE4EF').alignSelf(ItemAlign.Start)
+            Text('复用安卓端 basicvsr_mobile_v1 NCNN 模型，后续通过 HarmonyOS NAPI 接入。')
+              .fontSize(11)
+              .fontColor('#8A99B0')
+          } else {
+            Text('网络流 / 网页嗅探').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+            TextInput({ text: this.streamInput, placeholder: '输入视频直链或网页地址…' })
+              .height(36)
+              .fontSize(12)
+              .fontColor('#E8EFF7')
+              .placeholderColor('#708098')
+              .backgroundColor('#151C28')
+              .borderRadius(8)
+              .onChange((v) => { this.streamInput = v; })
+            Row({ space: 6 }) {
+              Button('直接播放')
+                .layoutWeight(1)
+                .height(34)
+                .fontSize(12)
+                .fontColor('#081016')
+                .backgroundColor(ACCENT_COLOR)
+                .onClick(() => this.openMediaUrl(this.streamInput))
+              Button('内置浏览器')
+                .layoutWeight(1)
+                .height(34)
+                .fontSize(12)
+                .fontColor('#E8EFF7')
+                .backgroundColor('rgba(255,255,255,0.10)')
+                .onClick(() => router.pushUrl({ url: 'pages/BrowserPage', params: { url: this.streamInput } }))
+            }.width('100%')
+            Button('打开本地视频')
+              .width('100%')
+              .height(34)
+              .fontSize(12)
+              .fontColor('#E8EFF7')
+              .backgroundColor('rgba(255,255,255,0.08)')
+              .onClick(() => this.pickLocalVideo())
+          }
+        }
+        .width(296)
+        .padding(16)
+        .backgroundColor(GLASS_BG)
+        .border({ width: 1, color: GLASS_BORDER })
+        .borderRadius(16)
+        .position({ x: '100%', y: 88 })
+        .translate({ x: -312 })
+      }
+
+      // Floating Bottom Playback Dock
+      if (this.chromeVisible || !this.hasMedia) {
+        Column({ space: 6 }) {
+          Row({ space: 8 }) {
+            Text(formatTimeMs(this.positionMs)).fontSize(10).fontColor('#9AA7BA')
+            Slider({
+              value: this.durationMs > 0 ? Math.min(this.positionMs, this.durationMs) : 0,
+              min: 0,
+              max: this.durationMs > 0 ? this.durationMs : 1
+            })
+              .layoutWeight(1)
+              .selectedColor(ACCENT_COLOR)
+              .onChange((v, mode) => {
+                if (mode === SliderChangeMode.End && this.avPlayer) {
+                  this.avPlayer.seek(Math.floor(v));
+                }
+              })
+            Text(formatTimeMs(this.durationMs)).fontSize(10).fontColor('#9AA7BA')
+          }.width('100%')
+
+          Row({ space: 8 }) {
+            Button(this.isPlaying ? '暂停' : '播放')
+              .height(32)
+              .fontSize(12)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#081016')
+              .backgroundColor(ACCENT_COLOR)
+              .onClick(() => this.togglePlayPause())
+
+            Button('打开')
+              .height(32)
+              .fontSize(12)
+              .fontColor('#E8EFF7')
+              .backgroundColor('rgba(255,255,255,0.10)')
+              .onClick(() => this.pickLocalVideo())
+
+            Blank()
+
+            Button(this.projectionMode)
+              .height(32)
+              .fontSize(11)
+              .fontColor('#E8EFF7')
+              .backgroundColor('rgba(255,255,255,0.10)')
+              .onClick(() => {
+                this.activeTab = 'projection';
+                this.drawerOpen = !this.drawerOpen;
+              })
+
+            Button(this.aiSubEnabled ? 'AI字幕 ✓' : 'AI字幕')
+              .height(32)
+              .fontSize(11)
+              .fontColor(this.aiSubEnabled ? '#081016' : '#E8EFF7')
+              .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.10)')
+              .onClick(() => {
+                this.activeTab = 'subtitle';
+                this.drawerOpen = true;
+              })
+
+            Button('控制台')
+              .height(32)
+              .fontSize(11)
+              .fontColor('#E8EFF7')
+              .backgroundColor('rgba(255,255,255,0.10)')
+              .onClick(() => { this.drawerOpen = !this.drawerOpen; })
+          }.width('100%')
+        }
+        .width('92%')
+        .constraintSize({ maxWidth: 820 })
+        .padding({ left: 16, right: 16, top: 10, bottom: 12 })
+        .backgroundColor(GLASS_BG)
+        .border({ width: 1, color: GLASS_BORDER })
+        .borderRadius(16)
+        .position({ y: '100%' })
+        .translate({ y: -116 })
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(BG_DARK)
+  }
+
+  @Builder
+  TabPill(label: string, tab: InspectorTab) {
+    Button(label)
+      .layoutWeight(1)
+      .height(28)
+      .fontSize(11)
+      .fontColor(this.activeTab === tab ? '#081016' : '#C7D2E0')
+      .backgroundColor(this.activeTab === tab ? ACCENT_COLOR : 'rgba(255,255,255,0.06)')
+      .onClick(() => { this.activeTab = tab; })
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
+    { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
+    { "name": "EntryAbility_label", "value": "Aura Lens" }
+  ]
+}
