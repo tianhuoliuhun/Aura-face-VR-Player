@@ -18,6 +18,7 @@ ApplicationWindow {
     readonly property color accent: "#5CE1E6"
     property bool chromeVisible: true
     property bool isFullscreen: win.visibility === Window.FullScreen
+    property bool _loadingFromBrowser: false
     property real savedVolume: 0.85
 
     function wakeChrome() {
@@ -58,6 +59,10 @@ ApplicationWindow {
             toastTimer.restart()
         }
         function onSourceChanged() {
+            if (win._loadingFromBrowser) {
+                win.wakeChrome()
+                return
+            }
             if (playerCtrl.hasMedia) {
                 mpvItem.load(playerCtrl.mediaSource)
                 analytics.logEvent("play_media", { projection: playerCtrl.projectionMode, stereo: playerCtrl.stereoMode })
@@ -221,12 +226,18 @@ ApplicationWindow {
         Connections {
             target: webBrowser
             function onPlayStreamRequested(streamUrl, pageUrl, cookie, userAgent, title) {
+                // Suppress duplicate bare loadfile/TinyASR triggers fired by onSourceChanged
+                win._loadingFromBrowser = true
                 tinyAsr.setHttpContext(pageUrl, cookie, userAgent)
                 playerCtrl.openStreamOrLink(streamUrl)
+                win._loadingFromBrowser = false
+                translator.clear()
                 mpvItem.loadWithHeaders(streamUrl, pageUrl, cookie, userAgent)
+                analytics.logEvent("play_media", { projection: playerCtrl.projectionMode, stereo: playerCtrl.stereoMode })
                 if (playerCtrl.aiSubEnabled) {
                     tinyAsr.startForMedia(streamUrl, playerCtrl.asrPack, playerCtrl.autoLangRoute)
                 }
+                win.wakeChrome()
                 if (title && title.length > 0) {
                     playerCtrl.showToast("已带浏览器 Cookie 播放：" + title.slice(0, 36))
                 } else {

@@ -275,6 +275,14 @@ MpvVrItem::MpvVrItem(QQuickItem* parent) : QQuickFramebufferObject(parent) {
         mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "ytdl", "yes");
+        // Network buffering & auto-reconnect tuning for 1080p/4K VR HLS/DASH streams
+        mpv_set_option_string(m_mpv, "cache", "yes");
+        mpv_set_option_string(m_mpv, "demuxer-max-bytes", "150MiB");
+        mpv_set_option_string(m_mpv, "demuxer-max-back-bytes", "50MiB");
+        mpv_set_option_string(m_mpv, "demuxer-readahead-secs", "30");
+        mpv_set_option_string(m_mpv, "network-timeout", "15");
+        mpv_set_option_string(m_mpv, "hls-bitrate", "max");
+        mpv_set_option_string(m_mpv, "demuxer-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5");
         // Match Android HttpPlaybackHeaders.DESKTOP_UA (avoids CDN 403 on bare "libmpv" UA)
         mpv_set_option_string(
             m_mpv,

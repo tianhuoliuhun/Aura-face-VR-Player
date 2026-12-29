@@ -557,7 +557,12 @@ void TinyAsrEngine::runWorker(QString pathOrUrl, QString preferredLang, bool aut
         const QString ua = m_httpUserAgent.isEmpty()
             ? QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
             : m_httpUserAgent;
-        ffArgs << QStringLiteral("-user_agent") << ua;
+        ffArgs << QStringLiteral("-reconnect") << QStringLiteral("1")
+               << QStringLiteral("-reconnect_streamed") << QStringLiteral("1")
+               << QStringLiteral("-reconnect_on_network_error") << QStringLiteral("1")
+               << QStringLiteral("-reconnect_delay_max") << QStringLiteral("5")
+               << QStringLiteral("-rw_timeout") << QStringLiteral("15000000")
+               << QStringLiteral("-user_agent") << ua;
         QString hdrs;
         if (!effectiveReferer.isEmpty()) hdrs += QStringLiteral("Referer: ") + effectiveReferer + QStringLiteral("\r\n");
         if (!effectiveOrigin.isEmpty()) hdrs += QStringLiteral("Origin: ") + effectiveOrigin + QStringLiteral("\r\n");
