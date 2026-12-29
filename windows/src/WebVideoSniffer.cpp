@@ -62,7 +62,10 @@ void WebVideoSniffer::addCandidate(const QString& title, const QString& url,
 }
 
 void WebVideoSniffer::sniffUrl(const QString& rawUrl) {
-    const QString trimmed = rawUrl.trimmed();
+    QString trimmed = rawUrl.trimmed();
+    // Handle accidentally duplicated paste like "https://a...https://a..."
+    const int secondHttp = trimmed.indexOf(QLatin1String("http"), 8, Qt::CaseInsensitive);
+    if (secondHttp > 0) trimmed = trimmed.left(secondHttp).trimmed();
     if (trimmed.isEmpty()) return;
 
     const QUrl baseUrl = QUrl::fromUserInput(trimmed);

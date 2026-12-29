@@ -1,6 +1,8 @@
 #include "MpvVrItem.h"
 
+#include <QCoreApplication>
 #include <QDebug>
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QOpenGLBuffer>
 #include <QOpenGLContext>
@@ -273,6 +275,11 @@ MpvVrItem::MpvVrItem(QQuickItem* parent) : QQuickFramebufferObject(parent) {
         mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "ytdl", "yes");
+        const QString localYtdlp = QCoreApplication::applicationDirPath() + QStringLiteral("/yt-dlp.exe");
+        if (QFileInfo::exists(localYtdlp)) {
+            const QByteArray opt = (QStringLiteral("ytdl_hook-ytdl_path=") + localYtdlp).toUtf8();
+            mpv_set_option_string(m_mpv, "script-opts", opt.constData());
+        }
         mpv_set_option_string(m_mpv, "sid", "no"); // avoid duplicate subtitles under TinyASR overlay
         if (mpv_initialize(m_mpv) < 0) {
             mpv_terminate_destroy(m_mpv);
