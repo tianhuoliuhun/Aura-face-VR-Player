@@ -72,6 +72,38 @@ class LiveReconnectPolicyTest {
     }
 
     @Test
+    fun nextDelayMsWithJitter_staysWithinExpectedBounds() {
+        assertEquals(1_700L, LiveReconnectPolicy.nextDelayMsWithJitter(0, jitterRatio = 0.15, randomUnit = 0.0))
+        assertEquals(2_000L, LiveReconnectPolicy.nextDelayMsWithJitter(0, jitterRatio = 0.15, randomUnit = 0.5))
+        assertEquals(2_300L, LiveReconnectPolicy.nextDelayMsWithJitter(0, jitterRatio = 0.15, randomUnit = 1.0))
+        assertEquals(30_000L, LiveReconnectPolicy.nextDelayMsWithJitter(10, jitterRatio = 0.15, randomUnit = 1.0))
+    }
+
+    @Test
+    fun isRetryableLiveError_fastFailsOnClientHttpErrorsAndRetriesServerErrors() {
+        for (code in listOf(400, 401, 403, 404, 410)) {
+            assertFalse(
+                "HTTP $code should not retry",
+                LiveReconnectPolicy.isRetryableLiveError(
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                    ExoPlaybackException.TYPE_SOURCE,
+                    httpStatusCode = code
+                )
+            )
+        }
+        for (code in listOf(408, 429, 500, 502, 503, 504)) {
+            assertTrue(
+                "HTTP $code should retry",
+                LiveReconnectPolicy.isRetryableLiveError(
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                    ExoPlaybackException.TYPE_SOURCE,
+                    httpStatusCode = code
+                )
+            )
+        }
+    }
+
+    @Test
     fun formatVideoTrackLabel_formatsResolutionAndBitrate() {
         assertEquals(
             "1080p (1920×1080) · 5.2 Mbps",

@@ -1,6 +1,7 @@
 package com.example.vr
 
 import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
 
 /**
@@ -23,10 +24,44 @@ object LiveReconnectPolicy {
     }
 
     /**
-     * 判断该 Exo 错误是否属于直播场景下可通过重连自愈的瞬时/网络/窗口落后类错误。
-     * 解码器不支持（DECODER_INIT_FAILED / DECODING_FAILED）或 403/401 鉴权失败不走纯重连。
+     * 在指数退避基础上叠加小幅随机抖动（默认 ±15%），避免多客户端在直播源波动时同步重连产生惊群。
+     * [randomUnit] 取值 [0.0, 1.0]，便于单元测试确定性校验。
      */
-    fun isRetryableLiveError(errorCode: Int, exoType: Int): Boolean {
+    fun nextDelayMsWithJitter(
+        attemptIndex: Int,
+        jitterRatio: Double = 0.15,
+        randomUnit: Double = Math.random()
+    ): Long {
+        val base = nextDelayMs(attemptIndex)
+        val ratio = jitterRatio.coerceIn(0.0, 0.5)
+        val unit = randomUnit.coerceIn(0.0, 1.0)
+        val factor = 1.0 + (unit * 2.0 - 1.0) * ratio
+        return (base * factor).toLong().coerceIn(500L, MAX_DELAY_MS)
+    }
+
+    /** 沿异常因果链提取 HTTP 状态码（非 HTTP 错误返回 null）。 */
+    fun extractHttpStatusCode(error: Throwable?): Int? {
+        var cur: Throwable? = error
+        var depth = 0
+        while (cur != null && depth < 8) {
+            if (cur is HttpDataSource.InvalidResponseCodeException) {
+                return cur.responseCode
+            }
+            cur = cur.cause
+            depth++
+        }
+        return null
+    }
+
+    /**
+     * 判断该 Exo 错误是否属于直播场景下可通过重连自愈的瞬时/网络/窗口落后类错误。
+     * 解码器不支持、DRM 错误以及 400/401/403/404/410 等明确不可恢复 HTTP 错误不走纯重连。
+     */
+    fun isRetryableLiveError(
+        errorCode: Int,
+        exoType: Int,
+        httpStatusCode: Int? = null
+    ): Boolean {
         if (errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
             errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
             errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
@@ -35,14 +70,14 @@ object LiveReconnectPolicy {
         ) {
             return false
         }
+        if (httpStatusCode in setOf(400, 401, 403, 404, 410)) {
+            return false
+        }
         if (errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) return true
         if (errorCode in PlaybackException.ERROR_CODE_IO_UNSPECIFIED..PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE) {
-            // IO_BAD_HTTP_STATUS 可能是 403/404，403 已在 Cookie 刷新逻辑前置拦截；
-            // 其余 IO 错误（断网、超时、连接重置）及网络恢复后的 5xx 均允许退避重连。
             return true
         }
         if (errorCode in PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED..PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED) {
-            // 直播切片切换瞬间的清单/分片解析异常往往是临时缺片，值得重连
             return true
         }
         return exoType == ExoPlaybackException.TYPE_SOURCE ||

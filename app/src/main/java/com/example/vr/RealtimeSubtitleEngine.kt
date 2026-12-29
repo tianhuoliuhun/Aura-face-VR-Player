@@ -528,7 +528,9 @@ class RealtimeSubtitleEngine(private val context: Context) {
         listener?.onStatus(context.getString(R.string.rt_live_stream_active))
         var lastEmittedEndMs = 0L
         val clockStart = System.currentTimeMillis()
-        val energyBuffer = ArrayList<Float>()
+        // 使用原始 FloatArray 避免 VAD 缺失时的大量装箱分配
+        val energyBuf = FloatArray(SAMPLE_RATE * 2)
+        var energyPos = 0
 
         try {
             while (currentCoroutineContext().isActive) {
@@ -552,14 +554,14 @@ class RealtimeSubtitleEngine(private val context: Context) {
                         if (text.isNotBlank()) {
                             val segDurationMs = (seg.samples.size * 1000L / SAMPLE_RATE).coerceAtLeast(1000L)
                             val cur = if (cursorMs > 0L) cursorMs else (System.currentTimeMillis() - clockStart)
-                            // 预留展示时长：至少 3.5 秒或根据语音长度，确保用户能看清且不与下一句重叠
                             val displayDuration = maxOf(3500L, segDurationMs)
-                            val startMs = maxOf(cur - 500L, lastEmittedEndMs)
+                            // 始终锚定在当前直播播放位置附近，防止连续快语速把字幕推到未来几十秒导致屏幕上不显示
+                            val startMs = (cur - 300L).coerceAtLeast(0L)
                             val endMs = startMs + displayDuration
                             lastEmittedEndMs = endMs
 
                             val cues = mutableListOf<SubtitleCue>()
-                            for (p in splitLongSentence(text, startMs.coerceAtLeast(0L), endMs)) {
+                            for (p in splitLongSentence(text, startMs, endMs)) {
                                 cues.add(SubtitleCue(cache.size() + cues.size + 1, p.startMs, p.endMs, p.text))
                             }
                             if (cues.isNotEmpty()) {
@@ -570,15 +572,17 @@ class RealtimeSubtitleEngine(private val context: Context) {
                         }
                     }
                 } else {
-                    for (v in chunk) energyBuffer.add(v)
-                    if (energyBuffer.size >= SAMPLE_RATE * 2) {
-                        val samples = energyBuffer.toFloatArray()
-                        energyBuffer.clear()
+                    for (v in chunk) {
+                        if (energyPos < energyBuf.size) energyBuf[energyPos++] = v
+                    }
+                    if (energyPos >= energyBuf.size) {
+                        val samples = energyBuf.copyOf()
+                        energyPos = 0
                         val text = try { r.recognize(samples) } catch (_: Exception) { "" }
                         if (myGen != generation) return
                         if (text.isNotBlank()) {
                             val cur = if (cursorMs > 0L) cursorMs else (System.currentTimeMillis() - clockStart)
-                            val startMs = maxOf(cur - 500L, lastEmittedEndMs)
+                            val startMs = (cur - 300L).coerceAtLeast(0L)
                             val endMs = startMs + 3500L
                             lastEmittedEndMs = endMs
                             val cue = SubtitleCue(cache.size() + 1, startMs, endMs, text.trim())

@@ -1180,13 +1180,14 @@ internal object VRPlayerKernelSetup {
                         return
                     }
                     val exoType = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.type ?: -1
-                    // v2.8.6（直播主线 A 尾项）：直播断流指数退避自动重连
+                    // v2.8.6+（直播断流指数退避 + Jitter 自动重连，HTTP 400/401/403/404/410 快速失败）
+                    val httpCode = LiveReconnectPolicy.extractHttpStatusCode(error)
                     val isLiveNow = isLiveStream || (uriNow != null && MediaFormats.isLikelyLiveStream(Uri.parse(uriNow)))
                     if (isLiveNow && uriNow != null &&
-                        LiveReconnectPolicy.isRetryableLiveError(error.errorCode, exoType) &&
+                        LiveReconnectPolicy.isRetryableLiveError(error.errorCode, exoType, httpCode) &&
                         liveReconnectAttempt < LiveReconnectPolicy.MAX_ATTEMPTS
                     ) {
-                        val delayMs = LiveReconnectPolicy.nextDelayMs(liveReconnectAttempt)
+                        val delayMs = LiveReconnectPolicy.nextDelayMsWithJitter(liveReconnectAttempt)
                         val attemptNum = liveReconnectAttempt + 1
                         liveReconnectAttempt = attemptNum
                         videoDurationText = "\u25CF LIVE \u00B7 " + context.getString(
@@ -1196,7 +1197,7 @@ internal object VRPlayerKernelSetup {
                         )
                         Log.w(
                             "VRPlayerScreen",
-                            "直播流异常断开（code=${error.errorCode}, type=$exoType），${delayMs}ms 后自动重连（$attemptNum/${LiveReconnectPolicy.MAX_ATTEMPTS}）"
+                            "直播流异常断开（code=${error.errorCode}, type=$exoType, http=$httpCode），${delayMs}ms 后自动重连（$attemptNum/${LiveReconnectPolicy.MAX_ATTEMPTS}）"
                         )
                         liveReconnectJob?.cancel()
                         liveReconnectJob = scope.launch {

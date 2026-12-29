@@ -155,6 +155,10 @@ class ExoBackend(override val exo: ExoPlayer, uri: android.net.Uri? = null) : Vr
             }
             val cfg = androidx.media3.common.MediaItem.LiveConfiguration.Builder()
                 .setTargetOffsetMs(v)
+                .setMinOffsetMs((v - 2_000L).coerceAtLeast(0L))
+                .setMaxOffsetMs(v + 6_000L)
+                .setMinPlaybackSpeed(0.97f)
+                .setMaxPlaybackSpeed(1.03f)
                 .build()
             val newItem = cur.buildUpon().setLiveConfiguration(cfg).build()
             exo.replaceMediaItem(exo.currentMediaItemIndex, newItem)

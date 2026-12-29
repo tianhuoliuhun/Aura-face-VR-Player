@@ -51,6 +51,7 @@ class LiveAudioFeed : TeeAudioProcessor.AudioBufferSink {
     // 内部连续流累积缓冲区（用于重采样与分块）
     private val lock = Any()
     private val chunkBuffer = FloatArray(VAD_CHUNK_SIZE)
+    private var monoScratch = FloatArray(0)
     private var chunkPos = 0
     private var inPos = 0.0
     private var lastSample = 0.0f
@@ -112,29 +113,43 @@ class LiveAudioFeed : TeeAudioProcessor.AudioBufferSink {
         val channels = inputChannelCount
         val encoding = inputEncoding
 
-        // 仅处理 PCM 16-bit（Android 最通用音频管道输出格式）
-        if (encoding != C.ENCODING_PCM_16BIT && encoding != C.ENCODING_INVALID) {
+        val isPcm16 = encoding == C.ENCODING_PCM_16BIT || encoding == C.ENCODING_INVALID
+        val isPcmFloat = encoding == C.ENCODING_PCM_FLOAT
+        if (!isPcm16 && !isPcmFloat) {
             return
         }
 
+        val bytesPerSample = if (isPcmFloat) 4 else 2
         val byteBuffer = buffer.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN)
-        val shortCount = remaining / 2
-        if (shortCount < channels) return
+        val sampleCount = remaining / bytesPerSample
+        if (sampleCount < channels) return
 
-        val totalFrames = shortCount / channels
+        val totalFrames = sampleCount / channels
         val ratio = sampleRate.toDouble() / TARGET_SAMPLE_RATE.toDouble()
+        val startPos = byteBuffer.position()
 
         synchronized(lock) {
-            // 1. 将当前缓冲区的多声道采样点下混合为单声道 float 数组
-            val mono = FloatArray(totalFrames)
+            // 1. 复用 scratch 缓冲区，支持 PCM 16-bit 与 PCM Float；5.1/7.1 时额外纳入中置声道（常见人声轨）
+            if (monoScratch.size < totalFrames) {
+                monoScratch = FloatArray(totalFrames)
+            }
+            val mono = monoScratch
+            val frameStride = channels * bytesPerSample
             for (f in 0 until totalFrames) {
-                val base = f * channels * 2
-                if (base + 1 >= byteBuffer.limit()) break
-                val left = byteBuffer.getShort(base).toFloat() / 32768.0f
-                val right = if (channels >= 2 && base + 3 < byteBuffer.limit()) {
-                    byteBuffer.getShort(base + 2).toFloat() / 32768.0f
-                } else left
-                mono[f] = (left + right) * 0.5f
+                val base = startPos + f * frameStride
+                if (base + bytesPerSample > byteBuffer.limit()) break
+                mono[f] = if (channels >= 6 && base + 3 * bytesPerSample <= byteBuffer.limit()) {
+                    val fl = readSample(byteBuffer, base, isPcmFloat)
+                    val fr = readSample(byteBuffer, base + bytesPerSample, isPcmFloat)
+                    val fc = readSample(byteBuffer, base + 2 * bytesPerSample, isPcmFloat)
+                    (fl * 0.25f + fr * 0.25f + fc * 0.5f)
+                } else {
+                    val left = readSample(byteBuffer, base, isPcmFloat)
+                    val right = if (channels >= 2 && base + 2 * bytesPerSample <= byteBuffer.limit()) {
+                        readSample(byteBuffer, base + bytesPerSample, isPcmFloat)
+                    } else left
+                    (left + right) * 0.5f
+                }
             }
 
             if (!hasLastSample) {
@@ -165,4 +180,7 @@ class LiveAudioFeed : TeeAudioProcessor.AudioBufferSink {
             lastSample = mono[totalFrames - 1]
         }
     }
+
+    private fun readSample(buf: ByteBuffer, offset: Int, isFloat: Boolean): Float =
+        if (isFloat) buf.getFloat(offset) else buf.getShort(offset).toFloat() / 32768.0f
 }
