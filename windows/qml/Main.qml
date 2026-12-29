@@ -161,7 +161,7 @@ ApplicationWindow {
             onPositionChanged: (mouse) => {
                 win.wakeChrome()
                 if (pressed && playerCtrl.projectionMode !== "2D") {
-                    playerCtrl.panVr((mouse.x - lastX) * 0.25, (mouse.y - lastY) * 0.25)
+                    playerCtrl.panVr((mouse.x - lastX) * 0.25, (lastY - mouse.y) * 0.25)
                     lastX = mouse.x
                     lastY = mouse.y
                 }

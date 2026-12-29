@@ -100,9 +100,10 @@ void PlayerController::openLocalFile(const QUrl& url) {
     }
     m_mediaSource = url;
     m_sourceTitle = fi.fileName().isEmpty() ? url.toString() : fi.fileName();
+    autoDetectVrFromName(m_sourceTitle);
     pushRecent(m_sourceTitle, url.toString());
     emit sourceChanged();
-    showToast(QStringLiteral("正在打开：%1").arg(m_sourceTitle));
+    showToast(QStringLiteral("已打开：%1（%2 · %3）").arg(m_sourceTitle, m_projectionMode, m_stereoMode));
 }
 
 void PlayerController::openStreamOrLink(const QString& rawInput) {
@@ -123,9 +124,10 @@ void PlayerController::openStreamOrLink(const QString& rawInput) {
     }
     m_mediaSource = url;
     m_sourceTitle = url.fileName().isEmpty() ? url.host() : url.fileName();
+    autoDetectVrFromName(m_sourceTitle);
     pushRecent(m_sourceTitle, trimmed);
     emit sourceChanged();
-    showToast(QStringLiteral("正在打开网络流：%1").arg(m_sourceTitle));
+    showToast(QStringLiteral("已打开流：%1（%2 · %3）").arg(m_sourceTitle, m_projectionMode, m_stereoMode));
 }
 
 void PlayerController::openFromClipboard() {
@@ -170,6 +172,48 @@ void PlayerController::panVr(double deltaYaw, double deltaPitch) {
 
 void PlayerController::zoomFov(double delta) {
     setFov(m_fov + delta);
+}
+
+void PlayerController::autoDetectVrFromName(const QString& titleOrPath) {
+    const QString s = titleOrPath.toLower();
+    QString proj = QStringLiteral("2D");
+    QString stereo = QStringLiteral("MONO");
+
+    const bool hasSbs = s.contains(QLatin1String("sbs")) || s.contains(QLatin1String("hsbs"))
+        || s.contains(QLatin1String("fsbs")) || s.contains(QStringLiteral("左右"))
+        || s.contains(QLatin1String("_lr")) || s.contains(QLatin1String("-lr"))
+        || s.contains(QLatin1String(".lr.")) || s.contains(QLatin1String(" lr "));
+    const bool hasTab = s.contains(QLatin1String("tab")) || s.contains(QLatin1String("htab"))
+        || s.contains(QLatin1String("ftab")) || s.contains(QStringLiteral("上下"))
+        || s.contains(QLatin1String("_tb")) || s.contains(QLatin1String("-tb"))
+        || s.contains(QLatin1String("_ou")) || s.contains(QLatin1String("-ou"));
+
+    if (hasSbs) stereo = QStringLiteral("SBS");
+    else if (hasTab) stereo = QStringLiteral("TAB");
+
+    if (s.contains(QLatin1String("eac"))) {
+        proj = QStringLiteral("EAC");
+    } else if (s.contains(QLatin1String("fisheye")) || s.contains(QStringLiteral("鱼眼"))
+               || s.contains(QLatin1String("mkx200"))) {
+        proj = QStringLiteral("Fisheye");
+    } else if (s.contains(QLatin1String("vr360")) || s.contains(QLatin1String("360°"))
+               || s.contains(QLatin1String("360")) || s.contains(QLatin1String("equirect"))) {
+        proj = QStringLiteral("VR360");
+    } else if (s.contains(QLatin1String("vr180")) || s.contains(QLatin1String("180°"))
+               || s.contains(QLatin1String("180")) || hasSbs || hasTab) {
+        proj = QStringLiteral("VR180");
+        if (stereo == QLatin1String("MONO") && s.contains(QLatin1String("3d"))) {
+            stereo = QStringLiteral("SBS");
+        }
+    }
+
+    const bool changed = (m_projectionMode != proj) || (m_stereoMode != stereo);
+    m_projectionMode = proj;
+    m_stereoMode = stereo;
+    m_yaw = 0.0;
+    m_pitch = 0.0;
+    m_fov = (proj == QLatin1String("2D")) ? 90.0 : 100.0;
+    if (changed) emit vrStateChanged();
 }
 
 void PlayerController::showToast(const QString& message) {

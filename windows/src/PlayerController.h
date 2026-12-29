@@ -71,6 +71,7 @@ public:
     Q_INVOKABLE void recenterVr();
     Q_INVOKABLE void panVr(double deltaYaw, double deltaPitch);
     Q_INVOKABLE void zoomFov(double delta);
+    Q_INVOKABLE void autoDetectVrFromName(const QString& titleOrPath);
     Q_INVOKABLE void showToast(const QString& message);
     Q_INVOKABLE void clearRecent();
     Q_INVOKABLE QString formatMs(qint64 ms) const;
