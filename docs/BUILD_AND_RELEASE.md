@@ -26,7 +26,7 @@
 
 ## 第一步（无需执行）：运行时按需下载模型 / On-demand model downloads
 
-**默认不需要预置任何 ASR 或马赛克柔化模型。** `v3.0.0` 起，所有语音与马赛克柔化模型均托管于 GitHub Releases，首次使用时由 App 按需下载到设备私有目录 `filesDir`（支持 `Range` 断点续传、取消与启动自动清理旧模型缓存）：
+**默认不需要预置任何 ASR 或色块画质修复模型。** `v3.0.0` 起，所有语音与色块画质修复模型均托管于 GitHub Releases，首次使用时由 App 按需下载到设备私有目录 `filesDir`（支持 `Range` 断点续传、取消与启动自动清理旧模型缓存）：
 - **`TinyASR` INT4（38 个 `.tzf.gz` 包，覆盖 75 种语言）**：`tinyasr-models-v1`
 - **`YOLO11n-seg 640` 检测 + `LiteRestoreNetV2 256` 单帧修复**：`mosaic-detect-ncnn-v1`
 
@@ -39,7 +39,7 @@
 > python scripts/fetch_asr_model.py --check  # 只检查是否就绪
 > ```
 >
-> All `TinyASR` packs, mosaic softening models, and custom subtitle fonts are downloaded on demand at runtime into `filesDir` (not bundled in the APK).
+> All `TinyASR` packs, deblocking restoration models, and custom subtitle fonts are downloaded on demand at runtime into `filesDir` (not bundled in the APK).
 
 ## 构建命令 / Commands
 
@@ -69,7 +69,7 @@ python scripts/gen_licenses.py
 ## 🤖 GitHub Actions 云端自动构建与发布 / CI Auto-Release
 
 已配置 [`.github/workflows/release-apk.yml`](../.github/workflows/release-apk.yml)，在以下情况自动触发：
-- `push` 到 `main` 分支，或推送 `v*` 标签（如 `v3.1.0`）
+- `push` 到 `main` 分支，或推送 `v*` 标签（如 `v3.1.2`）
 - GitHub Actions 页面手动触发 `workflow_dispatch`（可选勾选 `play_store=true` 顺带产出 Google Play 合规 AAB）
 
 流水线会自动完成：拉取子模块 → 安装 JDK 21 + Android SDK 37.0（NDK `30.0.16248370` / CMake `4.1.2`）+ Gradle `9.6.1` → 单条命令执行 `:app:testStandardDebugUnitTest :app:assembleStandardRelease` → 自动从 [`docs/CHANGELOG.md`](CHANGELOG.md) 提取对应版本更新说明 → 上传 Workflow Artifact 并创建/更新对应版本的 **GitHub Release**。

@@ -25,7 +25,7 @@
 │  智能模块 / Intelligence                             │
 │  MediaPipe Face Landmarker（人脸关键点 468 点）      │
 │  TinyASR（INT4 · 38 包 / 75 语种）+ Silero VAD        │
-│  NCNN Vulkan 马赛克柔化（YOLO11n-seg 640 + LiteRestoreV2）│
+│  NCNN Vulkan 色块画质修复（YOLO11n-seg 640 + LiteRestoreV2）│
 │  15 引擎字幕翻译                                      │
 │  Room 持久化（设置记忆/字幕缓存）                     │
 └─────────────────────────────────────────────────────┘
@@ -80,7 +80,7 @@ Aura-face-VR-Player/
 │       │   ├── gpupixel/          # GPUPixel 引擎资源（⚠️ 不可删！7 张 lookup png + 2 个 .mars_model）
 │       │   ├── face_landmarker.task  # MediaPipe 人脸模型
 │       │   ├── silero_vad.onnx    # Silero VAD 语音活动检测（629KB）
-│       │   │                      # 注：ASR（TinyASR 38 包）与马赛克柔化模型均**不随包内置**，首次使用按需下载至 filesDir
+│       │   │                      # 注：ASR（TinyASR 38 包）与色块画质修复模型均**不随包内置**，首次使用按需下载至 filesDir
 │       │   └── licenses.json      # 开源许可清单（自动生成）
 │       ├── cpp/                   # 华为 VR Glass 的 OpenXR 原生会话层
 │       └── res/                   # 资源与字符串（内置特殊字体已移除，改为按需下载）
