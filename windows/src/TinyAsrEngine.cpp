@@ -336,6 +336,12 @@ void TinyAsrEngine::stop() {
     m_running.store(false);
 }
 
+void TinyAsrEngine::setHttpContext(const QString& referer, const QString& cookie, const QString& userAgent) {
+    m_httpReferer = referer;
+    m_httpCookie = cookie;
+    m_httpUserAgent = userAgent;
+}
+
 void TinyAsrEngine::startForMedia(const QString& pathOrUrl, const QString& preferredLang, bool autoRoute) {
     stop();
     if (!isLinked()) {
@@ -461,14 +467,68 @@ void TinyAsrEngine::runWorker(QString pathOrUrl, QString preferredLang, bool aut
 
     const QString vadPath = m_modelsDir + QStringLiteral("/silero_vad.onnx");
     if (!QFileInfo::exists(vadPath)) {
-        setStatus(QStringLiteral("缺少 silero_vad.onnx（%1）").arg(m_modelsDir));
+        qWarning() << "TinyASR missing silero_vad.onnx at" << vadPath;
+        setStatus(QStringLiteral("缺少 silero_vad.onnx，请先在「字幕」栏下载模型"));
         m_running.store(false);
         return;
     }
 
     QString chosenLang = preferredLang.toLower();
     if (resolvePackFile(m_modelsDir, chosenLang).isEmpty()) {
-        setStatus(QStringLiteral("未找到语言包 .tzf（%1）").arg(m_modelsDir));
+        qWarning() << "TinyASR no .tzf pack found in" << m_modelsDir;
+        setStatus(QStringLiteral("未找到语言包，请先在「字幕」栏点击下载"));
+        m_running.store(false);
+        return;
+    }
+
+    // For online page URLs (e.g. Bilibili / YouTube / PornHub), resolve direct audio URL via bundled yt-dlp.exe
+    QString inputUrl = pathOrUrl;
+    const QString lowerUrl = inputUrl.toLower();
+    const bool isHttp = lowerUrl.startsWith(QLatin1String("http://")) || lowerUrl.startsWith(QLatin1String("https://"));
+    if (isHttp) {
+        const QString urlPath = QUrl(inputUrl).path().toLower();
+        const bool looksDirect = urlPath.contains(QLatin1String(".m3u8"))
+            || urlPath.contains(QLatin1String(".mp4"))
+            || urlPath.contains(QLatin1String(".webm"))
+            || urlPath.contains(QLatin1String(".flv"))
+            || urlPath.contains(QLatin1String(".mkv"))
+            || urlPath.contains(QLatin1String(".mp3"))
+            || urlPath.contains(QLatin1String(".m4a"))
+            || urlPath.contains(QLatin1String(".aac"));
+        const QString localYtdlp = QCoreApplication::applicationDirPath() + QStringLiteral("/yt-dlp.exe");
+        if (!looksDirect && QFileInfo::exists(localYtdlp)) {
+            setStatus(QStringLiteral("正在通过 yt-dlp 解析音轨…"));
+            QProcess yt;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("PYTHONUTF8"), QStringLiteral("1"));
+            yt.setProcessEnvironment(env);
+            QStringList ytArgs = {
+                QStringLiteral("--no-warnings"),
+                QStringLiteral("--no-playlist"),
+                QStringLiteral("-f"), QStringLiteral("bestaudio/best"),
+                QStringLiteral("-g")
+            };
+            const QString appDir = QCoreApplication::applicationDirPath();
+            const QString portableCookies = appDir + QStringLiteral("/data/cookies.txt");
+            const QString rootCookies = appDir + QStringLiteral("/cookies.txt");
+            if (QFileInfo::exists(portableCookies)) ytArgs << QStringLiteral("--cookies") << portableCookies;
+            else if (QFileInfo::exists(rootCookies)) ytArgs << QStringLiteral("--cookies") << rootCookies;
+            ytArgs << inputUrl;
+            yt.start(localYtdlp, ytArgs);
+            if (yt.waitForFinished(20000) && yt.exitCode() == 0) {
+                const QString out = QString::fromUtf8(yt.readAllStandardOutput()).trimmed();
+                const QStringList lines = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+                if (!lines.isEmpty()) {
+                    inputUrl = lines.last().trimmed();
+                    qInfo() << "TinyASR yt-dlp resolved audio URL:" << inputUrl.left(120);
+                }
+            } else {
+                qWarning() << "TinyASR yt-dlp failed exit=" << yt.exitCode() << QString::fromUtf8(yt.readAllStandardError()).left(200);
+            }
+        }
+    }
+
+    if (isStale()) {
         m_running.store(false);
         return;
     }
@@ -476,22 +536,34 @@ void TinyAsrEngine::runWorker(QString pathOrUrl, QString preferredLang, bool aut
     // Spawn bundled ffmpeg.exe next to AuraLens.exe (fallback to system PATH)
     const QString localFfmpeg = QCoreApplication::applicationDirPath() + QStringLiteral("/ffmpeg.exe");
     const QString ffmpegBin = QFileInfo::exists(localFfmpeg) ? localFfmpeg : QStringLiteral("ffmpeg");
+    QStringList ffArgs = { QStringLiteral("-v"), QStringLiteral("error") };
+    if (isHttp) {
+        const QString ua = m_httpUserAgent.isEmpty()
+            ? QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+            : m_httpUserAgent;
+        ffArgs << QStringLiteral("-user_agent") << ua;
+        QString hdrs;
+        if (!m_httpReferer.isEmpty()) hdrs += QStringLiteral("Referer: ") + m_httpReferer + QStringLiteral("\r\n");
+        if (!m_httpCookie.isEmpty()) hdrs += QStringLiteral("Cookie: ") + m_httpCookie + QStringLiteral("\r\n");
+        if (!hdrs.isEmpty()) ffArgs << QStringLiteral("-headers") << hdrs;
+    }
+    ffArgs << QStringLiteral("-i") << inputUrl
+           << QStringLiteral("-vn")
+           << QStringLiteral("-ac") << QStringLiteral("1")
+           << QStringLiteral("-ar") << QString::number(kSampleRate)
+           << QStringLiteral("-f") << QStringLiteral("f32le")
+           << QStringLiteral("pipe:1");
+
     QProcess ff;
     ff.setProcessChannelMode(QProcess::SeparateChannels);
-    ff.start(ffmpegBin, {
-        QStringLiteral("-v"), QStringLiteral("quiet"),
-        QStringLiteral("-i"), pathOrUrl,
-        QStringLiteral("-vn"),
-        QStringLiteral("-ac"), QStringLiteral("1"),
-        QStringLiteral("-ar"), QString::number(kSampleRate),
-        QStringLiteral("-f"), QStringLiteral("f32le"),
-        QStringLiteral("pipe:1")
-    });
+    ff.start(ffmpegBin, ffArgs);
     if (!ff.waitForStarted(4000)) {
+        qWarning() << "TinyASR failed to start ffmpeg:" << ffmpegBin;
         setStatus(QStringLiteral("无法启动 ffmpeg 提取音轨"));
         m_running.store(false);
         return;
     }
+    qInfo() << "TinyASR ffmpeg started for" << inputUrl.left(120);
 
     // Buffer first ~8s for optional tinylid auto language routing
     std::vector<float> probe;

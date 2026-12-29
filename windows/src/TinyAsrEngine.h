@@ -60,6 +60,7 @@ public:
     Q_INVOKABLE bool isPackReady(const QString& packId) const;
     Q_INVOKABLE void downloadPack(const QString& packId, const QString& gzName);
     Q_INVOKABLE void cancelDownload();
+    Q_INVOKABLE void setHttpContext(const QString& referer, const QString& cookie, const QString& userAgent);
     Q_INVOKABLE void startForMedia(const QString& pathOrUrl, const QString& preferredLang, bool autoRoute);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void updatePositionMs(qint64 posMs);
@@ -85,6 +86,9 @@ private:
     QString m_statusText = QStringLiteral("空闲");
     QString m_activeLang;
     QString m_currentSubtitle;
+    QString m_httpReferer;
+    QString m_httpCookie;
+    QString m_httpUserAgent;
 
     QNetworkAccessManager m_nam;
     QNetworkReply* m_activeReply = nullptr;

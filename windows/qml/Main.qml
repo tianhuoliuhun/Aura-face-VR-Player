@@ -63,6 +63,7 @@ ApplicationWindow {
                 analytics.logEvent("play_media", { projection: playerCtrl.projectionMode, stereo: playerCtrl.stereoMode })
                 translator.clear()
                 if (playerCtrl.aiSubEnabled) {
+                    tinyAsr.setHttpContext("", "", "")
                     tinyAsr.startForMedia(playerCtrl.mediaSource.toString(), playerCtrl.asrPack, playerCtrl.autoLangRoute)
                     analytics.logEvent("asr_start", { lang: playerCtrl.asrPack, auto_route: playerCtrl.autoLangRoute })
                 }
@@ -216,8 +217,12 @@ ApplicationWindow {
         Connections {
             target: webBrowser
             function onPlayStreamRequested(streamUrl, pageUrl, cookie, userAgent, title) {
+                tinyAsr.setHttpContext(pageUrl, cookie, userAgent)
                 playerCtrl.openStreamOrLink(streamUrl)
                 mpvItem.loadWithHeaders(streamUrl, pageUrl, cookie, userAgent)
+                if (playerCtrl.aiSubEnabled) {
+                    tinyAsr.startForMedia(streamUrl, playerCtrl.asrPack, playerCtrl.autoLangRoute)
+                }
                 if (title && title.length > 0) {
                     playerCtrl.showToast("已带浏览器 Cookie 播放：" + title.slice(0, 36))
                 } else {
