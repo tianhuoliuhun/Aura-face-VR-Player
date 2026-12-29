@@ -387,14 +387,14 @@ internal fun PlayerSettingsBeautySection(
                 Triple(
                     AudioGenderModels.MOSAIC_YOLO11_SEG_640,
                     detReady,
-                    if (downloadingLada && downloadingMode == 0) "检测 $downloadLadaPct%"
-                    else if (detReady) "检测 640 ✓" else "下载检测 640"
+                    if (downloadingLada && downloadingMode == 0) stringResource(R.string.deblock_det_progress, downloadLadaPct)
+                    else if (detReady) stringResource(R.string.deblock_det_ready) else stringResource(R.string.deblock_det_download)
                 ),
                 Triple(
                     AudioGenderModels.MOSAIC_LITE_RESTORE,
                     resReady,
-                    if (downloadingLada && downloadingMode == 1) "修复 $downloadLadaPct%"
-                    else if (resReady) "修复 256 ✓" else "下载修复 256"
+                    if (downloadingLada && downloadingMode == 1) stringResource(R.string.deblock_res_progress, downloadLadaPct)
+                    else if (resReady) stringResource(R.string.deblock_res_ready) else stringResource(R.string.deblock_res_download)
                 )
             )
             items.forEachIndexed { idx, (spec, ready, label) ->

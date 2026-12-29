@@ -13,11 +13,13 @@
   - Local-first: playback, beauty, LUT, and offline ASR all run on-device
 - **可选匿名统计（Firebase Analytics，免费）**：仅在你**首次启动明确同意后**才采集设备型号/系统版本/启动与活跃次数；拒绝或随时关闭后不再采集
   - Optional anonymous analytics (Firebase Analytics, free): collects device model / OS version / launches & active counts **only after you explicitly agree**; can be disabled anytime
-- **云端数据（可选）**：字幕翻译（用户自配 API Key 或免费公共端点）、多语言 ASR 模型下载、Firebase 统计
-  - Optional cloud data: subtitle translation, multi-language ASR model download, Firebase analytics
+- **云端数据（可选）**：字幕翻译（用户自配 API Key 或免费公共端点）、多语言 ASR / 画质修复模型下载、Firebase 统计
+  - Optional cloud data: subtitle translation, multi-language ASR / deblocking model download, Firebase analytics
+- **P2P 网络披露（可选，v3.1.0 起）**：仅在你主动打开 `magnet:` 磁力链接或 `.torrent` 种子文件时，内置 `libtorrent4j` 会连接公共 DHT 网络、Tracker 与其他 P2P 节点进行数据交换，**在此过程中本机公网 IP 地址会对参与同一任务的节点可见**。未使用该功能时不会建立任何 P2P 连接。
+  - Optional P2P disclosure (since v3.1.0): only when you explicitly open a `magnet:` link or `.torrent` file, `libtorrent4j` connects to DHT, trackers, and peers, **exposing your public IP address to swarm peers**. No P2P connections are made otherwise.
 - **不采集**：任何个人身份信息、视频内容、字幕内容
   - Never collected: personal identity, video content, subtitle content
-- 接入说明 / Integration guide: [FIREBASE_ANALYTICS.md](../FIREBASE_ANALYTICS.md)
+- 接入说明 / Integration guide: [FIREBASE_ANALYTICS.md](../docs/archive/FIREBASE_ANALYTICS.md)
 
 ---
 
@@ -71,6 +73,9 @@ Built on a Google AI Studio generated skeleton; core features are self-developed
 | JNA | LGPL-2.1 / Apache-2.0 | 原生库桥接 |
 | Room | Apache-2.0 | 本地持久化 |
 | [bing-translate-api](https://github.com/plainheart/bing-translate-api)（参考） | MIT | 必应翻译免费端点（自研 Kotlin 实现） |
+| [TinyASR](https://github.com/dkaraush/tinyasr)（`libtinyasr_jni.so`） | **GPL-3.0-or-later** | v3.0.0 起默认离线多语种 ASR 引擎（38 个语言包按需下载） |
+| [libtorrent4j](https://github.com/aldenml/libtorrent4j) + libtorrent-rasterbar + OpenSSL | **MIT** / **BSD-3-Clause** / **Apache-2.0** | v3.1.0 起端侧 `magnet:` / `.torrent` 边下边播 |
+| [NCNN](https://github.com/Tencent/ncnn) | **BSD-3-Clause** | 端侧 Vulkan FP16 推理（MDX-Net 与色块画质修复） |
 
 **资源 / Resources**：MiSans / OPPO Sans 字体（免费商用授权）、MediaPipe 模型（Apache-2.0）、GPUPixel AAR 内置的 **Mars-Face** 人脸关键点模型（MIT）、36 款内置 LUT —— 前 12 款风格滤镜为项目自研 numpy 脚本生成（无第三方版权）；19~24、31~42 共 18 款取自 [t0saki/lumix-original-looks](https://github.com/t0saki/lumix-original-looks)（**MIT**）；25~30 共 6 款（柯达胶片仿真）取自 [scernst13/HaldCLUT-Cube-Files](https://github.com/scernst13/HaldCLUT-Cube-Files)（**CC0-1.0 公共领域**）。全部仅做格式规范化，数值未改动，许可均允许商用。
 

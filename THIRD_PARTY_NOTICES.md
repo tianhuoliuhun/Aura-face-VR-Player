@@ -5,8 +5,8 @@
 >
 > 本项目自身以 **Apache License 2.0** 发布，见根目录 `LICENSE`。
 
-**文档更新时间**：2026-10-18
-**对应版本**：v2.6.2
+**文档更新时间**：2026-12-29
+**对应版本**：v3.1.2+
 
 ---
 
@@ -40,6 +40,18 @@
 
 ---
 
+## 一（附）、GPL / 强传染许可组件声明（v3.0.0 起新增，重要）
+
+| 组件 | 许可 | 上游源码 | 说明 |
+|---|---|---|---|
+| **TinyASR**（`jniLibs/arm64-v8a/libtinyasr_jni.so`） | **GPL-3.0-or-later** | https://github.com/dkaraush/tinyasr | v3.0.0 起随包分发的独立动态库（零第三方依赖），用于离线多语种语音转字幕；对应的 `.tzf.gz` 模型包按需下载，不随 APK 分发。 |
+| **YOLO11n-seg 640**（按需下载模型权重） | **AGPL-3.0**（Ultralytics 系） | https://github.com/ultralytics/ultralytics | **不随 APK 内置**，仅用户主动点击下载时拉取至应用私有目录，用于低码率色块区域检测。 |
+
+> ⚠️ `TinyASR` 为 **GPL-3.0-or-later** 许可：本项目的自有源码与构建脚本均公开于 GitHub，
+> `libtinyasr_jni.so` 以独立 `.so` 动态链接方式随包分发；若用于闭源或商业再分发，请务必自行评估 GPL-3.0 合规要求（或替换为非 GPL ASR 后端）。
+
+---
+
 ## 二、组件清单
 
 ### 2.1 解码与渲染内核
@@ -56,6 +68,9 @@
 | 组件 | 许可 | 说明 |
 |---|---|---|
 | llama.cpp / libmtmd | MIT | 端侧 LLM 推理（`jniLibs/arm64-v8a/libllama.so` 等） |
+| TinyASR（`libtinyasr_jni.so`） | **GPL-3.0-or-later** | 离线多语种 INT4 ASR 引擎（v3.0.0 起随包内置） |
+| libtorrent4j + libtorrent-rasterbar + OpenSSL | **MIT** / **BSD-3-Clause** / **Apache-2.0** | 纯端侧 `magnet:` / `.torrent` 边下边播（v3.1.0 起引入，`libtorrent4j.so`） |
+| NCNN（Tencent） | **BSD-3-Clause** | 端侧 Vulkan FP16 推理（人声分离 MDX-Net 与色块画质修复） |
 | sherpa-onnx | Apache-2.0 | ASR / VAD / 说话人相关 |
 | ONNX Runtime | MIT | 性别分类 / 源分离等 ONNX 模型推理 |
 

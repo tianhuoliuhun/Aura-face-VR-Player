@@ -51,6 +51,22 @@ Components requiring attribution:
     Apache License 2.0 — Copyright (c) OpenBMB
     (downloaded by the user at first use; not redistributed in this APK)
 
+  TinyASR (libtinyasr_jni.so)
+    GNU General Public License v3.0 or later (GPL-3.0-or-later)
+    Copyright (c) dkaraush / TelegramMessenger TinyASR contributors
+    Source: https://github.com/dkaraush/tinyasr
+
+  libtorrent4j / libtorrent-rasterbar / OpenSSL
+    libtorrent4j: MIT License — Copyright (c) libtorrent4j contributors
+    libtorrent-rasterbar: BSD-3-Clause — Copyright (c) Arvid Norberg
+    OpenSSL: Apache License 2.0 — Copyright (c) The OpenSSL Project
+
+  NCNN
+    BSD-3-Clause License — Copyright (c) Tencent
+
+  YOLO11n-seg (on-demand download only; not bundled in this APK)
+    AGPL-3.0 License — Ultralytics / derivative detection weights
+
 Third-party trademarks (Pico, Quest, OpenAI, Bilibili, Index-Translate and
 others) are the property of their respective owners and are used only to
 describe compatibility. This project is not affiliated with, endorsed by, or

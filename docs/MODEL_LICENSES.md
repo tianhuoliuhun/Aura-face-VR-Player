@@ -92,3 +92,13 @@ v2.8.1 起用 Omni 2B。旧权重文件会被 `LocalLlmManager.deleteLegacyModel
 - Index-Translate Omni 2B：读取 HF API 的 `tags`（`license:apache-2.0`）、仓库根 `LICENSE`，
   并检查 README 是否含 commercial/registration 等附加条款（结论：无）。
 - 二手来源（技术媒体、聚合站）仅作交叉印证，**结论以官方页面为准**。
+
+---
+
+## 六、v3.0.0+ 新增按需下载模型登记（2026-12-29 补充）
+
+| 模型 | 随包分发 | 许可 | 说明 |
+|---|---|---|---|
+| **TinyASR INT4 语言包**（38 个 `.tzf.gz`，覆盖 75 语种） | 否，按需下载（`tinyasr-models-v1`） | **GPL-3.0-or-later** | 源自 `dkaraush/tinyasr` 生态，仅在用户主动下载后落盘至应用私有目录。 |
+| **YOLO11n-seg 640**（NCNN FP16 检测权重） | 否，按需下载（`mosaic-detect-ncnn-v1`） | **AGPL-3.0**（Ultralytics 系） | 用于低码率压缩色块区域检测；**不随 APK 分发**。若需商业闭源集成请另行取得 Ultralytics 授权或替换为 MIT/Apache-2.0 检测器。 |
+| **LiteRestoreNetV2 256**（NCNN FP16 单帧修复权重） | 否，按需下载（`mosaic-detect-ncnn-v1`） | **Apache-2.0**（本项目自研网络与自训权重） | 用于低码率色块边缘修复，与 `mosaic_ncnn_jni.cpp` 配合在 Vulkan FP16 上运行。 |

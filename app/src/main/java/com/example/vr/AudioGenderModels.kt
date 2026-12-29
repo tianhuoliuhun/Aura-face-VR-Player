@@ -180,7 +180,7 @@ object AudioGenderModels {
      */
     val MOSAIC_LADA = ModelSpec(
         id = "mosaic_lada",
-        displayName = "Lada v4 fast（真人马赛克检测 320）",
+        displayName = "Lada v4 fast（旧版色块检测 320）",
         url = "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/mosaic-detect-ncnn-v1/lada_v4_fast_ncnn.zip",
         archive = true,
         fileName = LADA_NCNN_BIN_NAME,
@@ -195,7 +195,7 @@ object AudioGenderModels {
      */
     val MOSAIC_YOLO11_SEG_640 = ModelSpec(
         id = "mosaic_yolo11_seg_640",
-        displayName = "YOLO11n-seg 640（真人马赛克高精检测）",
+        displayName = "YOLO11n-seg 640（低码率色块高精检测）",
         url = "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/mosaic-detect-ncnn-v1/yolo11n_seg_fp16_ncnn.zip",
         archive = true,
         fileName = YOLO11_SEG_NCNN_BIN_NAME,

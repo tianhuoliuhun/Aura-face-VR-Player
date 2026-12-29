@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,10 +30,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 
 /**
  * 磁力边下边播状态弹窗：在获取元数据、多文件选择与开头缓冲期间展示进度；
@@ -53,7 +54,7 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                 containerColor = Color(0xFC18171C),
                 title = {
                     Text(
-                        text = "磁力链接解析中",
+                        text = stringResource(R.string.magnet_connecting_title),
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -75,12 +76,12 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                                 .clip(RoundedCornerShape(2.dp)),
                         )
                         Text(
-                            text = "节点: ${s.peers}  ·  速率: ${formatRate(s.downBytesPerSec)}",
+                            text = stringResource(R.string.magnet_peers_rate_fmt, s.peers, formatRate(s.downBytesPerSec)),
                             color = Color.White.copy(alpha = 0.55f),
                             fontSize = 11.sp,
                         )
                         Text(
-                            text = "提示：P2P 边下边播会向节点暴露本机 IP，请仅播放拥有合法权利的内容",
+                            text = stringResource(R.string.magnet_p2p_disclaimer),
                             color = Color.White.copy(alpha = 0.42f),
                             fontSize = 10.sp,
                         )
@@ -88,7 +89,7 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                 },
                 confirmButton = {
                     TextButton(onClick = { MagnetStreamEngine.stop() }) {
-                        Text("取消", color = accentColor)
+                        Text(stringResource(R.string.action_cancel), color = accentColor)
                     }
                 },
             )
@@ -100,7 +101,7 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                 containerColor = Color(0xFC18171C),
                 title = {
                     Text(
-                        text = "选择要播放的文件",
+                        text = stringResource(R.string.magnet_select_file_title),
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -151,7 +152,7 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                 },
                 confirmButton = {
                     TextButton(onClick = { MagnetStreamEngine.stop() }) {
-                        Text("取消", color = accentColor)
+                        Text(stringResource(R.string.action_cancel), color = accentColor)
                     }
                 },
             )
@@ -163,7 +164,7 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                 containerColor = Color(0xFC18171C),
                 title = {
                     Text(
-                        text = "正在缓冲首段视频",
+                        text = stringResource(R.string.magnet_buffering_title),
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -188,7 +189,13 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                                 .clip(RoundedCornerShape(2.dp)),
                         )
                         Text(
-                            text = "已缓冲: ${"%.2f".format(s.bufferedBytes / (1024f * 1024f))} MB  ·  总进度: ${s.progressPct}%  ·  节点: ${s.peers}  ·  ${formatRate(s.downBytesPerSec)}",
+                            text = stringResource(
+                                R.string.magnet_buffered_fmt,
+                                "%.2f".format(s.bufferedBytes / (1024f * 1024f)),
+                                s.progressPct,
+                                s.peers,
+                                formatRate(s.downBytesPerSec),
+                            ),
                             color = Color.White.copy(alpha = 0.6f),
                             fontSize = 11.sp,
                         )
@@ -203,7 +210,7 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                 },
                 confirmButton = {
                     TextButton(onClick = { MagnetStreamEngine.stop() }) {
-                        Text("取消", color = accentColor)
+                        Text(stringResource(R.string.action_cancel), color = accentColor)
                     }
                 },
             )
@@ -215,7 +222,7 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                 containerColor = Color(0xFC18171C),
                 title = {
                     Text(
-                        text = "磁力播放失败",
+                        text = stringResource(R.string.magnet_error_title),
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -230,7 +237,7 @@ fun MagnetStreamStatusDialog(accentColor: Color) {
                 },
                 confirmButton = {
                     TextButton(onClick = { MagnetStreamEngine.stop() }) {
-                        Text("知道了", color = accentColor)
+                        Text(stringResource(R.string.action_close), color = accentColor)
                     }
                 },
             )
@@ -260,7 +267,7 @@ fun MagnetStreamStatusBadge(accentColor: Color) {
                 .padding(horizontal = 12.dp, vertical = 5.dp),
         ) {
             Text(
-                text = "BT ${formatRate(s.downBytesPerSec)} · ${s.progressPct}% · ${s.peers} 节点",
+                text = stringResource(R.string.magnet_badge_fmt, formatRate(s.downBytesPerSec), s.progressPct, s.peers),
                 color = accentColor,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
@@ -275,7 +282,7 @@ fun MagnetStreamStatusBadge(accentColor: Color) {
             containerColor = Color(0xFC18171C),
             title = {
                 Text(
-                    text = "磁力边下边播",
+                    text = stringResource(R.string.magnet_control_title),
                     color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -291,7 +298,13 @@ fun MagnetStreamStatusBadge(accentColor: Color) {
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "速率 ${formatRate(s.downBytesPerSec)} · 总进度 ${s.progressPct}% · 节点 ${s.peers} · 缓存 ${formatFileSize(cacheBytes)}",
+                        text = stringResource(
+                            R.string.magnet_control_stats_fmt,
+                            formatRate(s.downBytesPerSec),
+                            s.progressPct,
+                            s.peers,
+                            formatFileSize(cacheBytes),
+                        ),
                         color = Color.White.copy(alpha = 0.65f),
                         fontSize = 11.sp,
                     )
@@ -301,7 +314,7 @@ fun MagnetStreamStatusBadge(accentColor: Color) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "退出后自动清理缓存",
+                            text = stringResource(R.string.magnet_auto_clean_cache),
                             color = Color.White.copy(alpha = 0.85f),
                             fontSize = 12.sp,
                         )
@@ -320,7 +333,7 @@ fun MagnetStreamStatusBadge(accentColor: Color) {
                                 MagnetStreamEngine.openFilePicker()
                             },
                         ) {
-                            Text("切换种子内其他视频文件", color = accentColor)
+                            Text(stringResource(R.string.magnet_switch_file), color = accentColor)
                         }
                     }
                 }
@@ -332,12 +345,12 @@ fun MagnetStreamStatusBadge(accentColor: Color) {
                         MagnetStreamEngine.stop(clearCache = autoClean)
                     },
                 ) {
-                    Text("停止下载", color = Color(0xFFFF8A80))
+                    Text(stringResource(R.string.magnet_stop_download), color = Color(0xFFFF8A80))
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showControl = false }) {
-                    Text("关闭", color = accentColor)
+                    Text(stringResource(R.string.action_close), color = accentColor)
                 }
             },
         )
