@@ -58,6 +58,15 @@ QString findYtDlp() {
     return QStandardPaths::findExecutable(QStringLiteral("yt-dlp"));
 }
 
+QString findCookiesFile() {
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString portableCookies = QFileInfo(appDir + QStringLiteral("/data/cookies.txt")).absoluteFilePath();
+    if (QFileInfo::exists(portableCookies)) return portableCookies;
+    const QString rootCookies = QFileInfo(appDir + QStringLiteral("/cookies.txt")).absoluteFilePath();
+    if (QFileInfo::exists(rootCookies)) return rootCookies;
+    return QString();
+}
+
 } // namespace
 
 WebVideoSniffer::WebVideoSniffer(QObject* parent) : QObject(parent) {}
@@ -245,6 +254,10 @@ void WebVideoSniffer::sniffUrl(const QString& rawUrl) {
 void WebVideoSniffer::tryYtDlp(const QString& pageUrl, const QString& fallbackTitle) {
     const QString bin = findYtDlp();
     auto* proc = new QProcess(this);
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("PYTHONUTF8"), QStringLiteral("1"));
+    env.insert(QStringLiteral("PYTHONIOENCODING"), QStringLiteral("utf-8"));
+    proc->setProcessEnvironment(env);
     m_statusText = QStringLiteral("正在调用 yt-dlp 解析…");
     emit stateChanged();
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
@@ -269,6 +282,13 @@ void WebVideoSniffer::tryYtDlp(const QString& pageUrl, const QString& fallbackTi
         emit stateChanged();
         emit candidatesChanged();
     });
-    proc->start(bin, {QStringLiteral("--no-warnings"), QStringLiteral("--no-playlist"),
-                      QStringLiteral("--print"), QStringLiteral("%(title)s"), pageUrl});
+    QStringList args = {QStringLiteral("--no-warnings"), QStringLiteral("--no-playlist"),
+                        QStringLiteral("--encoding"), QStringLiteral("utf-8"),
+                        QStringLiteral("--print"), QStringLiteral("%(title)s")};
+    const QString cookiesFile = findCookiesFile();
+    if (!cookiesFile.isEmpty()) {
+        args << QStringLiteral("--cookies") << cookiesFile;
+    }
+    args << pageUrl;
+    proc->start(bin, args);
 }

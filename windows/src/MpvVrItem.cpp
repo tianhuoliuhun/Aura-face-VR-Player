@@ -275,13 +275,36 @@ MpvVrItem::MpvVrItem(QQuickItem* parent) : QQuickFramebufferObject(parent) {
         mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "ytdl", "yes");
-        const QString localYtdlp = QFileInfo(QCoreApplication::applicationDirPath() + QStringLiteral("/yt-dlp.exe")).absoluteFilePath();
+        // Match Android HttpPlaybackHeaders.DESKTOP_UA (avoids CDN 403 on bare "libmpv" UA)
+        mpv_set_option_string(
+            m_mpv,
+            "user-agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        );
+        // Optional Netscape cookies.txt (portable data/cookies.txt or next to exe)
+        const QString appDir = QCoreApplication::applicationDirPath();
+        const QString portableCookies = QFileInfo(appDir + QStringLiteral("/data/cookies.txt")).absoluteFilePath();
+        const QString rootCookies = QFileInfo(appDir + QStringLiteral("/cookies.txt")).absoluteFilePath();
+        const QString cookiesFile = QFileInfo::exists(portableCookies)
+            ? portableCookies
+            : (QFileInfo::exists(rootCookies) ? rootCookies : QString());
+        if (!cookiesFile.isEmpty()) {
+            const QByteArray cf = cookiesFile.toUtf8();
+            mpv_set_option_string(m_mpv, "cookies-file", cf.constData());
+            qInfo() << "mpv cookies-file:" << cookiesFile;
+        }
+        const QString localYtdlp = QFileInfo(appDir + QStringLiteral("/yt-dlp.exe")).absoluteFilePath();
         if (QFileInfo::exists(localYtdlp)) {
             const QByteArray opt = (QStringLiteral("ytdl_hook-ytdl_path=") + localYtdlp).toUtf8();
             const int rc = mpv_set_option_string(m_mpv, "script-opts", opt.constData());
             qInfo() << "mpv ytdl_hook path:" << localYtdlp << "rc=" << rc;
         } else {
             qWarning() << "mpv bundled yt-dlp.exe not found at:" << localYtdlp;
+        }
+        if (!cookiesFile.isEmpty()) {
+            const QByteArray rawOpt = (QStringLiteral("cookies=") + cookiesFile).toUtf8();
+            mpv_set_option_string(m_mpv, "ytdl-raw-options", rawOpt.constData());
         }
         mpv_set_option_string(m_mpv, "sid", "no"); // avoid duplicate subtitles under TinyASR overlay
         if (mpv_initialize(m_mpv) < 0) {
