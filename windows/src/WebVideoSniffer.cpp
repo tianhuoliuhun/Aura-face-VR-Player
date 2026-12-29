@@ -105,18 +105,22 @@ void WebVideoSniffer::sniffUrl(const QString& rawUrl) {
         if (!reply) return;
 
         const QByteArray bytes = reply->readAll();
+        const int httpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const bool ok = (reply->error() == QNetworkReply::NoError);
         const QString errStr = reply->errorString();
         reply->deleteLater();
+        qInfo() << "Sniff HTTP" << httpCode << "bytes=" << bytes.size() << "url=" << urlStr << (ok ? "OK" : errStr);
 
         QSet<QString> seen;
         QString title;
         if (ok && !bytes.isEmpty()) {
             QString html = QString::fromUtf8(bytes);
-            // Unescape JSON-encoded slashes inside script tags
+            // Unescape JSON-encoded slashes & unicode escapes inside script tags
             html.replace(QStringLiteral("\\/"), QStringLiteral("/"));
             html.replace(QStringLiteral("\\u002F"), QStringLiteral("/"));
             html.replace(QStringLiteral("\\u002f"), QStringLiteral("/"));
+            html.replace(QStringLiteral("\\u0026"), QStringLiteral("&"));
+            html.replace(QStringLiteral("&amp;"), QStringLiteral("&"));
 
             static const QRegularExpression reTitle(QStringLiteral("<title[^>]*>([^<]+)</title>"), QRegularExpression::CaseInsensitiveOption);
             const auto mt = reTitle.match(html);
@@ -134,7 +138,29 @@ void WebVideoSniffer::sniffUrl(const QString& rawUrl) {
                 addCandidate(QUrl(u).fileName(), u, classifyStream(u), seen);
             }
 
-            // 2) <video>/<source> src="..." attributes (resolving relative paths)
+            // 2) Protocol-relative stream URLs (//cdn.example.com/...mp4/.m3u8)
+            static const QRegularExpression reProtoRel(
+                QStringLiteral("[\"'](//[A-Za-z0-9._-]+/[^\"'\\s<>\\\\]+\\.(?:m3u8|mp4|webm|flv|mkv)(?:\\?[^\"'\\s<>\\\\]*)?)[\"']"),
+                QRegularExpression::CaseInsensitiveOption
+            );
+            auto itPr = reProtoRel.globalMatch(html);
+            while (itPr.hasNext() && m_candidates.size() < 24) {
+                const QUrl resolved = baseUrl.resolved(QUrl(itPr.next().captured(1)));
+                addCandidate(resolved.fileName(), resolved.toString(), classifyStream(resolved.toString()), seen);
+            }
+
+            // 3) <meta property="og:video..."> tags
+            static const QRegularExpression reMeta(
+                QStringLiteral("<meta[^>]+property=[\"']og:video(?::url|:secure_url)?[\"'][^>]+content=[\"']([^\"']+)[\"']"),
+                QRegularExpression::CaseInsensitiveOption
+            );
+            auto itM = reMeta.globalMatch(html);
+            while (itM.hasNext() && m_candidates.size() < 24) {
+                const QUrl resolved = baseUrl.resolved(QUrl(itM.next().captured(1)));
+                addCandidate(title.isEmpty() ? resolved.fileName() : title, resolved.toString(), classifyStream(resolved.toString()), seen);
+            }
+
+            // 4) <video>/<source> src="..." attributes (resolving relative paths)
             static const QRegularExpression reSrc(
                 QStringLiteral("<(?:video|source)[^>]+src=[\"']([^\"']+)[\"']"),
                 QRegularExpression::CaseInsensitiveOption
@@ -145,6 +171,7 @@ void WebVideoSniffer::sniffUrl(const QString& rawUrl) {
                 addCandidate(resolved.fileName(), resolved.toString(), classifyStream(resolved.toString()), seen);
             }
         }
+        qInfo() << "Sniff static candidates:" << m_candidates.size();
 
         if (!m_candidates.isEmpty()) {
             m_busy = false;

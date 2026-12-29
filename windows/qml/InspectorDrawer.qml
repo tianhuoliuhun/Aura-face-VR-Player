@@ -629,10 +629,7 @@ GlassPanel {
                         border.width: 1
                         border.color: urlInput.activeFocus ? drawer.accent : Qt.rgba(1, 1, 1, 0.12)
                     }
-                    onAccepted: {
-                        drawer.requestOpenUrl(text)
-                        text = ""
-                    }
+                    onAccepted: webSniffer.sniffUrl(text)
                 }
                 RowLayout {
                     Layout.fillWidth: true
