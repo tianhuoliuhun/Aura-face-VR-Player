@@ -15,6 +15,7 @@ GlassPanel {
 
     signal requestOpenUrl(string raw)
     signal requestOpenFile()
+    signal requestDisclaimer()
 
     ColumnLayout {
         anchors.fill: parent
@@ -659,6 +660,11 @@ GlassPanel {
                     color: "#8090A6"
                     font.pixelSize: 11
                     text: "快捷键：Ctrl+V 可直接粘贴并播放剪贴板中的视频链接、magnet: 或 ed2k://。"
+                }
+                GlassButton {
+                    compact: true
+                    text: "免责声明与开源许可"
+                    onClicked: drawer.requestDisclaimer()
                 }
                 Item { Layout.fillHeight: true }
             }

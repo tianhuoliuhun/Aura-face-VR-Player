@@ -345,6 +345,12 @@ ApplicationWindow {
                         }
                     }
                 }
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: "仅作播放工具 · 请遵守当地法律法规 · 点击右上角「免责」查看许可与声明"
+                    color: "#6E7D93"
+                    font.pixelSize: 10
+                }
             }
         }
 
@@ -401,6 +407,12 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
 
+                GlassButton {
+                    compact: true
+                    flat: true
+                    text: "免责"
+                    onClicked: disclaimerDialog.open = true
+                }
                 GlassButton {
                     compact: true
                     flat: true
@@ -479,6 +491,7 @@ ApplicationWindow {
             visible: open
             onRequestOpenFile: fileDialog.open()
             onRequestOpenUrl: (raw) => playerCtrl.openStreamOrLink(raw)
+            onRequestDisclaimer: disclaimerDialog.open = true
         }
 
         // Bottom Floating Capsule Dock
@@ -627,6 +640,99 @@ ApplicationWindow {
                 text: playerCtrl.statusToast
                 color: "#EEF4FA"
                 font.pixelSize: 12
+            }
+        }
+
+        // Dark-Glass Disclaimer & Open-Source Notice Overlay
+        Rectangle {
+            id: disclaimerDialog
+            property bool open: false
+            visible: open
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.56)
+            z: 50
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: disclaimerDialog.open = false
+            }
+
+            GlassPanel {
+                anchors.centerIn: parent
+                width: Math.min(540, parent.width - 64)
+                height: Math.min(440, parent.height - 80)
+                radius: 18
+                glassOpacity: 0.94
+                borderOpacity: 0.22
+
+                MouseArea { anchors.fill: parent } // block click-through
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 22
+                    spacing: 12
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: "免责声明与开源许可"
+                            color: "#F3F6FA"
+                            font.pixelSize: 16
+                            font.bold: true
+                            Layout.fillWidth: true
+                        }
+                        GlassButton {
+                            compact: true
+                            flat: true
+                            text: "×"
+                            onClicked: disclaimerDialog.open = false
+                        }
+                    }
+
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.10) }
+
+                    Flickable {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        contentWidth: width
+                        contentHeight: discBody.implicitHeight
+                        clip: true
+                        Text {
+                            id: discBody
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            color: "#C8D3E1"
+                            font.pixelSize: 12
+                            lineHeight: 1.45
+                            text:
+                                "1. 播放工具声明\n" +
+                                "Aura Lens 仅为本地及网络视频播放工具，不提供、不存储、不索引任何受版权保护或违规内容。用户所打开的文件与链接（含 HTTP / HTTPS / magnet: / ed2k://）均由用户自行决定并承担法律责任。\n\n" +
+                                "2. 在线翻译与隐私提示\n" +
+                                "语音识别（TinyASR / tinylid）全程在本地运行。启用在线翻译后，当前字幕文本会被发送至您所选的第三方翻译接口（B站 Index-Translate / Bing / MyMemory / Google / 自定义 API），请勿用于涉密或敏感内容。\n\n" +
+                                "3. P2P 网络提示\n" +
+                                "如使用 magnet: / ed2k:// 等 P2P 协议，您的公网 IP 地址可能对同节点可见。\n\n" +
+                                "4. 开源组件许可\n" +
+                                "• Qt 6（LGPL-3.0）\n" +
+                                "• libmpv（GPL-2.0+）\n" +
+                                "• FFmpeg essentials（GPL/LGPL）\n" +
+                                "• TinyASR & tinylid（GPL-3.0-or-later）\n" +
+                                "• Silero VAD（MIT）· zlib（Zlib）\n\n" +
+                                "5. 无担保声明\n" +
+                                "本软件按「原样（AS IS）」提供，不对适用性、稳定性或第三方接口可用性作任何明示或默示担保。"
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Item { Layout.fillWidth: true }
+                        GlassButton {
+                            primary: true
+                            compact: true
+                            text: "我已了解"
+                            onClicked: disclaimerDialog.open = false
+                        }
+                    }
+                }
             }
         }
 
