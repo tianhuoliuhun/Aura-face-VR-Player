@@ -278,12 +278,16 @@ void SubtitleTranslator::ensureBingToken(std::function<void()> onReady) {
         onReady();
         return;
     }
+    m_bingWaiters.append(std::move(onReady));
+    if (m_bingFetching) return;
+    m_bingFetching = true;
+
     QNetworkRequest req{QUrl(QStringLiteral("https://cn.bing.com/translator"))};
     req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
     req.setTransferTimeout(6000);
     QNetworkReply* reply = m_nam.get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, onReady]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         const QString html = QString::fromUtf8(reply->readAll());
         reply->deleteLater();
         static const QRegularExpression reParams(
@@ -300,10 +304,14 @@ void SubtitleTranslator::ensureBingToken(std::function<void()> onReady) {
         if (mIg.hasMatch()) m_bingIg = mIg.captured(1);
         const auto mIid = reIid.match(html);
         if (mIid.hasMatch()) m_bingIid = mIid.captured(1);
-        qInfo() << "Bing token fetched: ig=" << !m_bingIg.isEmpty()
+        qInfo() << "Bing token fetched (coalesced): ig=" << !m_bingIg.isEmpty()
                 << "iid=" << !m_bingIid.isEmpty()
-                << "key=" << !m_bingKey.isEmpty();
-        onReady();
+                << "key=" << !m_bingKey.isEmpty()
+                << "waiters=" << m_bingWaiters.size();
+        m_bingFetching = false;
+        auto waiters = std::move(m_bingWaiters);
+        m_bingWaiters.clear();
+        for (auto& cb : waiters) cb();
     });
 }
 

@@ -81,4 +81,6 @@ private:
     QString m_bingKey;
     QString m_bingIg;
     QString m_bingIid;
+    bool m_bingFetching = false;
+    QList<std::function<void()>> m_bingWaiters;
 };
