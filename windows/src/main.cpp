@@ -14,6 +14,7 @@
 #include "PlayerController.h"
 #include "SubtitleTranslator.h"
 #include "TinyAsrEngine.h"
+#include "WebVideoSniffer.h"
 
 namespace {
 void auraMessageHandler(QtMsgType type, const QMessageLogContext& ctx, const QString& msg) {
@@ -58,12 +59,14 @@ int main(int argc, char* argv[]) {
     TinyAsrEngine tinyAsr;
     SubtitleTranslator translator;
     AnalyticsProbe analytics;
+    WebVideoSniffer webSniffer;
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("playerCtrl"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("tinyAsr"), &tinyAsr);
     engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
     engine.rootContext()->setContextProperty(QStringLiteral("analytics"), &analytics);
+    engine.rootContext()->setContextProperty(QStringLiteral("webSniffer"), &webSniffer);
 
     analytics.logEvent(QStringLiteral("app_launch"));
 

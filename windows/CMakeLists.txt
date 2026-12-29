@@ -32,6 +32,8 @@ qt_add_executable(AuraLensWindows
     src/SubtitleTranslator.cpp
     src/AnalyticsProbe.h
     src/AnalyticsProbe.cpp
+    src/WebVideoSniffer.h
+    src/WebVideoSniffer.cpp
 )
 
 qt_add_qml_module(AuraLensWindows

@@ -636,22 +636,107 @@ GlassPanel {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 6
                     GlassButton {
                         Layout.fillWidth: true
                         primary: true
                         compact: true
-                        text: "打开链接"
-                        onClicked: {
-                            drawer.requestOpenUrl(urlInput.text)
-                            urlInput.text = ""
-                        }
+                        text: webSniffer.busy ? "嗅探中…" : "嗅探视频"
+                        enabled: !webSniffer.busy && urlInput.text.trim().length > 0
+                        onClicked: webSniffer.sniffUrl(urlInput.text)
                     }
                     GlassButton {
                         Layout.fillWidth: true
                         compact: true
-                        text: "打开文件"
-                        onClicked: drawer.requestOpenFile()
+                        text: "直接播放"
+                        enabled: urlInput.text.trim().length > 0
+                        onClicked: drawer.requestOpenUrl(urlInput.text)
+                    }
+                    GlassButton {
+                        Layout.fillWidth: true
+                        compact: true
+                        text: "浏览器打开"
+                        enabled: urlInput.text.trim().length > 0
+                        onClicked: {
+                            var u = urlInput.text.trim()
+                            if (u.indexOf("://") < 0) u = "https://" + u
+                            Qt.openUrlExternally(u)
+                        }
+                    }
+                }
+                GlassButton {
+                    Layout.fillWidth: true
+                    compact: true
+                    text: "打开本地文件"
+                    onClicked: drawer.requestOpenFile()
+                }
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: "#8EA0B8"
+                    font.pixelSize: 10
+                    text: webSniffer.statusText + (webSniffer.pageTitle.length > 0 ? "\n网页：" + webSniffer.pageTitle : "")
+                }
+                Flickable {
+                    visible: webSniffer.candidates.length > 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: width
+                    contentHeight: candCol.implicitHeight
+                    clip: true
+                    ColumnLayout {
+                        id: candCol
+                        width: parent.width
+                        spacing: 5
+                        Repeater {
+                            model: webSniffer.candidates
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                height: 38
+                                radius: 8
+                                color: Qt.rgba(0.36, 0.88, 0.90, 0.12)
+                                border.width: 1
+                                border.color: Qt.rgba(0.36, 0.88, 0.90, 0.30)
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    spacing: 6
+                                    Rectangle {
+                                        height: 18
+                                        implicitWidth: kindTxt.implicitWidth + 10
+                                        radius: 4
+                                        color: drawer.accent
+                                        Text {
+                                            id: kindTxt
+                                            anchors.centerIn: parent
+                                            text: modelData.kind
+                                            color: "#081016"
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.title
+                                        color: "#E8EFF7"
+                                        font.pixelSize: 11
+                                        elide: Text.ElideMiddle
+                                    }
+                                    Text {
+                                        text: "播放"
+                                        color: drawer.accent
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: drawer.requestOpenUrl(modelData.url)
+                                }
+                            }
+                        }
                     }
                 }
                 Text {
