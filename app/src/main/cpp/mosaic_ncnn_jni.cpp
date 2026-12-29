@@ -738,6 +738,93 @@ Java_com_example_vr_MosaicNcnnRestorer_nativeRestoreRgba(
     return JNI_TRUE;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_example_vr_MosaicNcnnRestorer_nativeRestoreTripletRgba(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jobject jPrevRgba,
+    jobject jCurrRgba,
+    jobject jNextRgba,
+    jobject jMaskGray,
+    jobject jRgbaOut,
+    jint width,
+    jint height
+) {
+    if (handle == 0 || !jPrevRgba || !jCurrRgba || !jNextRgba || !jRgbaOut || width <= 0 || height <= 0) {
+        return JNI_FALSE;
+    }
+    auto* prevBytes = static_cast<const uint8_t*>(env->GetDirectBufferAddress(jPrevRgba));
+    auto* currBytes = static_cast<const uint8_t*>(env->GetDirectBufferAddress(jCurrRgba));
+    auto* nextBytes = static_cast<const uint8_t*>(env->GetDirectBufferAddress(jNextRgba));
+    auto* maskBytes = jMaskGray ? static_cast<const uint8_t*>(env->GetDirectBufferAddress(jMaskGray)) : nullptr;
+    auto* outBytes = static_cast<uint8_t*>(env->GetDirectBufferAddress(jRgbaOut));
+
+    const jlong needRgba = static_cast<jlong>(width) * height * 4;
+    const jlong needMask = static_cast<jlong>(width) * height;
+    if (!prevBytes || !currBytes || !nextBytes || !outBytes ||
+        env->GetDirectBufferCapacity(jPrevRgba) < needRgba ||
+        env->GetDirectBufferCapacity(jCurrRgba) < needRgba ||
+        env->GetDirectBufferCapacity(jNextRgba) < needRgba ||
+        env->GetDirectBufferCapacity(jRgbaOut) < needRgba ||
+        (maskBytes && env->GetDirectBufferCapacity(jMaskGray) < needMask)) {
+        return JNI_FALSE;
+    }
+
+    auto* holder = reinterpret_cast<MosaicNcnnHolder*>(handle);
+    std::lock_guard<std::mutex> lock(holder->inferMutex);
+
+    const int sz = holder->inputSize;
+    auto toRgbNorm = [&](const uint8_t* src) {
+        ncnn::Mat m = (width == sz && height == sz)
+            ? ncnn::Mat::from_pixels(src, ncnn::Mat::PIXEL_RGBA2RGB, width, height)
+            : ncnn::Mat::from_pixels_resize(src, ncnn::Mat::PIXEL_RGBA2RGB, width, height, sz, sz);
+        const float normVals[3] = {1.0f / 255.0f, 1.0f / 255.0f, 1.0f / 255.0f};
+        m.substract_mean_normalize(nullptr, normVals);
+        return m;
+    };
+
+    ncnn::Mat mPrev = toRgbNorm(prevBytes);
+    ncnn::Mat mCurr = toRgbNorm(currBytes);
+    ncnn::Mat mNext = toRgbNorm(nextBytes);
+
+    ncnn::Mat in10(sz, sz, 10);
+    const size_t planeBytes = static_cast<size_t>(sz) * sz * sizeof(float);
+    for (int c = 0; c < 3; ++c) {
+        std::memcpy(in10.channel(c), mPrev.channel(c), planeBytes);
+        std::memcpy(in10.channel(3 + c), mCurr.channel(c), planeBytes);
+        std::memcpy(in10.channel(6 + c), mNext.channel(c), planeBytes);
+    }
+    float* maskDst = in10.channel(9);
+    if (maskBytes) {
+        ncnn::Mat mMask = (width == sz && height == sz)
+            ? ncnn::Mat::from_pixels(maskBytes, ncnn::Mat::PIXEL_GRAY, width, height)
+            : ncnn::Mat::from_pixels_resize(maskBytes, ncnn::Mat::PIXEL_GRAY, width, height, sz, sz);
+        const float inv = 1.0f / 255.0f;
+        const float* src = mMask.channel(0);
+        const int count = sz * sz;
+        for (int i = 0; i < count; ++i) maskDst[i] = src[i] * inv;
+    } else {
+        std::fill_n(maskDst, sz * sz, 1.0f);
+    }
+
+    ncnn::Extractor ex = holder->net.create_extractor();
+    if (ex.input("in0", in10) != 0) return JNI_FALSE;
+    ncnn::Mat out;
+    if (ex.extract("out0", out) != 0) return JNI_FALSE;
+
+    const float meanVals[3] = {0.0f, 0.0f, 0.0f};
+    const float denormVals[3] = {255.0f, 255.0f, 255.0f};
+    out.substract_mean_normalize(meanVals, denormVals);
+
+    if (out.w == width && out.h == height) {
+        out.to_pixels(outBytes, ncnn::Mat::PIXEL_RGB2RGBA);
+    } else {
+        out.to_pixels_resize(outBytes, ncnn::Mat::PIXEL_RGB2RGBA, width, height);
+    }
+    return JNI_TRUE;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_example_vr_MosaicNcnnRestorer_nativeRelease(
     JNIEnv* /*env*/,

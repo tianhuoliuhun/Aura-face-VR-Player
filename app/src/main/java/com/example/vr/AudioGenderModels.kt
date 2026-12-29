@@ -171,8 +171,8 @@ object AudioGenderModels {
     const val YOLO11_SEG_NCNN_PARAM_NAME = "yolo11n_seg_fp16.ncnn.param"
     const val YOLO11_SEG_NCNN_BIN_NAME = "yolo11n_seg_fp16.ncnn.bin"
 
-    const val LITE_RESTORE_NCNN_PARAM_NAME = "lite_restore_v2_trained.ncnn.param"
-    const val LITE_RESTORE_NCNN_BIN_NAME = "lite_restore_v2_trained.ncnn.bin"
+    const val LITE_RESTORE_NCNN_PARAM_NAME = "basicvsr_mobile_v1.ncnn.param"
+    const val LITE_RESTORE_NCNN_BIN_NAME = "basicvsr_mobile_v1.ncnn.bin"
 
     /**
      * 真人马赛克检测权重（Lada v4 fast YOLO11n-seg，320×320 NCNN FP16，约 5.3MB）。
@@ -204,18 +204,18 @@ object AudioGenderModels {
     )
 
     /**
-     * 轻量单帧马赛克修复权重（LiteRestoreNetV2 base=24，256×256 NCNN FP16，约 2.95MB）。
-     * 实测骁龙 8 至尊版 Adreno 830 Vulkan FP16 ≈ 21.15ms / 47.3fps，零 deform_conv2d 依赖。
+     * 3 帧双向时序色块修复权重（BasicVSRMobile base=24，0.611M 参数，256×256 NCNN FP16，约 2.38MB）。
+     * 基于 BasicVSR++ 思想的纯 NCNN 原生算子实现，支持 `[prev, curr, next, mask]` 10 通道输入。
      * 按需下载到私有目录，不打入 APK。
      */
     val MOSAIC_LITE_RESTORE = ModelSpec(
-        id = "mosaic_lite_restore_v2",
-        displayName = "LiteRestoreNetV2（端侧轻量单帧修复 256）",
-        url = "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/mosaic-detect-ncnn-v1/lite_restore_v2_ncnn.zip",
+        id = "mosaic_basicvsr_mobile_v1",
+        displayName = "BasicVSRMobile（3 帧双向色块修复 256）",
+        url = "https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/mosaic-detect-ncnn-v1/basicvsr_mobile_v1_ncnn.zip",
         archive = true,
         fileName = LITE_RESTORE_NCNN_BIN_NAME,
-        approxMb = 3,
-        minBytes = 2_000_000L,
+        approxMb = 2,
+        minBytes = 1_800_000L,
     )
 
     val ALL: List<ModelSpec> = listOf(VAD, SEGMENTATION, EMBEDDING, GENDER)

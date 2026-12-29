@@ -30,7 +30,26 @@ internal class MosaicNcnnRestorer private constructor(
     ): Boolean {
         val h = handle
         if (h == 0L) return false
-        return nativeRestoreRgba(h, rgbaIn, rgbaOut, width, height)
+        return nativeRestoreTripletRgba(h, rgbaIn, rgbaIn, rgbaIn, null, rgbaOut, width, height)
+    }
+
+    /**
+     * **BasicVSRMobile 3 帧双向时序修复**（`[prev(3), curr(3), next(3), mask(1)]` -> `out(3)`）。
+     * `maskGray` 为单通道 `width × height` Direct ByteBuffer（`255` = 马赛克区域，`0` = 原画透传）；
+     * 传 `null` 表示整张 ROI 均启用修复。
+     */
+    fun restoreTriplet(
+        prevRgba: ByteBuffer,
+        currRgba: ByteBuffer,
+        nextRgba: ByteBuffer,
+        maskGray: ByteBuffer?,
+        rgbaOut: ByteBuffer,
+        width: Int = inputSize,
+        height: Int = inputSize,
+    ): Boolean {
+        val h = handle
+        if (h == 0L) return false
+        return nativeRestoreTripletRgba(h, prevRgba, currRgba, nextRgba, maskGray, rgbaOut, width, height)
     }
 
     override fun close() {
@@ -98,6 +117,18 @@ internal class MosaicNcnnRestorer private constructor(
         private external fun nativeRestoreRgba(
             handle: Long,
             rgbaIn: ByteBuffer,
+            rgbaOut: ByteBuffer,
+            width: Int,
+            height: Int,
+        ): Boolean
+
+        @JvmStatic
+        private external fun nativeRestoreTripletRgba(
+            handle: Long,
+            prevRgba: ByteBuffer,
+            currRgba: ByteBuffer,
+            nextRgba: ByteBuffer,
+            maskGray: ByteBuffer?,
             rgbaOut: ByteBuffer,
             width: Int,
             height: Int,
