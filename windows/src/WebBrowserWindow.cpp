@@ -118,17 +118,23 @@ private:
 
 class HostResizeFilter final : public QObject {
 public:
-    HostResizeFilter(std::function<void()> onResize, QObject* parent)
-        : QObject(parent), m_onResize(std::move(onResize)) {}
+    HostResizeFilter(std::function<void()> onResize, std::function<void(bool)> onVis, QObject* parent)
+        : QObject(parent), m_onResize(std::move(onResize)), m_onVis(std::move(onVis)) {}
 protected:
     bool eventFilter(QObject*, QEvent* ev) override {
-        if (ev->type() == QEvent::Resize || ev->type() == QEvent::Show) {
+        if (ev->type() == QEvent::Resize) {
             if (m_onResize) m_onResize();
+        } else if (ev->type() == QEvent::Show) {
+            if (m_onVis) m_onVis(true);
+            if (m_onResize) m_onResize();
+        } else if (ev->type() == QEvent::Hide) {
+            if (m_onVis) m_onVis(false);
         }
         return false;
     }
 private:
     std::function<void()> m_onResize;
+    std::function<void(bool)> m_onVis;
 };
 
 QString webView2ProfileDir() {
@@ -242,7 +248,14 @@ void WebBrowserWindow::ensureWindow() {
     root->addWidget(m_hostWidget, 1);
 
 #ifdef AURA_HAS_WEBVIEW2
-    m_hostWidget->installEventFilter(new HostResizeFilter([this]() { resizeWebView(); }, m_hostWidget));
+    m_hostWidget->installEventFilter(new HostResizeFilter(
+        [this]() { resizeWebView(); },
+        [this](bool vis) {
+            if (m_controller) {
+                static_cast<ICoreWebView2Controller*>(m_controller)->put_IsVisible(vis ? TRUE : FALSE);
+            }
+        },
+        m_hostWidget));
     connect(backBtn, &QPushButton::clicked, this, [this]() {
         if (m_webview) static_cast<ICoreWebView2*>(m_webview)->GoBack();
     });
@@ -293,11 +306,16 @@ void WebBrowserWindow::openUrl(const QString& rawUrl) {
     ensureWindow();
     m_urlEdit->setText(target);
     m_pendingUrl = target;
+    m_window->setWindowTitle(QStringLiteral("加载中… — Aura Lens 内置浏览器"));
     m_window->show();
     m_window->raise();
     m_window->activateWindow();
 
     if (m_wvReady) {
+        if (m_controller) {
+            static_cast<ICoreWebView2Controller*>(m_controller)->put_IsVisible(TRUE);
+        }
+        resizeWebView();
         navigateTo(target);
     } else {
         initWebView2();
@@ -480,6 +498,9 @@ void WebBrowserWindow::navigateTo(const QString& url) {
     const QString target = u.isValid() ? u.toString() : trimmed;
     m_sniffedUrls.clear();
     updateSniffedButton();
+    if (m_window) {
+        m_window->setWindowTitle(QStringLiteral("加载中… — Aura Lens 内置浏览器"));
+    }
     if (!m_webview) {
         m_pendingUrl = target;
         return;
