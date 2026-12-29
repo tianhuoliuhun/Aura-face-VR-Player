@@ -522,11 +522,19 @@ void MpvVrItem::pollMpvEvents() {
         if (ev->event_id == MPV_EVENT_NONE) break;
         if (ev->event_id == MPV_EVENT_LOG_MESSAGE) {
             auto* log = static_cast<mpv_event_log_message*>(ev->data);
-            qWarning() << "[mpv" << log->prefix << log->level << "]" << QString::fromUtf8(log->text).trimmed();
+            const QString msg = QString::fromUtf8(log->text).trimmed();
+            qWarning() << "[mpv" << log->prefix << log->level << "]" << msg;
+            if (msg.contains(QLatin1String("HTTP error 403"), Qt::CaseInsensitive)) {
+                emit playbackError(QStringLiteral("播放失败：HTTP 403（站点需要 cookies.txt 或浏览器会话）"));
+            } else if (msg.contains(QLatin1String("HTTP error 404"), Qt::CaseInsensitive)) {
+                emit playbackError(QStringLiteral("播放失败：HTTP 404（链接已失效或不存在）"));
+            }
         } else if (ev->event_id == MPV_EVENT_END_FILE) {
             auto* ef = static_cast<mpv_event_end_file*>(ev->data);
             if (ef->reason == MPV_END_FILE_REASON_ERROR) {
-                qWarning() << "[mpv end-file error]" << ef->error << mpv_error_string(ef->error);
+                const QString errStr = QString::fromUtf8(mpv_error_string(ef->error));
+                qWarning() << "[mpv end-file error]" << ef->error << errStr;
+                emit playbackError(QStringLiteral("播放失败：%1").arg(errStr));
             }
         } else if (ev->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             auto* prop = static_cast<mpv_event_property*>(ev->data);

@@ -210,6 +210,7 @@ ApplicationWindow {
             pitch: playerCtrl.pitch
             volume: volumeSlider.value
             onPositionMsChanged: tinyAsr.updatePositionMs(positionMs)
+            onPlaybackError: (msg) => playerCtrl.showToast(msg)
         }
 
         // Pointer drag for VR pan, wheel for FOV zoom, drop-to-play
@@ -397,10 +398,15 @@ ApplicationWindow {
                     radius: 6
                     color: Qt.rgba(1, 1, 1, 0.09)
                     height: 22
+                    clip: true
                     Layout.preferredWidth: Math.min(440, titleText.implicitWidth + 16)
+                    Layout.maximumWidth: 440
                     Text {
                         id: titleText
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        verticalAlignment: Text.AlignVCenter
                         text: playerCtrl.sourceTitle + "  ·  " + playerCtrl.projectionMode
                         color: "#DCE4EF"
                         font.pixelSize: 11

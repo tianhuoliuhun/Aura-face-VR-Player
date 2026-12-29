@@ -75,6 +75,7 @@ signals:
     void volumeChanged();
     void speedChanged();
     void frameReady();
+    void playbackError(const QString& message);
 
 private:
 #ifdef AURA_HAS_LIBMPV
