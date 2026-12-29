@@ -1,0 +1,320 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+GlassPanel {
+    id: drawer
+    property bool open: false
+    property int currentTab: 0
+    readonly property color accent: "#5CE1E6"
+
+    width: 340
+    radius: 16
+    glassOpacity: 0.86
+    borderOpacity: 0.16
+
+    signal requestOpenUrl(string raw)
+    signal requestOpenFile()
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 14
+        spacing: 12
+
+        RowLayout {
+            Layout.fillWidth: true
+            Text {
+                text: "控制台"
+                color: "#F3F6FA"
+                font.pixelSize: 15
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            Text {
+                text: "×"
+                color: "#A8B3C5"
+                font.pixelSize: 20
+                padding: 4
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: drawer.open = false
+                }
+            }
+        }
+
+        // 4-tab pill switcher
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            Repeater {
+                model: ["投影", "字幕", "画质", "传输"]
+                delegate: Rectangle {
+                    Layout.fillWidth: true
+                    height: 30
+                    radius: 8
+                    color: drawer.currentTab === index
+                           ? Qt.rgba(0.36, 0.88, 0.90, 0.22)
+                           : Qt.rgba(1, 1, 1, 0.05)
+                    border.width: 1
+                    border.color: drawer.currentTab === index ? drawer.accent : "transparent"
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: modelData
+                        color: drawer.currentTab === index ? drawer.accent : "#C4CEDB"
+                        font.pixelSize: 12
+                        font.bold: drawer.currentTab === index
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: drawer.currentTab = index
+                    }
+                }
+            }
+        }
+
+        Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.08) }
+
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: drawer.currentTab
+
+            // Tab 0: Projection
+            ColumnLayout {
+                spacing: 12
+                Text { text: "投影模式"; color: "#9AA7BA"; font.pixelSize: 12 }
+                GridLayout {
+                    columns: 3
+                    columnSpacing: 6
+                    rowSpacing: 6
+                    Layout.fillWidth: true
+                    Repeater {
+                        model: ["2D", "VR180", "VR360", "EAC", "Fisheye"]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            height: 32
+                            radius: 8
+                            color: playerCtrl.projectionMode === modelData
+                                   ? drawer.accent : Qt.rgba(1, 1, 1, 0.07)
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData
+                                color: playerCtrl.projectionMode === modelData ? "#0B1016" : "#E5ECF4"
+                                font.pixelSize: 12
+                                font.bold: playerCtrl.projectionMode === modelData
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: playerCtrl.projectionMode = modelData
+                            }
+                        }
+                    }
+                }
+
+                Text { text: "立体格式"; color: "#9AA7BA"; font.pixelSize: 12 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: ["MONO", "SBS", "TAB"]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            height: 30
+                            radius: 8
+                            color: playerCtrl.stereoMode === modelData
+                                   ? drawer.accent : Qt.rgba(1, 1, 1, 0.07)
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData
+                                color: playerCtrl.stereoMode === modelData ? "#0B1016" : "#E5ECF4"
+                                font.pixelSize: 12
+                                font.bold: playerCtrl.stereoMode === modelData
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: playerCtrl.stereoMode = modelData
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: "视野 FOV: " + Math.round(playerCtrl.fov) + "°"; color: "#D4DCE8"; font.pixelSize: 12 }
+                    Item { Layout.fillWidth: true }
+                    Button {
+                        text: "归中 (R)"
+                        onClicked: playerCtrl.recenterVr()
+                    }
+                }
+                Slider {
+                    Layout.fillWidth: true
+                    from: 45; to: 140
+                    value: playerCtrl.fov
+                    onMoved: playerCtrl.fov = value
+                }
+
+                CheckBox {
+                    text: "交换左右眼"
+                    checked: playerCtrl.swapEyes
+                    onToggled: playerCtrl.swapEyes = checked
+                    palette.windowText: "#D4DCE8"
+                }
+                Item { Layout.fillHeight: true }
+            }
+
+            // Tab 1: Subtitles & TinyASR
+            ColumnLayout {
+                spacing: 12
+                CheckBox {
+                    text: "启用 TinyASR 实时字幕（单一流式 VAD）"
+                    checked: playerCtrl.aiSubEnabled
+                    onToggled: playerCtrl.aiSubEnabled = checked
+                    palette.windowText: "#E5ECF4"
+                }
+                CheckBox {
+                    text: "启用 tinylid 自动识别语言路由（78 语种）"
+                    checked: playerCtrl.autoLangRoute
+                    onToggled: playerCtrl.autoLangRoute = checked
+                    palette.windowText: "#D4DCE8"
+                }
+                Text { text: "默认语言包"; color: "#9AA7BA"; font.pixelSize: 12 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: ["zh", "ja", "en", "ko", "yue"]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            height: 30
+                            radius: 8
+                            color: playerCtrl.asrPack === modelData
+                                   ? drawer.accent : Qt.rgba(1, 1, 1, 0.07)
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.toUpperCase()
+                                color: playerCtrl.asrPack === modelData ? "#0B1016" : "#E5ECF4"
+                                font.pixelSize: 12
+                                font.bold: playerCtrl.asrPack === modelData
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: playerCtrl.asrPack = modelData
+                            }
+                        }
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: "#8090A6"
+                    font.pixelSize: 11
+                    text: "提示：Windows 端可直接链接 Rust libtinyasr（x86_64-pc-windows-msvc），复用现有的 38 个 .tzf.gz 与 tinylid.bin.gz 资产。"
+                }
+                Item { Layout.fillHeight: true }
+            }
+
+            // Tab 2: Enhancement & Restoration
+            ColumnLayout {
+                spacing: 12
+                Text { text: "色块画质修复引擎"; color: "#9AA7BA"; font.pixelSize: 12 }
+                Repeater {
+                    model: [
+                        { id: "Off", desc: "关闭（零额外 GPU 开销）" },
+                        { id: "BasicVSRMobile", desc: "3 帧双向 NCNN Vulkan（轻量实时 · 2.38MB）" },
+                        { id: "PC Lada (BasicVSR++)", desc: "桌面独显高画质时序修复（需 Python/ONNX 伴侣）" }
+                    ]
+                    delegate: Rectangle {
+                        Layout.fillWidth: true
+                        height: 54
+                        radius: 10
+                        color: playerCtrl.restoreEngine === modelData.id
+                               ? Qt.rgba(0.36, 0.88, 0.90, 0.18)
+                               : Qt.rgba(1, 1, 1, 0.05)
+                        border.width: 1
+                        border.color: playerCtrl.restoreEngine === modelData.id
+                                      ? drawer.accent : Qt.rgba(1, 1, 1, 0.08)
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 2
+                            Text {
+                                text: modelData.id
+                                color: playerCtrl.restoreEngine === modelData.id ? drawer.accent : "#EEF2F7"
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+                            Text {
+                                text: modelData.desc
+                                color: "#8F9EB3"
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: playerCtrl.restoreEngine = modelData.id
+                        }
+                    }
+                }
+                Item { Layout.fillHeight: true }
+            }
+
+            // Tab 3: Streams & Links
+            ColumnLayout {
+                spacing: 10
+                Text { text: "打开网络流 / 磁力 / eD2K"; color: "#9AA7BA"; font.pixelSize: 12 }
+                TextField {
+                    id: urlInput
+                    Layout.fillWidth: true
+                    placeholderText: "https:// · magnet:?xt=... · ed2k://..."
+                    color: "#EEF2F7"
+                    placeholderTextColor: "#6B7A90"
+                    background: Rectangle {
+                        radius: 8
+                        color: Qt.rgba(1, 1, 1, 0.07)
+                        border.width: 1
+                        border.color: urlInput.activeFocus ? drawer.accent : Qt.rgba(1, 1, 1, 0.12)
+                    }
+                    onAccepted: {
+                        drawer.requestOpenUrl(text)
+                        text = ""
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Button {
+                        Layout.fillWidth: true
+                        text: "打开链接"
+                        onClicked: {
+                            drawer.requestOpenUrl(urlInput.text)
+                            urlInput.text = ""
+                        }
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: "打开文件"
+                        onClicked: drawer.requestOpenFile()
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: "#8090A6"
+                    font.pixelSize: 11
+                    text: "快捷键：Ctrl+V 可直接粘贴并播放剪贴板中的视频链接、magnet: 或 ed2k://。"
+                }
+                Item { Layout.fillHeight: true }
+            }
+        }
+    }
+}

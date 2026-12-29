@@ -1,0 +1,467 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import QtMultimedia
+
+ApplicationWindow {
+    id: win
+    width: 1280
+    height: 760
+    minimumWidth: 860
+    minimumHeight: 520
+    visible: true
+    title: "Aura Lens"
+    color: "#090C11"
+    flags: Qt.Window | Qt.FramelessWindowHint | (playerCtrl.alwaysOnTop ? Qt.WindowStaysOnTopHint : 0)
+
+    readonly property color accent: "#5CE1E6"
+    property bool chromeVisible: true
+    property bool isFullscreen: win.visibility === Window.FullScreen
+
+    function wakeChrome() {
+        win.chromeVisible = true
+        idleTimer.restart()
+    }
+
+    function toggleFullscreen() {
+        if (win.visibility === Window.FullScreen) {
+            win.showNormal()
+        } else {
+            win.showFullScreen()
+        }
+    }
+
+    Timer {
+        id: idleTimer
+        interval: 2200
+        repeat: false
+        onTriggered: {
+            if (playerCtrl.hasMedia && !inspector.open && mediaPlayer.playbackState === MediaPlayer.PlayingState) {
+                win.chromeVisible = false
+            }
+        }
+    }
+
+    Timer {
+        id: toastTimer
+        interval: 2400
+        repeat: false
+        onTriggered: toastBanner.opacity = 0
+    }
+
+    Connections {
+        target: playerCtrl
+        function onStatusToastChanged() {
+            toastBanner.opacity = 1
+            toastTimer.restart()
+        }
+        function onSourceChanged() {
+            if (playerCtrl.hasMedia) {
+                mediaPlayer.source = playerCtrl.mediaSource
+                mediaPlayer.play()
+                win.wakeChrome()
+            } else {
+                mediaPlayer.stop()
+                mediaPlayer.source = ""
+            }
+        }
+    }
+
+    // Qt Multimedia backend (MVP fallback; CMake option -DWITH_LIBMPV=ON upgrades to libmpv)
+    MediaPlayer {
+        id: mediaPlayer
+        audioOutput: AudioOutput { id: audioOut; volume: volumeSlider.value }
+        videoOutput: videoOut
+    }
+
+    FileDialog {
+        id: fileDialog
+        title: "选择视频、种子或字幕"
+        nameFilters: [
+            "媒体与字幕 (*.mp4 *.mkv *.webm *.avi *.mov *.m3u8 *.torrent *.srt *.ass *.vtt)",
+            "所有文件 (*)"
+        ]
+        onAccepted: playerCtrl.openLocalFile(selectedFile)
+    }
+
+    // Full-viewport keyboard shortcuts
+    Item {
+        id: shortcutScope
+        anchors.fill: parent
+        focus: true
+
+        Keys.onSpacePressed: {
+            if (!playerCtrl.hasMedia) return
+            if (mediaPlayer.playbackState === MediaPlayer.PlayingState) mediaPlayer.pause()
+            else mediaPlayer.play()
+            win.wakeChrome()
+        }
+        Keys.onLeftPressed: {
+            mediaPlayer.position = Math.max(0, mediaPlayer.position - 5000)
+            win.wakeChrome()
+        }
+        Keys.onRightPressed: {
+            mediaPlayer.position = Math.min(mediaPlayer.duration, mediaPlayer.position + 5000)
+            win.wakeChrome()
+        }
+        Keys.onPressed: (event) => {
+            if (event.key === Qt.Key_F) {
+                win.toggleFullscreen()
+            } else if (event.key === Qt.Key_R) {
+                playerCtrl.recenterVr()
+            } else if (event.key === Qt.Key_S) {
+                playerCtrl.aiSubEnabled = !playerCtrl.aiSubEnabled
+            } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier)) {
+                playerCtrl.openFromClipboard()
+            } else if (event.key === Qt.Key_Escape && win.isFullscreen) {
+                win.showNormal()
+            }
+        }
+
+        // Video Canvas
+        VideoOutput {
+            id: videoOut
+            anchors.fill: parent
+            fillMode: VideoOutput.PreserveAspectFit
+            visible: playerCtrl.hasMedia
+        }
+
+        // Pointer drag for VR pan, wheel for FOV zoom, drop-to-play
+        DropArea {
+            anchors.fill: parent
+            onDropped: (drop) => {
+                if (drop.hasUrls) playerCtrl.handleDroppedUrls(drop.urls)
+            }
+        }
+
+        MouseArea {
+            id: canvasMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            property real lastX: 0
+            property real lastY: 0
+            onPositionChanged: (mouse) => {
+                win.wakeChrome()
+                if (pressed && playerCtrl.projectionMode !== "2D") {
+                    playerCtrl.panVr((mouse.x - lastX) * 0.25, (mouse.y - lastY) * 0.25)
+                    lastX = mouse.x
+                    lastY = mouse.y
+                }
+            }
+            onPressed: (mouse) => {
+                shortcutScope.forceActiveFocus()
+                lastX = mouse.x
+                lastY = mouse.y
+            }
+            onDoubleClicked: win.toggleFullscreen()
+            onWheel: (wheel) => {
+                if (playerCtrl.projectionMode !== "2D") {
+                    playerCtrl.zoomFov(wheel.angleDelta.y > 0 ? -4 : 4)
+                } else {
+                    volumeSlider.value = Math.max(0, Math.min(1, volumeSlider.value + (wheel.angleDelta.y > 0 ? 0.05 : -0.05)))
+                }
+                win.wakeChrome()
+            }
+        }
+
+        // Home / Empty Drop Zone
+        GlassPanel {
+            visible: !playerCtrl.hasMedia
+            anchors.centerIn: parent
+            width: Math.min(620, parent.width - 80)
+            height: playerCtrl.recentItems.length > 0 ? 380 : 270
+            radius: 22
+            glassOpacity: 0.78
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 32
+                spacing: 16
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: "AURA LENS"
+                    color: win.accent
+                    font.pixelSize: 28
+                    font.bold: true
+                    font.letterSpacing: 4
+                }
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: "拖入视频 / .torrent / 字幕文件，或 Ctrl+V 粘贴磁力 / eD2K / 网络流"
+                    color: "#B4C0D0"
+                    font.pixelSize: 13
+                }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 12
+                    Button {
+                        text: "  打开本地文件  "
+                        onClicked: fileDialog.open()
+                    }
+                    Button {
+                        text: "  粘贴链接播放 (Ctrl+V)  "
+                        onClicked: playerCtrl.openFromClipboard()
+                    }
+                }
+
+                ColumnLayout {
+                    visible: playerCtrl.recentItems.length > 0
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { text: "最近播放"; color: "#8C9BB0"; font.pixelSize: 12; Layout.fillWidth: true }
+                        Text {
+                            text: "清空"
+                            color: "#7E8DA3"
+                            font.pixelSize: 11
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: playerCtrl.clearRecent()
+                            }
+                        }
+                    }
+                    Repeater {
+                        model: playerCtrl.recentItems
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            height: 28
+                            radius: 6
+                            color: Qt.rgba(1, 1, 1, 0.05)
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.margins: 10
+                                text: modelData.title
+                                color: "#D6DFEB"
+                                font.pixelSize: 12
+                                elide: Text.ElideMiddle
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: playerCtrl.openStreamOrLink(modelData.source)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Minimal Frameless Title Bar
+        Rectangle {
+            id: titleBar
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 44
+            color: Qt.rgba(0.04, 0.05, 0.08, win.chromeVisible || !playerCtrl.hasMedia ? 0.68 : 0.0)
+            opacity: (win.chromeVisible || !playerCtrl.hasMedia) ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+
+            MouseArea {
+                anchors.fill: parent
+                onPressed: win.startSystemMove()
+                onDoubleClicked: win.visibility = (win.visibility === Window.Maximized ? Window.Windowed : Window.Maximized)
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 10
+                spacing: 10
+
+                Text {
+                    text: "Aura Lens"
+                    color: win.accent
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+                Rectangle {
+                    visible: playerCtrl.hasMedia
+                    radius: 6
+                    color: Qt.rgba(1, 1, 1, 0.09)
+                    height: 22
+                    Layout.preferredWidth: Math.min(440, titleText.implicitWidth + 16)
+                    Text {
+                        id: titleText
+                        anchors.centerIn: parent
+                        text: playerCtrl.sourceTitle + "  ·  " + playerCtrl.projectionMode
+                        color: "#DCE4EF"
+                        font.pixelSize: 11
+                        elide: Text.ElideMiddle
+                    }
+                }
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: playerCtrl.alwaysOnTop ? "已置顶" : "置顶"
+                    flat: true
+                    onClicked: playerCtrl.alwaysOnTop = !playerCtrl.alwaysOnTop
+                }
+                Button { text: "—"; flat: true; onClicked: win.showMinimized() }
+                Button {
+                    text: "□"
+                    flat: true
+                    onClicked: win.visibility = (win.visibility === Window.Maximized ? Window.Windowed : Window.Maximized)
+                }
+                Button { text: "×"; flat: true; onClicked: Qt.quit() }
+            }
+        }
+
+        // Right Slide-in 4-Tab Inspector Drawer
+        InspectorDrawer {
+            id: inspector
+            anchors.top: titleBar.bottom
+            anchors.bottom: bottomDock.top
+            anchors.right: parent.right
+            anchors.margins: 16
+            visible: open
+            onRequestOpenFile: fileDialog.open()
+            onRequestOpenUrl: (raw) => playerCtrl.openStreamOrLink(raw)
+        }
+
+        // Bottom Floating Capsule Dock
+        GlassPanel {
+            id: bottomDock
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 20
+            width: Math.min(920, parent.width - 48)
+            height: 82
+            radius: 18
+            glassOpacity: 0.78
+            visible: opacity > 0.01
+            opacity: (win.chromeVisible || !playerCtrl.hasMedia || inspector.open) ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 18
+                anchors.rightMargin: 18
+                anchors.topMargin: 8
+                anchors.bottomMargin: 10
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text {
+                        text: playerCtrl.formatMs(mediaPlayer.position)
+                        color: "#C4CEDB"
+                        font.pixelSize: 11
+                    }
+                    Slider {
+                        id: scrubSlider
+                        Layout.fillWidth: true
+                        from: 0
+                        to: Math.max(1, mediaPlayer.duration)
+                        value: mediaPlayer.position
+                        onMoved: mediaPlayer.position = value
+                    }
+                    Text {
+                        text: playerCtrl.formatMs(mediaPlayer.duration)
+                        color: "#8E9CB2"
+                        font.pixelSize: 11
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Button {
+                        text: mediaPlayer.playbackState === MediaPlayer.PlayingState ? "暂停" : "播放"
+                        enabled: playerCtrl.hasMedia
+                        onClicked: {
+                            if (mediaPlayer.playbackState === MediaPlayer.PlayingState) mediaPlayer.pause()
+                            else mediaPlayer.play()
+                        }
+                    }
+                    Button {
+                        text: "打开"
+                        onClicked: fileDialog.open()
+                    }
+                    Text { text: "音量"; color: "#9AA7BA"; font.pixelSize: 11 }
+                    Slider {
+                        id: volumeSlider
+                        Layout.preferredWidth: 100
+                        from: 0; to: 1; value: 0.85
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Repeater {
+                        model: [
+                            { label: playerCtrl.projectionMode, tab: 0 },
+                            { label: playerCtrl.aiSubEnabled ? "AI字幕 ✓" : "AI字幕", tab: 1 },
+                            { label: playerCtrl.restoreEngine === "Off" ? "画质修复" : playerCtrl.restoreEngine, tab: 2 },
+                            { label: "流/磁力", tab: 3 }
+                        ]
+                        delegate: Rectangle {
+                            height: 28
+                            radius: 8
+                            implicitWidth: pillText.implicitWidth + 18
+                            color: (inspector.open && inspector.currentTab === modelData.tab)
+                                   ? Qt.rgba(0.36, 0.88, 0.90, 0.25)
+                                   : Qt.rgba(1, 1, 1, 0.08)
+                            border.width: 1
+                            border.color: (inspector.open && inspector.currentTab === modelData.tab)
+                                          ? win.accent : "transparent"
+                            Text {
+                                id: pillText
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                color: "#E5ECF4"
+                                font.pixelSize: 11
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (inspector.open && inspector.currentTab === modelData.tab) {
+                                        inspector.open = false
+                                    } else {
+                                        inspector.currentTab = modelData.tab
+                                        inspector.open = true
+                                    }
+                                    win.wakeChrome()
+                                }
+                            }
+                        }
+                    }
+                    Button {
+                        text: win.isFullscreen ? "退出全屏" : "全屏"
+                        onClicked: win.toggleFullscreen()
+                    }
+                }
+            }
+        }
+
+        // Subtle Status Toast
+        GlassPanel {
+            id: toastBanner
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: titleBar.bottom
+            anchors.topMargin: 12
+            height: 34
+            radius: 10
+            width: toastText.implicitWidth + 28
+            opacity: 0
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+            Text {
+                id: toastText
+                anchors.centerIn: parent
+                text: playerCtrl.statusToast
+                color: "#EEF4FA"
+                font.pixelSize: 12
+            }
+        }
+    }
+}

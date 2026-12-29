@@ -1,0 +1,245 @@
+#include "PlayerController.h"
+
+#include <QClipboard>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QSettings>
+#include <QVariantMap>
+#include <algorithm>
+
+namespace {
+constexpr int kMaxRecentItems = 8;
+}
+
+PlayerController::PlayerController(QObject* parent) : QObject(parent) {
+    loadRecent();
+}
+
+void PlayerController::setAlwaysOnTop(bool v) {
+    if (m_alwaysOnTop == v) return;
+    m_alwaysOnTop = v;
+    emit alwaysOnTopChanged();
+}
+
+void PlayerController::setProjectionMode(const QString& mode) {
+    if (m_projectionMode == mode) return;
+    m_projectionMode = mode;
+    emit vrStateChanged();
+}
+
+void PlayerController::setStereoMode(const QString& mode) {
+    if (m_stereoMode == mode) return;
+    m_stereoMode = mode;
+    emit vrStateChanged();
+}
+
+void PlayerController::setSwapEyes(bool v) {
+    if (m_swapEyes == v) return;
+    m_swapEyes = v;
+    emit vrStateChanged();
+}
+
+void PlayerController::setFov(double v) {
+    const double clamped = std::clamp(v, 45.0, 140.0);
+    if (qFuzzyCompare(m_fov, clamped)) return;
+    m_fov = clamped;
+    emit vrStateChanged();
+}
+
+void PlayerController::setYaw(double v) {
+    if (qFuzzyCompare(m_yaw, v)) return;
+    m_yaw = v;
+    emit vrStateChanged();
+}
+
+void PlayerController::setPitch(double v) {
+    const double clamped = std::clamp(v, -85.0, 85.0);
+    if (qFuzzyCompare(m_pitch, clamped)) return;
+    m_pitch = clamped;
+    emit vrStateChanged();
+}
+
+void PlayerController::setAiSubEnabled(bool v) {
+    if (m_aiSubEnabled == v) return;
+    m_aiSubEnabled = v;
+    emit aiStateChanged();
+    showToast(v ? QStringLiteral("AI 实时字幕已开启") : QStringLiteral("AI 实时字幕已关闭"));
+}
+
+void PlayerController::setAutoLangRoute(bool v) {
+    if (m_autoLangRoute == v) return;
+    m_autoLangRoute = v;
+    emit aiStateChanged();
+}
+
+void PlayerController::setAsrPack(const QString& pack) {
+    if (m_asrPack == pack) return;
+    m_asrPack = pack;
+    emit aiStateChanged();
+}
+
+void PlayerController::setRestoreEngine(const QString& engine) {
+    if (m_restoreEngine == engine) return;
+    m_restoreEngine = engine;
+    emit aiStateChanged();
+    showToast(QStringLiteral("画质修复：%1").arg(engine));
+}
+
+void PlayerController::openLocalFile(const QUrl& url) {
+    if (!url.isValid()) return;
+    const QString localPath = url.isLocalFile() ? url.toLocalFile() : url.toString();
+    const QFileInfo fi(localPath);
+    const QString ext = fi.suffix().toLower();
+    if (ext == QStringLiteral("torrent")) {
+        showToast(QStringLiteral("已识别 .torrent（待接入 libtorrent 会话）"));
+        return;
+    }
+    if (ext == QStringLiteral("srt") || ext == QStringLiteral("ass") || ext == QStringLiteral("vtt")) {
+        showToast(QStringLiteral("已加载外挂字幕：%1").arg(fi.fileName()));
+        return;
+    }
+    m_mediaSource = url;
+    m_sourceTitle = fi.fileName().isEmpty() ? url.toString() : fi.fileName();
+    pushRecent(m_sourceTitle, url.toString());
+    emit sourceChanged();
+    showToast(QStringLiteral("正在打开：%1").arg(m_sourceTitle));
+}
+
+void PlayerController::openStreamOrLink(const QString& rawInput) {
+    const QString trimmed = rawInput.trimmed();
+    if (trimmed.isEmpty()) return;
+    if (trimmed.startsWith(QStringLiteral("magnet:"), Qt::CaseInsensitive)) {
+        showToast(QStringLiteral("已识别磁力链接（待接入 libtorrent4j/libtorrent 引擎）"));
+        return;
+    }
+    if (trimmed.startsWith(QStringLiteral("ed2k://"), Qt::CaseInsensitive)) {
+        showToast(QStringLiteral("已识别 ed2k 链接（待接入 :jed2k / libed2k 桥接）"));
+        return;
+    }
+    const QUrl url = QUrl::fromUserInput(trimmed);
+    if (!url.isValid()) {
+        showToast(QStringLiteral("链接格式无效"));
+        return;
+    }
+    m_mediaSource = url;
+    m_sourceTitle = url.fileName().isEmpty() ? url.host() : url.fileName();
+    pushRecent(m_sourceTitle, trimmed);
+    emit sourceChanged();
+    showToast(QStringLiteral("正在打开网络流：%1").arg(m_sourceTitle));
+}
+
+void PlayerController::openFromClipboard() {
+    if (auto* cb = QGuiApplication::clipboard()) {
+        const QString text = cb->text().trimmed();
+        if (!text.isEmpty()) {
+            openStreamOrLink(text);
+        } else {
+            showToast(QStringLiteral("剪贴板为空"));
+        }
+    }
+}
+
+void PlayerController::handleDroppedUrls(const QList<QUrl>& urls) {
+    for (const QUrl& u : urls) {
+        if (u.isValid()) {
+            openLocalFile(u);
+            return;
+        }
+    }
+}
+
+void PlayerController::closeMedia() {
+    m_mediaSource = QUrl();
+    m_sourceTitle.clear();
+    emit sourceChanged();
+}
+
+void PlayerController::recenterVr() {
+    m_yaw = 0.0;
+    m_pitch = 0.0;
+    m_fov = 90.0;
+    emit vrStateChanged();
+    showToast(QStringLiteral("视角已归中"));
+}
+
+void PlayerController::panVr(double deltaYaw, double deltaPitch) {
+    if (m_projectionMode == QStringLiteral("2D")) return;
+    setYaw(m_yaw + deltaYaw);
+    setPitch(m_pitch + deltaPitch);
+}
+
+void PlayerController::zoomFov(double delta) {
+    setFov(m_fov + delta);
+}
+
+void PlayerController::showToast(const QString& message) {
+    m_statusToast = message;
+    emit statusToastChanged();
+}
+
+void PlayerController::clearRecent() {
+    m_recentItems.clear();
+    QSettings s;
+    s.remove(QStringLiteral("recent"));
+    emit recentItemsChanged();
+}
+
+QString PlayerController::formatMs(qint64 ms) const {
+    if (ms < 0) ms = 0;
+    const qint64 totalSec = ms / 1000;
+    const qint64 h = totalSec / 3600;
+    const qint64 m = (totalSec % 3600) / 60;
+    const qint64 sec = totalSec % 60;
+    if (h > 0) {
+        return QStringLiteral("%1:%2:%3")
+            .arg(h)
+            .arg(m, 2, 10, QLatin1Char('0'))
+            .arg(sec, 2, 10, QLatin1Char('0'));
+    }
+    return QStringLiteral("%1:%2")
+        .arg(m, 2, 10, QLatin1Char('0'))
+        .arg(sec, 2, 10, QLatin1Char('0'));
+}
+
+void PlayerController::loadRecent() {
+    QSettings s;
+    const int n = s.beginReadArray(QStringLiteral("recent"));
+    m_recentItems.clear();
+    for (int i = 0; i < n; ++i) {
+        s.setArrayIndex(i);
+        QVariantMap item;
+        item[QStringLiteral("title")] = s.value(QStringLiteral("title")).toString();
+        item[QStringLiteral("source")] = s.value(QStringLiteral("source")).toString();
+        if (!item[QStringLiteral("source")].toString().isEmpty()) {
+            m_recentItems.append(item);
+        }
+    }
+    s.endArray();
+}
+
+void PlayerController::pushRecent(const QString& title, const QString& source) {
+    m_recentItems.erase(
+        std::remove_if(m_recentItems.begin(), m_recentItems.end(), [&](const QVariant& v) {
+            return v.toMap().value(QStringLiteral("source")).toString() == source;
+        }),
+        m_recentItems.end()
+    );
+    QVariantMap entry;
+    entry[QStringLiteral("title")] = title;
+    entry[QStringLiteral("source")] = source;
+    m_recentItems.prepend(entry);
+    while (m_recentItems.size() > kMaxRecentItems) {
+        m_recentItems.removeLast();
+    }
+
+    QSettings s;
+    s.beginWriteArray(QStringLiteral("recent"));
+    for (int i = 0; i < m_recentItems.size(); ++i) {
+        s.setArrayIndex(i);
+        const auto m = m_recentItems[i].toMap();
+        s.setValue(QStringLiteral("title"), m.value(QStringLiteral("title")));
+        s.setValue(QStringLiteral("source"), m.value(QStringLiteral("source")));
+    }
+    s.endArray();
+    emit recentItemsChanged();
+}
