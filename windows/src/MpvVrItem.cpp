@@ -275,16 +275,20 @@ MpvVrItem::MpvVrItem(QQuickItem* parent) : QQuickFramebufferObject(parent) {
         mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "ytdl", "yes");
-        const QString localYtdlp = QCoreApplication::applicationDirPath() + QStringLiteral("/yt-dlp.exe");
+        const QString localYtdlp = QFileInfo(QCoreApplication::applicationDirPath() + QStringLiteral("/yt-dlp.exe")).absoluteFilePath();
         if (QFileInfo::exists(localYtdlp)) {
             const QByteArray opt = (QStringLiteral("ytdl_hook-ytdl_path=") + localYtdlp).toUtf8();
-            mpv_set_option_string(m_mpv, "script-opts", opt.constData());
+            const int rc = mpv_set_option_string(m_mpv, "script-opts", opt.constData());
+            qInfo() << "mpv ytdl_hook path:" << localYtdlp << "rc=" << rc;
+        } else {
+            qWarning() << "mpv bundled yt-dlp.exe not found at:" << localYtdlp;
         }
         mpv_set_option_string(m_mpv, "sid", "no"); // avoid duplicate subtitles under TinyASR overlay
         if (mpv_initialize(m_mpv) < 0) {
             mpv_terminate_destroy(m_mpv);
             m_mpv = nullptr;
         } else {
+            mpv_request_log_messages(m_mpv, "warn");
             mpv_observe_property(m_mpv, 0, "time-pos", MPV_FORMAT_DOUBLE);
             mpv_observe_property(m_mpv, 0, "duration", MPV_FORMAT_DOUBLE);
             mpv_observe_property(m_mpv, 0, "pause", MPV_FORMAT_FLAG);
@@ -397,8 +401,15 @@ void MpvVrItem::load(const QUrl& url) {
 
 void MpvVrItem::loadRaw(const QString& pathOrUrl) {
 #ifdef AURA_HAS_LIBMPV
-    if (!m_mpv || pathOrUrl.trimmed().isEmpty()) return;
-    const QByteArray utf8 = pathOrUrl.toUtf8();
+    if (!m_mpv) return;
+    QString clean = pathOrUrl.trimmed();
+    if (clean.startsWith(QLatin1String("http"), Qt::CaseInsensitive)) {
+        const int secondHttp = clean.indexOf(QLatin1String("http"), 8, Qt::CaseInsensitive);
+        if (secondHttp > 0) clean = clean.left(secondHttp).trimmed();
+    }
+    if (clean.isEmpty()) return;
+    qInfo() << "mpv loadfile:" << clean;
+    const QByteArray utf8 = clean.toUtf8();
     const char* args[] = { "loadfile", utf8.constData(), nullptr };
     mpv_command_async(m_mpv, 0, args);
     int pauseFlag = 0;
@@ -486,7 +497,15 @@ void MpvVrItem::pollMpvEvents() {
     while (m_mpv) {
         mpv_event* ev = mpv_wait_event(m_mpv, 0);
         if (ev->event_id == MPV_EVENT_NONE) break;
-        if (ev->event_id == MPV_EVENT_PROPERTY_CHANGE) {
+        if (ev->event_id == MPV_EVENT_LOG_MESSAGE) {
+            auto* log = static_cast<mpv_event_log_message*>(ev->data);
+            qWarning() << "[mpv" << log->prefix << log->level << "]" << QString::fromUtf8(log->text).trimmed();
+        } else if (ev->event_id == MPV_EVENT_END_FILE) {
+            auto* ef = static_cast<mpv_event_end_file*>(ev->data);
+            if (ef->reason == MPV_END_FILE_REASON_ERROR) {
+                qWarning() << "[mpv end-file error]" << ef->error << mpv_error_string(ef->error);
+            }
+        } else if (ev->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             auto* prop = static_cast<mpv_event_property*>(ev->data);
             if (!prop->data) continue;
             if (strcmp(prop->name, "time-pos") == 0 && prop->format == MPV_FORMAT_DOUBLE) {

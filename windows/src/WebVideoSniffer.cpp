@@ -22,6 +22,36 @@ QString classifyStream(const QString& url) {
     return QStringLiteral("直链");
 }
 
+bool isHtmlPageUrl(const QString& url) {
+    const QUrl u(url);
+    const QString path = u.path().toLower();
+    if (path.endsWith(QLatin1String(".html")) || path.endsWith(QLatin1String(".htm"))
+        || path.endsWith(QLatin1String(".php")) || path.endsWith(QLatin1String(".asp"))
+        || path.endsWith(QLatin1String(".aspx")) || path.endsWith(QLatin1String(".jsp"))
+        || path.contains(QLatin1String("/embed/"))) {
+        return true;
+    }
+    const QString host = u.host().toLower();
+    if (host.startsWith(QLatin1String("player.")) && path.contains(QLatin1String("player"))) {
+        return true;
+    }
+    return false;
+}
+
+bool isYtDlpPreferredSite(const QString& url) {
+    const QString host = QUrl(url).host().toLower();
+    return host.contains(QLatin1String("bilibili.com"))
+        || host.contains(QLatin1String("b23.tv"))
+        || host.contains(QLatin1String("youtube.com"))
+        || host.contains(QLatin1String("youtu.be"))
+        || host.contains(QLatin1String("twitch.tv"))
+        || host.contains(QLatin1String("douyin.com"))
+        || host.contains(QLatin1String("nicovideo.jp"))
+        || host.contains(QLatin1String("vimeo.com"))
+        || host.contains(QLatin1String("twitter.com"))
+        || host.contains(QLatin1String("x.com"));
+}
+
 QString findYtDlp() {
     const QString local = QCoreApplication::applicationDirPath() + QStringLiteral("/yt-dlp.exe");
     if (QFileInfo::exists(local)) return local;
@@ -51,6 +81,10 @@ void WebVideoSniffer::addCandidate(const QString& title, const QString& url,
     if (clean.isEmpty() || seen.contains(clean)) return;
     if (!clean.startsWith(QLatin1String("http://"), Qt::CaseInsensitive)
         && !clean.startsWith(QLatin1String("https://"), Qt::CaseInsensitive)) {
+        return;
+    }
+    if (kind != QLatin1String("YTDL") && isHtmlPageUrl(clean)) {
+        qInfo() << "Sniff skipped HTML embed page:" << clean;
         return;
     }
     seen.insert(clean);
@@ -176,6 +210,14 @@ void WebVideoSniffer::sniffUrl(const QString& rawUrl) {
         }
         qInfo() << "Sniff static candidates:" << m_candidates.size();
 
+        const QString ytdlp = findYtDlp();
+        // Prefer yt-dlp -> libmpv ytdl_hook on SPA video sites (preserves DASH audio+video & Referer)
+        if (!ytdlp.isEmpty() && isYtDlpPreferredSite(urlStr)) {
+            m_candidates.clear();
+            tryYtDlp(urlStr, title);
+            return;
+        }
+
         if (!m_candidates.isEmpty()) {
             m_busy = false;
             m_statusText = QStringLiteral("嗅探到 %1 个视频流").arg(m_candidates.size());
@@ -185,7 +227,6 @@ void WebVideoSniffer::sniffUrl(const QString& rawUrl) {
         }
 
         // Try optional yt-dlp fallback for SPA sites (Bilibili / YouTube / etc.)
-        const QString ytdlp = findYtDlp();
         if (!ytdlp.isEmpty()) {
             tryYtDlp(urlStr, title);
             return;
@@ -207,24 +248,27 @@ void WebVideoSniffer::tryYtDlp(const QString& pageUrl, const QString& fallbackTi
     m_statusText = QStringLiteral("正在调用 yt-dlp 解析…");
     emit stateChanged();
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
-            [this, proc, fallbackTitle](int code, QProcess::ExitStatus) {
-        const QString out = QString::fromUtf8(proc->readAllStandardOutput());
+            [this, proc, pageUrl, fallbackTitle](int code, QProcess::ExitStatus) {
+        const QString out = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
+        const QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
         proc->deleteLater();
+        qInfo() << "yt-dlp exit=" << code << "out=" << out.left(200) << "err=" << err.left(200);
         QSet<QString> seen;
-        if (code == 0) {
-            for (const QString& line : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-                const QString u = line.trimmed();
-                if (u.startsWith(QLatin1String("http"))) {
-                    addCandidate(fallbackTitle.isEmpty() ? QStringLiteral("解析流") : fallbackTitle, u, classifyStream(u), seen);
-                }
-            }
+        if (code == 0 && !out.isEmpty()) {
+            const QString firstLine = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts).first().trimmed();
+            const QString title = firstLine.isEmpty()
+                ? (fallbackTitle.isEmpty() ? QStringLiteral("解析视频") : fallbackTitle)
+                : firstLine.left(80);
+            // Pass the original page URL so libmpv's ytdl_hook handles DASH video+audio merge & Referer headers
+            addCandidate(title, pageUrl, QStringLiteral("YTDL"), seen);
         }
         m_busy = false;
         m_statusText = m_candidates.isEmpty()
-            ? QStringLiteral("未解析出直链，可尝试浏览器打开")
-            : QStringLiteral("yt-dlp 解析出 %1 个视频流").arg(m_candidates.size());
+            ? QStringLiteral("未解析出视频（可点「直接播放」交由 mpv 尝试）")
+            : QStringLiteral("yt-dlp 已识别视频（点击播放）");
         emit stateChanged();
         emit candidatesChanged();
     });
-    proc->start(bin, {QStringLiteral("-g"), QStringLiteral("--no-playlist"), pageUrl});
+    proc->start(bin, {QStringLiteral("--no-warnings"), QStringLiteral("--no-playlist"),
+                      QStringLiteral("--print"), QStringLiteral("%(title)s"), pageUrl});
 }
