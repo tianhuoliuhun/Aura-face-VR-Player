@@ -81,3 +81,30 @@ python scripts/gen_licenses.py
 - `KEY_PASSWORD`：Key 密码（`upload` alias）
 
 ---
+
+## ✅ 每次升版本必查清单 / Release Bump Checklist
+
+每次升版（`vX.Y.Z`）打 tag 发布前，**必须逐项核对**：
+
+1. **版本号与变更日志**
+   - `app/build.gradle.kts` 递增 `versionCode` 与 `versionName`
+   - `docs/CHANGELOG.md` 顶部新增对应版本中英双语更新说明（CI 自动从中提取 Release Notes）
+   - `README.md` 同步下载徽章与产物名示例
+   - `docs/BUILD_AND_RELEASE.md` 同步示例 tag
+2. **原生库 / R8 混淆保护**
+   - 若本版新增了任何包含 native `.so`、SWIG、反射或 C++ 回调的依赖，**必须在 `app/proguard-rules.pro` 补齐 `-keep` 与必要的 `-dontwarn`**（避免 Debug 正常但 Release 崩溃，参考 `v3.1.2` 的 `org.libtorrent4j.**`）
+3. **开源许可与合规披露**
+   - 若新增或替换了第三方库 / 模型，同步更新 `THIRD_PARTY_NOTICES.md`、`NOTICE`、`docs/PRIVACY_AND_LICENSES.md`、`docs/MODEL_LICENSES.md`
+   - 特别检查 **GPL / AGPL** 传染性许可组件与 **P2P / 网络外发 / 公网 IP 暴露**等隐私披露是否如实写明
+4. **Manifest 与安全检查**
+   - 确保 `app/src/main/AndroidManifest.xml` 无临时测试/调试 `Activity`（尤其是 `android:exported="true"`）
+   - 外部链接/入口功能需核对是否受 `-PplayStore=true`（`BuildConfig.ENABLE_*`）合规开关约束
+5. **5 国语言与措辞检查**
+   - 新增或修改的用户可见文案必须同步 `values/`、`values-en/`、`values-ja/`、`values-ko/`、`values-zh-rTW/`，避免硬编码中文
+   - 检查是否存在过时、误导或敏感旧标签残留
+6. **文档与提交纪律**
+   - 功能变化同步更新 `docs/FEATURES.md`、`docs/ARCHITECTURE.md`
+   - 纯文档提交带 `[skip ci]`，避免重复触发无意义的 APK 构建
+   - 正式发版推送 `main` 与对应 `vX.Y.Z` tag，并在完成后确认 GitHub Release 绿灯
+
+---
