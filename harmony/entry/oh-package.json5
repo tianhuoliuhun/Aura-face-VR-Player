@@ -3,5 +3,7 @@
   "version": "0.1.0",
   "description": "Aura Lens HarmonyOS Entry Module",
   "main": "",
-  "dependencies": {}
+  "dependencies": {
+    "libvr_render.so": "file:./src/main/cpp/types/libvr_render"
+  }
 }

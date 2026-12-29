@@ -1,5 +1,6 @@
 import { media } from '@kit.MediaKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import vrRender from 'libvr_render.so';
 import {
   ACCENT_COLOR,
   BG_DARK,
@@ -55,6 +56,33 @@ struct Index {
   aboutToDisappear(): void {
     this.clearHideTimer();
     this.releasePlayer();
+  }
+
+  private lastPanX: number = 0;
+  private lastPanY: number = 0;
+
+  private projModeToInt(m: ProjectionMode): number {
+    if (m === 'VR360') { return 1; }
+    if (m === 'VR180') { return 2; }
+    if (m === 'EAC') { return 3; }
+    if (m === 'Fisheye') { return 4; }
+    return 0;
+  }
+
+  private stereoModeToInt(m: StereoMode): number {
+    if (m === 'SBS') { return 1; }
+    if (m === 'TAB') { return 2; }
+    return 0;
+  }
+
+  private syncVrParams(): void {
+    try {
+      vrRender.setProjectionMode(this.projModeToInt(this.projectionMode));
+      vrRender.setStereoMode(this.stereoModeToInt(this.stereoMode));
+      vrRender.setSwapEyes(this.swapEyes);
+    } catch {
+      // Ignore if native library not loaded in preview
+    }
   }
 
   private openBrowser(): void {
@@ -137,6 +165,7 @@ struct Index {
     const detected = autoDetectVrFromName(`${title} ${clean}`);
     this.projectionMode = detected.projection;
     this.stereoMode = detected.stereo;
+    this.syncVrParams();
     this.sourceTitle = title;
     this.hasMedia = true;
     this.positionMs = 0;
@@ -162,8 +191,17 @@ struct Index {
       this.avPlayer = player;
       player.on('stateChange', async (state: string) => {
         if (state === 'initialized') {
-          if (this.surfaceId.length > 0) {
-            player.surfaceId = this.surfaceId;
+          let targetSurface = '';
+          try {
+            targetSurface = vrRender.getVideoSurfaceId();
+          } catch {
+            targetSurface = '';
+          }
+          if (targetSurface.length === 0) {
+            targetSurface = this.surfaceId;
+          }
+          if (targetSurface.length > 0) {
+            player.surfaceId = targetSurface;
           }
           await player.prepare();
         } else if (state === 'prepared') {
@@ -240,10 +278,11 @@ struct Index {
   build() {
     Navigation(this.pathStack) {
       Stack({ alignContent: Alignment.Center }) {
-        // Main Video / VR OpenGL ES3 XComponent Surface
+        // Main Video / VR OpenGL ES 3.0 XComponent Surface (libvr_render.so)
         XComponent({
           id: 'vrSurface',
           type: XComponentType.SURFACE,
+          libraryname: 'vr_render',
           controller: this.xComponentController
         })
           .width('100%')
@@ -251,7 +290,28 @@ struct Index {
           .visibility(this.hasMedia ? Visibility.Visible : Visibility.Hidden)
           .onLoad(() => {
             this.surfaceId = this.xComponentController.getXComponentSurfaceId();
+            this.syncVrParams();
           })
+          .gesture(
+            PanGesture()
+              .onActionStart(() => {
+                this.lastPanX = 0;
+                this.lastPanY = 0;
+              })
+              .onActionUpdate((event: GestureEvent) => {
+                if (this.projectionMode !== '2D') {
+                  const dx = event.offsetX - this.lastPanX;
+                  const dy = event.offsetY - this.lastPanY;
+                  this.lastPanX = event.offsetX;
+                  this.lastPanY = event.offsetY;
+                  try {
+                    vrRender.pan(dx * 0.25, -dy * 0.25);
+                  } catch {
+                    // Ignore
+                  }
+                }
+              })
+          )
           .onClick(() => this.wakeChrome())
 
         // Home Empty State
@@ -436,7 +496,10 @@ struct Index {
                     .margin({ right: 6, bottom: 6 })
                     .fontColor(this.projectionMode === m ? '#081016' : '#DCE4EF')
                     .backgroundColor(this.projectionMode === m ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                    .onClick(() => { this.projectionMode = m as ProjectionMode; })
+                    .onClick(() => {
+                      this.projectionMode = m as ProjectionMode;
+                      this.syncVrParams();
+                    })
                 })
               }
               Text('立体格式').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
@@ -448,7 +511,10 @@ struct Index {
                     .fontSize(11)
                     .fontColor(this.stereoMode === s ? '#081016' : '#DCE4EF')
                     .backgroundColor(this.stereoMode === s ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                    .onClick(() => { this.stereoMode = s as StereoMode; })
+                    .onClick(() => {
+                      this.stereoMode = s as StereoMode;
+                      this.syncVrParams();
+                    })
                 })
               }.width('100%')
               if (this.stereoMode !== 'MONO') {
@@ -459,14 +525,20 @@ struct Index {
                     .fontSize(11)
                     .fontColor(!this.swapEyes ? '#081016' : '#DCE4EF')
                     .backgroundColor(!this.swapEyes ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                    .onClick(() => { this.swapEyes = false; })
+                    .onClick(() => {
+                      this.swapEyes = false;
+                      this.syncVrParams();
+                    })
                   Button('右眼')
                     .layoutWeight(1)
                     .height(30)
                     .fontSize(11)
                     .fontColor(this.swapEyes ? '#081016' : '#DCE4EF')
                     .backgroundColor(this.swapEyes ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                    .onClick(() => { this.swapEyes = true; })
+                    .onClick(() => {
+                      this.swapEyes = true;
+                      this.syncVrParams();
+                    })
                 }.width('100%')
               }
             } else if (this.activeTab === 'subtitle') {

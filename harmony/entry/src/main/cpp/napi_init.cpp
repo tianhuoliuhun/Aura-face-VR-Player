@@ -1,0 +1,150 @@
+#include "vr_renderer.h"
+
+#include <ace/xcomponent/native_interface_xcomponent.h>
+#include <hilog/log.h>
+#include <napi/native_api.h>
+
+#undef LOG_DOMAIN
+#undef LOG_TAG
+#define LOG_DOMAIN 0x0000
+#define LOG_TAG "AuraLensNAPI"
+
+namespace {
+
+void OnSurfaceCreatedCB(OH_NativeXComponent* component, void* window) {
+    uint64_t width = 0, height = 0;
+    OH_NativeXComponent_GetXComponentSize(component, window, &width, &height);
+    VrRenderer::Instance().OnSurfaceCreated(static_cast<OHNativeWindow*>(window), width, height);
+}
+
+void OnSurfaceChangedCB(OH_NativeXComponent* component, void* window) {
+    uint64_t width = 0, height = 0;
+    OH_NativeXComponent_GetXComponentSize(component, window, &width, &height);
+    VrRenderer::Instance().OnSurfaceChanged(width, height);
+}
+
+void OnSurfaceDestroyedCB(OH_NativeXComponent*, void*) {
+    VrRenderer::Instance().OnSurfaceDestroyed();
+}
+
+void DispatchTouchEventCB(OH_NativeXComponent*, void*) {}
+
+napi_value SetProjectionMode(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    int32_t mode = 0;
+    if (argc >= 1) napi_get_value_int32(env, args[0], &mode);
+    VrRenderer::Instance().SetProjectionMode(mode);
+    return nullptr;
+}
+
+napi_value SetStereoMode(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    int32_t mode = 0;
+    if (argc >= 1) napi_get_value_int32(env, args[0], &mode);
+    VrRenderer::Instance().SetStereoMode(mode);
+    return nullptr;
+}
+
+napi_value SetSwapEyes(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    bool swap = false;
+    if (argc >= 1) napi_get_value_bool(env, args[0], &swap);
+    VrRenderer::Instance().SetSwapEyes(swap);
+    return nullptr;
+}
+
+napi_value SetView(napi_env env, napi_callback_info info) {
+    size_t argc = 3;
+    napi_value args[3]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    double yaw = 0, pitch = 0, fov = 90;
+    if (argc >= 1) napi_get_value_double(env, args[0], &yaw);
+    if (argc >= 2) napi_get_value_double(env, args[1], &pitch);
+    if (argc >= 3) napi_get_value_double(env, args[2], &fov);
+    VrRenderer::Instance().SetView(static_cast<float>(yaw), static_cast<float>(pitch), static_cast<float>(fov));
+    return nullptr;
+}
+
+napi_value Pan(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    double dx = 0, dy = 0;
+    if (argc >= 1) napi_get_value_double(env, args[0], &dx);
+    if (argc >= 2) napi_get_value_double(env, args[1], &dy);
+    VrRenderer::Instance().Pan(static_cast<float>(dx), static_cast<float>(dy));
+    return nullptr;
+}
+
+napi_value ResetView(napi_env, napi_callback_info) {
+    VrRenderer::Instance().ResetView();
+    return nullptr;
+}
+
+napi_value GetVideoSurfaceId(napi_env env, napi_callback_info) {
+    const std::string id = VrRenderer::Instance().GetVideoSurfaceId();
+    napi_value out = nullptr;
+    napi_create_string_utf8(env, id.c_str(), id.size(), &out);
+    return out;
+}
+
+napi_value RenderFrame(napi_env, napi_callback_info) {
+    VrRenderer::Instance().RenderFrame();
+    return nullptr;
+}
+
+static OH_NativeXComponent_Callback g_xcCallback = {
+    .OnSurfaceCreated = OnSurfaceCreatedCB,
+    .OnSurfaceChanged = OnSurfaceChangedCB,
+    .OnSurfaceDestroyed = OnSurfaceDestroyedCB,
+    .DispatchTouchEvent = DispatchTouchEventCB
+};
+
+} // namespace
+
+EXTERN_C_START
+static napi_value Init(napi_env env, napi_value exports) {
+    napi_property_descriptor desc[] = {
+        { "setProjectionMode", nullptr, SetProjectionMode, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "setStereoMode", nullptr, SetStereoMode, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "setSwapEyes", nullptr, SetSwapEyes, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "setView", nullptr, SetView, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "pan", nullptr, Pan, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "resetView", nullptr, ResetView, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "getVideoSurfaceId", nullptr, GetVideoSurfaceId, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "renderFrame", nullptr, RenderFrame, nullptr, nullptr, nullptr, napi_default, nullptr },
+    };
+    napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
+
+    // Attach callbacks automatically when loaded by XComponent({ libraryname: 'vr_render' })
+    napi_value exportInstance = nullptr;
+    if (napi_get_named_property(env, exports, OH_NATIVE_XCOMPONENT_OBJ, &exportInstance) == napi_ok) {
+        OH_NativeXComponent* nativeXComponent = nullptr;
+        if (napi_unwrap(env, exportInstance, reinterpret_cast<void**>(&nativeXComponent)) == napi_ok && nativeXComponent) {
+            OH_NativeXComponent_RegisterCallback(nativeXComponent, &g_xcCallback);
+            OH_LOG_INFO(LOG_APP, "Registered XComponent callbacks for AuraLens VR renderer");
+        }
+    }
+    return exports;
+}
+EXTERN_C_END
+
+static napi_module g_vrModule = {
+    .nm_version = 1,
+    .nm_flags = 0,
+    .nm_filename = nullptr,
+    .nm_register_func = Init,
+    .nm_modname = "vr_render",
+    .nm_priv = nullptr,
+    .reserved = { 0 },
+};
+
+extern "C" __attribute__((constructor)) void RegisterVrRenderModule(void) {
+    napi_module_register(&g_vrModule);
+}

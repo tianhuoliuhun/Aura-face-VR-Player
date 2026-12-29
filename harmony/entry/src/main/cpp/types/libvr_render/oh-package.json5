@@ -1,0 +1,6 @@
+{
+  "name": "libvr_render.so",
+  "types": "./index.d.ts",
+  "version": "0.1.0",
+  "description": "Aura Lens HarmonyOS OpenGL ES 3.0 VR shader renderer NAPI"
+}

@@ -1,0 +1,407 @@
+#include "vr_renderer.h"
+
+#include <GLES2/gl2ext.h>
+#include <hilog/log.h>
+#include <algorithm>
+#include <cmath>
+
+#undef LOG_DOMAIN
+#undef LOG_TAG
+#define LOG_DOMAIN 0x0000
+#define LOG_TAG "AuraLensVR"
+
+namespace {
+
+constexpr const char* kVertSrc = R"(#version 300 es
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
+void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)";
+
+// Same VR projection math as Android & Windows MpvVrItem (GLSL ES 3.00)
+constexpr const char* kFragSrc = R"(#version 300 es
+#extension GL_OES_EGL_image_external_essl3 : require
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform samplerExternalOES uTex;
+uniform int uHasFrame;
+uniform int uProjMode;     // 0=2D, 1=VR360, 2=VR180, 3=EAC, 4=Fisheye
+uniform int uStereoMode;   // 0=MONO, 1=SBS, 2=TAB
+uniform int uSwapEyes;     // 0/1
+uniform float uAspect;     // viewport w/h
+uniform float uFovDeg;     // 45..140
+uniform float uYawRad;
+uniform float uPitchRad;
+
+const float PI = 3.14159265359;
+
+vec2 applyStereoCrop(vec2 uv) {
+    if (uStereoMode == 1) { // SBS
+        float ox = (uSwapEyes == 1) ? 0.5 : 0.0;
+        return vec2(ox + clamp(uv.x, 0.001, 0.999) * 0.5, clamp(uv.y, 0.001, 0.999));
+    } else if (uStereoMode == 2) { // TAB
+        float oy = (uSwapEyes == 1) ? 0.0 : 0.5;
+        return vec2(clamp(uv.x, 0.001, 0.999), oy + clamp(uv.y, 0.001, 0.999) * 0.5);
+    }
+    return clamp(uv, 0.001, 0.999);
+}
+
+vec3 rotateView(vec3 d, float yaw, float pitch) {
+    float cp = cos(pitch), sp = sin(pitch);
+    vec3 p = vec3(d.x, d.y * cp - d.z * sp, d.y * sp + d.z * cp);
+    float cy = cos(yaw), sy = sin(yaw);
+    return vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
+}
+
+vec2 dirToEquirect(vec3 d) {
+    float lon = atan(d.x, -d.z);
+    float lat = asin(clamp(d.y, -1.0, 1.0));
+    return vec2(lon / (2.0 * PI) + 0.5, lat / PI + 0.5);
+}
+
+vec2 dirToEac(vec3 d) {
+    vec3 a = abs(d);
+    float u = 0.0, v = 0.0, col = 0.0, row = 0.0;
+    if (a.z >= a.x && a.z >= a.y) {
+        if (d.z < 0.0) { u = d.x / a.z; v = d.y / a.z; col = 1.0; row = 1.0; }
+        else           { u = -d.x / a.z; v = d.y / a.z; col = 2.0; row = 0.0; }
+    } else if (a.x >= a.y) {
+        if (d.x < 0.0) { u = -d.z / a.x; v = d.y / a.x; col = 0.0; row = 1.0; }
+        else           { u = d.z / a.x; v = d.y / a.x; col = 2.0; row = 1.0; }
+    } else {
+        if (d.y > 0.0) { u = d.x / a.y; v = -d.z / a.y; col = 1.0; row = 0.0; }
+        else           { u = d.x / a.y; v = d.z / a.y; col = 0.0; row = 0.0; }
+    }
+    u = atan(u) * (4.0 / PI) * 0.5 + 0.5;
+    v = atan(v) * (4.0 / PI) * 0.5 + 0.5;
+    return vec2((col + u) / 3.0, (row + v) / 2.0);
+}
+
+void main() {
+    vec2 uv;
+    if (uProjMode == 0) {
+        uv = applyStereoCrop(vUv);
+    } else {
+        vec2 ndc = vUv * 2.0 - 1.0;
+        float tanHalf = tan(radians(uFovDeg) * 0.5);
+        vec3 ray = normalize(vec3(ndc.x * uAspect * tanHalf, ndc.y * tanHalf, -1.0));
+        vec3 d = rotateView(ray, uYawRad, uPitchRad);
+        if (uProjMode == 1) {
+            uv = dirToEquirect(d);
+        } else if (uProjMode == 2) {
+            if (d.z > 0.0) {
+                fragColor = vec4(0.02, 0.03, 0.05, 1.0);
+                return;
+            }
+            float lon = atan(d.x, -d.z);
+            float lat = asin(clamp(d.y, -1.0, 1.0));
+            uv = vec2(lon / PI + 0.5, lat / PI + 0.5);
+        } else if (uProjMode == 3) {
+            uv = dirToEac(d);
+        } else {
+            float theta = acos(clamp(-d.z, -1.0, 1.0));
+            float r = theta / (PI * 0.5) * 0.5;
+            if (r > 0.5) {
+                fragColor = vec4(0.02, 0.03, 0.05, 1.0);
+                return;
+            }
+            float phi = atan(d.y, d.x);
+            uv = vec2(0.5 + r * cos(phi), 0.5 + r * sin(phi));
+        }
+        uv = applyStereoCrop(uv);
+    }
+
+    if (uHasFrame == 1) {
+        fragColor = texture(uTex, uv);
+    } else {
+        // Subtle dark spherical grid before first decoded video frame arrives
+        float gx = smoothstep(0.96, 1.0, abs(cos(uv.x * PI * 12.0)));
+        float gy = smoothstep(0.96, 1.0, abs(cos(uv.y * PI * 6.0)));
+        float g = max(gx, gy) * 0.16;
+        fragColor = vec4(0.03 + g * 0.25, 0.04 + g * 0.85, 0.07 + g * 0.90, 1.0);
+    }
+}
+)";
+
+constexpr float kQuadVerts[] = {
+    -1.0f, -1.0f,
+     1.0f, -1.0f,
+    -1.0f,  1.0f,
+     1.0f,  1.0f
+};
+
+constexpr float kDegToRad = 3.14159265359f / 180.0f;
+
+} // namespace
+
+VrRenderer& VrRenderer::Instance() {
+    static VrRenderer inst;
+    return inst;
+}
+
+VrRenderer::~VrRenderer() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    DestroyEgl();
+}
+
+void VrRenderer::OnSurfaceCreated(OHNativeWindow* window, uint64_t width, uint64_t height) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_window = window;
+    m_width = width;
+    m_height = height;
+    if (InitEgl(window) && InitShaders()) {
+        InitNativeImage();
+        DrawLocked();
+    }
+}
+
+void VrRenderer::OnSurfaceChanged(uint64_t width, uint64_t height) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_width = width;
+    m_height = height;
+    DrawLocked();
+}
+
+void VrRenderer::OnSurfaceDestroyed() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    DestroyEgl();
+    m_window = nullptr;
+}
+
+bool VrRenderer::InitEgl(OHNativeWindow* window) {
+    DestroyEgl();
+    m_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    if (m_display == EGL_NO_DISPLAY) {
+        OH_LOG_ERROR(LOG_APP, "eglGetDisplay failed");
+        return false;
+    }
+    if (!eglInitialize(m_display, nullptr, nullptr)) {
+        OH_LOG_ERROR(LOG_APP, "eglInitialize failed");
+        return false;
+    }
+    const EGLint attribs[] = {
+        EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+        EGL_RED_SIZE, 8,
+        EGL_GREEN_SIZE, 8,
+        EGL_BLUE_SIZE, 8,
+        EGL_ALPHA_SIZE, 8,
+        EGL_NONE
+    };
+    EGLConfig config = nullptr;
+    EGLint numConfigs = 0;
+    if (!eglChooseConfig(m_display, attribs, &config, 1, &numConfigs) || numConfigs < 1) {
+        OH_LOG_ERROR(LOG_APP, "eglChooseConfig failed");
+        return false;
+    }
+    const EGLint ctxAttribs[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
+    m_context = eglCreateContext(m_display, config, EGL_NO_CONTEXT, ctxAttribs);
+    if (m_context == EGL_NO_CONTEXT) {
+        OH_LOG_ERROR(LOG_APP, "eglCreateContext failed");
+        return false;
+    }
+    m_surface = eglCreateWindowSurface(m_display, config, reinterpret_cast<EGLNativeWindowType>(window), nullptr);
+    if (m_surface == EGL_NO_SURFACE) {
+        OH_LOG_ERROR(LOG_APP, "eglCreateWindowSurface failed");
+        return false;
+    }
+    if (!eglMakeCurrent(m_display, m_surface, m_surface, m_context)) {
+        OH_LOG_ERROR(LOG_APP, "eglMakeCurrent failed");
+        return false;
+    }
+    OH_LOG_INFO(LOG_APP, "EGL/GLES3 initialized %{public}llux%{public}llu",
+                static_cast<unsigned long long>(m_width), static_cast<unsigned long long>(m_height));
+    return true;
+}
+
+void VrRenderer::DestroyEgl() {
+    if (m_nativeImage) {
+        OH_NativeImage_Destroy(&m_nativeImage);
+        m_nativeImage = nullptr;
+    }
+    m_videoSurfaceId.clear();
+    m_hasVideoFrame = false;
+
+    if (m_display != EGL_NO_DISPLAY) {
+        eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (m_program) { glDeleteProgram(m_program); m_program = 0; }
+        if (m_vbo) { glDeleteBuffers(1, &m_vbo); m_vbo = 0; }
+        if (m_vao) { glDeleteVertexArrays(1, &m_vao); m_vao = 0; }
+        if (m_videoTex) { glDeleteTextures(1, &m_videoTex); m_videoTex = 0; }
+        if (m_surface != EGL_NO_SURFACE) { eglDestroySurface(m_display, m_surface); m_surface = EGL_NO_SURFACE; }
+        if (m_context != EGL_NO_CONTEXT) { eglDestroyContext(m_display, m_context); m_context = EGL_NO_CONTEXT; }
+        eglTerminate(m_display);
+        m_display = EGL_NO_DISPLAY;
+    }
+}
+
+GLuint VrRenderer::CompileShader(GLenum type, const char* src) {
+    GLuint s = glCreateShader(type);
+    glShaderSource(s, 1, &src, nullptr);
+    glCompileShader(s);
+    GLint ok = 0;
+    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char buf[512] = {0};
+        glGetShaderInfoLog(s, sizeof(buf) - 1, nullptr, buf);
+        OH_LOG_ERROR(LOG_APP, "Shader compile failed: %{public}s", buf);
+        glDeleteShader(s);
+        return 0;
+    }
+    return s;
+}
+
+bool VrRenderer::InitShaders() {
+    GLuint vs = CompileShader(GL_VERTEX_SHADER, kVertSrc);
+    GLuint fs = CompileShader(GL_FRAGMENT_SHADER, kFragSrc);
+    if (!vs || !fs) return false;
+    m_program = glCreateProgram();
+    glAttachShader(m_program, vs);
+    glAttachShader(m_program, fs);
+    glLinkProgram(m_program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    GLint ok = 0;
+    glGetProgramiv(m_program, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char buf[512] = {0};
+        glGetProgramInfoLog(m_program, sizeof(buf) - 1, nullptr, buf);
+        OH_LOG_ERROR(LOG_APP, "Program link failed: %{public}s", buf);
+        return false;
+    }
+
+    glGenVertexArrays(1, &m_vao);
+    glBindVertexArray(m_vao);
+    glGenBuffers(1, &m_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(kQuadVerts), kQuadVerts, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
+    glBindVertexArray(0);
+
+    glGenTextures(1, &m_videoTex);
+    glBindTexture(GL_TEXTURE_EXTERNAL_OES, m_videoTex);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return true;
+}
+
+bool VrRenderer::InitNativeImage() {
+    m_nativeImage = OH_NativeImage_Create(m_videoTex, GL_TEXTURE_EXTERNAL_OES);
+    if (!m_nativeImage) {
+        OH_LOG_ERROR(LOG_APP, "OH_NativeImage_Create failed");
+        return false;
+    }
+    uint64_t surfaceId = 0;
+    if (OH_NativeImage_GetSurfaceId(m_nativeImage, &surfaceId) == 0) {
+        m_videoSurfaceId = std::to_string(surfaceId);
+        OH_LOG_INFO(LOG_APP, "OH_NativeImage surfaceId=%{public}s", m_videoSurfaceId.c_str());
+    }
+    OH_OnFrameAvailableListener listener{};
+    listener.context = this;
+    listener.onFrameAvailable = &VrRenderer::OnFrameAvailable;
+    OH_NativeImage_SetOnFrameAvailableListener(m_nativeImage, listener);
+    return true;
+}
+
+void VrRenderer::OnFrameAvailable(void* context) {
+    auto* self = static_cast<VrRenderer*>(context);
+    if (!self) return;
+    std::lock_guard<std::mutex> lock(self->m_mutex);
+    self->m_hasVideoFrame = true;
+    self->DrawLocked();
+}
+
+void VrRenderer::SetProjectionMode(int mode) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_projMode = std::clamp(mode, 0, 4);
+    DrawLocked();
+}
+
+void VrRenderer::SetStereoMode(int mode) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_stereoMode = std::clamp(mode, 0, 2);
+    DrawLocked();
+}
+
+void VrRenderer::SetSwapEyes(bool swap) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_swapEyes = swap ? 1 : 0;
+    DrawLocked();
+}
+
+void VrRenderer::SetView(float yawDeg, float pitchDeg, float fovDeg) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_yawDeg = yawDeg;
+    m_pitchDeg = std::clamp(pitchDeg, -85.0f, 85.0f);
+    m_fovDeg = std::clamp(fovDeg, 45.0f, 140.0f);
+    DrawLocked();
+}
+
+void VrRenderer::Pan(float deltaYawDeg, float deltaPitchDeg) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_yawDeg += deltaYawDeg;
+    m_pitchDeg = std::clamp(m_pitchDeg + deltaPitchDeg, -85.0f, 85.0f);
+    DrawLocked();
+}
+
+void VrRenderer::ResetView() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_yawDeg = 0.0f;
+    m_pitchDeg = 0.0f;
+    m_fovDeg = 90.0f;
+    DrawLocked();
+}
+
+std::string VrRenderer::GetVideoSurfaceId() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_videoSurfaceId;
+}
+
+void VrRenderer::RenderFrame() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    DrawLocked();
+}
+
+void VrRenderer::DrawLocked() {
+    if (m_display == EGL_NO_DISPLAY || m_surface == EGL_NO_SURFACE || m_context == EGL_NO_CONTEXT || !m_program) {
+        return;
+    }
+    if (!eglMakeCurrent(m_display, m_surface, m_surface, m_context)) {
+        return;
+    }
+    if (m_nativeImage && m_hasVideoFrame) {
+        OH_NativeImage_UpdateSurfaceImage(m_nativeImage);
+    }
+
+    const GLsizei w = static_cast<GLsizei>(m_width > 0 ? m_width : 1);
+    const GLsizei h = static_cast<GLsizei>(m_height > 0 ? m_height : 1);
+    glViewport(0, 0, w, h);
+    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    glUseProgram(m_program);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_EXTERNAL_OES, m_videoTex);
+    glUniform1i(glGetUniformLocation(m_program, "uTex"), 0);
+    glUniform1i(glGetUniformLocation(m_program, "uHasFrame"), m_hasVideoFrame ? 1 : 0);
+    glUniform1i(glGetUniformLocation(m_program, "uProjMode"), m_projMode);
+    glUniform1i(glGetUniformLocation(m_program, "uStereoMode"), m_stereoMode);
+    glUniform1i(glGetUniformLocation(m_program, "uSwapEyes"), m_swapEyes);
+    glUniform1f(glGetUniformLocation(m_program, "uAspect"), static_cast<float>(w) / static_cast<float>(h));
+    glUniform1f(glGetUniformLocation(m_program, "uFovDeg"), m_fovDeg);
+    glUniform1f(glGetUniformLocation(m_program, "uYawRad"), m_yawDeg * kDegToRad);
+    glUniform1f(glGetUniformLocation(m_program, "uPitchRad"), m_pitchDeg * kDegToRad);
+
+    glBindVertexArray(m_vao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glBindVertexArray(0);
+    eglSwapBuffers(m_display, m_surface);
+}
