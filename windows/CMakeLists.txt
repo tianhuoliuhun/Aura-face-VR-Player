@@ -9,6 +9,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Core
     Gui
     Widgets
+    Network
     OpenGL
     Qml
     Quick
@@ -26,6 +27,8 @@ qt_add_executable(AuraLensWindows
     src/MpvVrItem.cpp
     src/TinyAsrEngine.h
     src/TinyAsrEngine.cpp
+    src/SubtitleTranslator.h
+    src/SubtitleTranslator.cpp
 )
 
 qt_add_qml_module(AuraLensWindows
@@ -43,6 +46,7 @@ target_link_libraries(AuraLensWindows PRIVATE
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
+    Qt6::Network
     Qt6::OpenGL
     Qt6::Qml
     Qt6::Quick

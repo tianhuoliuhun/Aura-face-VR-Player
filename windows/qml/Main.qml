@@ -59,12 +59,14 @@ ApplicationWindow {
         function onSourceChanged() {
             if (playerCtrl.hasMedia) {
                 mpvItem.load(playerCtrl.mediaSource)
+                translator.clear()
                 if (playerCtrl.aiSubEnabled) {
                     tinyAsr.startForMedia(playerCtrl.mediaSource.toString(), playerCtrl.asrPack, playerCtrl.autoLangRoute)
                 }
                 win.wakeChrome()
             } else {
                 tinyAsr.stop()
+                translator.clear()
                 mpvItem.stop()
             }
         }
@@ -74,6 +76,13 @@ ApplicationWindow {
             } else if (playerCtrl.hasMedia && !tinyAsr.running) {
                 tinyAsr.startForMedia(playerCtrl.mediaSource.toString(), playerCtrl.asrPack, playerCtrl.autoLangRoute)
             }
+        }
+    }
+
+    Connections {
+        target: tinyAsr
+        function onSubtitleChanged() {
+            translator.translateText(tinyAsr.currentSubtitle)
         }
     }
 
@@ -326,29 +335,50 @@ ApplicationWindow {
             }
         }
 
-        // Live AI Subtitle Overlay
+        // Live Bilingual AI Subtitle Overlay
         Rectangle {
             id: subOverlay
-            visible: playerCtrl.hasMedia && playerCtrl.aiSubEnabled && tinyAsr.currentSubtitle.length > 0
+            readonly property bool showOrig: tinyAsr.currentSubtitle.length > 0 && translator.displayMode !== "translated"
+            readonly property bool showTrans: translator.enabled && translator.currentTranslation.length > 0
+                                              && translator.displayMode !== "original"
+                                              && translator.currentTranslation !== tinyAsr.currentSubtitle
+            visible: playerCtrl.hasMedia && playerCtrl.aiSubEnabled && (showOrig || showTrans)
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: bottomDock.opacity > 0.05 ? bottomDock.top : parent.bottom
             anchors.bottomMargin: bottomDock.opacity > 0.05 ? 16 : 36
-            width: Math.min(parent.width - 120, Math.max(100, subText.implicitWidth + 32))
-            height: subText.contentHeight + 16
+            width: Math.min(parent.width - 120, Math.max(120, subCol.implicitWidth + 32))
+            height: subCol.implicitHeight + 16
             radius: 10
-            color: Qt.rgba(0.03, 0.04, 0.06, 0.72)
+            color: Qt.rgba(0.03, 0.04, 0.06, 0.76)
             border.width: 1
             border.color: Qt.rgba(1, 1, 1, 0.10)
-            Text {
-                id: subText
+
+            Column {
+                id: subCol
                 anchors.centerIn: parent
-                width: Math.min(subOverlay.parent.width - 152, implicitWidth)
-                text: tinyAsr.currentSubtitle
-                color: "#F6FAFF"
-                font.pixelSize: 22
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
+                spacing: 4
+                Text {
+                    visible: subOverlay.showOrig
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(subOverlay.parent.width - 152, implicitWidth)
+                    text: tinyAsr.currentSubtitle
+                    color: "#F6FAFF"
+                    font.pixelSize: 20
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    visible: subOverlay.showTrans
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(subOverlay.parent.width - 152, implicitWidth)
+                    text: translator.currentTranslation
+                    color: win.accent
+                    font.pixelSize: 18
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                }
             }
         }
 

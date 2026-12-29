@@ -10,6 +10,7 @@
 
 #include "MpvVrItem.h"
 #include "PlayerController.h"
+#include "SubtitleTranslator.h"
 #include "TinyAsrEngine.h"
 
 namespace {
@@ -52,10 +53,12 @@ int main(int argc, char* argv[]) {
 
     PlayerController controller;
     TinyAsrEngine tinyAsr;
+    SubtitleTranslator translator;
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("playerCtrl"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("tinyAsr"), &tinyAsr);
+    engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
 
     qInfo() << "Aura Lens Windows started | TinyASR linked:" << tinyAsr.isLinked()
             << "v" << tinyAsr.version();

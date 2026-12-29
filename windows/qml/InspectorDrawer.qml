@@ -239,6 +239,78 @@ GlassPanel {
                         onClicked: tinyAsr.stop()
                     }
                 }
+
+                Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.08) }
+
+                CheckBox {
+                    text: "启用实时双语翻译（Google 免费接口）"
+                    checked: translator.enabled
+                    onToggled: translator.enabled = checked
+                    palette.windowText: "#E5ECF4"
+                }
+                Text { text: "目标语言"; color: "#9AA7BA"; font.pixelSize: 12 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: [
+                            { code: "zh-CN", label: "中文" },
+                            { code: "en", label: "EN" },
+                            { code: "ja", label: "日本語" },
+                            { code: "ko", label: "한국어" }
+                        ]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            height: 28
+                            radius: 8
+                            color: translator.targetLang === modelData.code
+                                   ? drawer.accent : Qt.rgba(1, 1, 1, 0.07)
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                color: translator.targetLang === modelData.code ? "#0B1016" : "#E5ECF4"
+                                font.pixelSize: 11
+                                font.bold: translator.targetLang === modelData.code
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: translator.targetLang = modelData.code
+                            }
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: [
+                            { id: "bilingual", label: "双语" },
+                            { id: "translated", label: "仅译文" },
+                            { id: "original", label: "仅原文" }
+                        ]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            height: 28
+                            radius: 8
+                            color: translator.displayMode === modelData.id
+                                   ? Qt.rgba(0.36, 0.88, 0.90, 0.25) : Qt.rgba(1, 1, 1, 0.07)
+                            border.width: 1
+                            border.color: translator.displayMode === modelData.id ? drawer.accent : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                color: translator.displayMode === modelData.id ? drawer.accent : "#E5ECF4"
+                                font.pixelSize: 11
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: translator.displayMode = modelData.id
+                            }
+                        }
+                    }
+                }
                 Item { Layout.fillHeight: true }
             }
 
