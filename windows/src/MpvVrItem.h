@@ -54,6 +54,10 @@ public:
 
     Q_INVOKABLE void load(const QUrl& url);
     Q_INVOKABLE void loadRaw(const QString& pathOrUrl);
+    Q_INVOKABLE void loadWithHeaders(const QString& url,
+                                     const QString& referer,
+                                     const QString& cookie,
+                                     const QString& userAgent);
     Q_INVOKABLE void play();
     Q_INVOKABLE void pause();
     Q_INVOKABLE void togglePlayPause();

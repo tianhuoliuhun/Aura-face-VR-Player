@@ -34,6 +34,8 @@ qt_add_executable(AuraLensWindows
     src/AnalyticsProbe.cpp
     src/WebVideoSniffer.h
     src/WebVideoSniffer.cpp
+    src/WebBrowserWindow.h
+    src/WebBrowserWindow.cpp
 )
 
 qt_add_qml_module(AuraLensWindows
@@ -61,7 +63,22 @@ target_link_libraries(AuraLensWindows PRIVATE
 )
 
 if(WIN32)
-    target_link_libraries(AuraLensWindows PRIVATE dwmapi opengl32 z)
+    target_link_libraries(AuraLensWindows PRIVATE dwmapi opengl32 ole32 z)
+endif()
+
+# Microsoft Edge WebView2 (Windows native browser engine, ~160 KB loader DLL)
+set(WEBVIEW2_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/webview2/build/native")
+if(EXISTS "${WEBVIEW2_ROOT}/include/WebView2.h")
+    target_compile_definitions(AuraLensWindows PRIVATE AURA_HAS_WEBVIEW2=1)
+    target_include_directories(AuraLensWindows PRIVATE "${WEBVIEW2_ROOT}/include")
+    if(EXISTS "${WEBVIEW2_ROOT}/x64/WebView2Loader.dll")
+        add_custom_command(TARGET AuraLensWindows POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${WEBVIEW2_ROOT}/x64/WebView2Loader.dll"
+                "$<TARGET_FILE_DIR:AuraLensWindows>/WebView2Loader.dll"
+        )
+    endif()
+    message(STATUS "WebView2 enabled from ${WEBVIEW2_ROOT}")
 endif()
 
 # libmpv (Windows x86_64)

@@ -657,7 +657,7 @@ GlassPanel {
                         onClicked: {
                             var u = urlInput.text.trim()
                             if (u.indexOf("://") < 0) u = "https://" + u
-                            Qt.openUrlExternally(u)
+                            webBrowser.openUrl(u)
                         }
                     }
                 }

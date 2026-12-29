@@ -213,6 +213,19 @@ ApplicationWindow {
             onPlaybackError: (msg) => playerCtrl.showToast(msg)
         }
 
+        Connections {
+            target: webBrowser
+            function onPlayStreamRequested(streamUrl, pageUrl, cookie, userAgent, title) {
+                playerCtrl.openStreamOrLink(streamUrl)
+                mpvItem.loadWithHeaders(streamUrl, pageUrl, cookie, userAgent)
+                if (title && title.length > 0) {
+                    playerCtrl.showToast("已带浏览器 Cookie 播放：" + title.slice(0, 36))
+                } else {
+                    playerCtrl.showToast("已带浏览器 Cookie 打开视频流")
+                }
+            }
+        }
+
         // Pointer drag for VR pan, wheel for FOV zoom, drop-to-play
         DropArea {
             anchors.fill: parent

@@ -14,6 +14,7 @@
 #include "PlayerController.h"
 #include "SubtitleTranslator.h"
 #include "TinyAsrEngine.h"
+#include "WebBrowserWindow.h"
 #include "WebVideoSniffer.h"
 
 namespace {
@@ -60,6 +61,7 @@ int main(int argc, char* argv[]) {
     SubtitleTranslator translator;
     AnalyticsProbe analytics;
     WebVideoSniffer webSniffer;
+    WebBrowserWindow webBrowser;
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("playerCtrl"), &controller);
@@ -67,6 +69,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
     engine.rootContext()->setContextProperty(QStringLiteral("analytics"), &analytics);
     engine.rootContext()->setContextProperty(QStringLiteral("webSniffer"), &webSniffer);
+    engine.rootContext()->setContextProperty(QStringLiteral("webBrowser"), &webBrowser);
 
     analytics.logEvent(QStringLiteral("app_launch"));
 

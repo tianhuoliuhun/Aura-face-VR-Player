@@ -443,6 +443,58 @@ void MpvVrItem::loadRaw(const QString& pathOrUrl) {
 #endif
 }
 
+void MpvVrItem::loadWithHeaders(const QString& url,
+                                const QString& referer,
+                                const QString& cookie,
+                                const QString& userAgent) {
+#ifdef AURA_HAS_LIBMPV
+    if (!m_mpv) return;
+    auto sanitize = [](const QString& s) {
+        QString c = s;
+        c.remove(QLatin1Char('\r'));
+        c.remove(QLatin1Char('\n'));
+        return c.trimmed();
+    };
+    const QString cleanUa = sanitize(userAgent);
+    const QString cleanRef = sanitize(referer);
+    const QString cleanCk = sanitize(cookie);
+
+    if (!cleanUa.isEmpty()) {
+        const QByteArray ua = cleanUa.toUtf8();
+        mpv_set_property_string(m_mpv, "user-agent", ua.constData());
+    }
+    mpv_set_property_string(m_mpv, "referrer", cleanRef.isEmpty() ? "" : cleanRef.toUtf8().constData());
+
+    // Set http-header-fields via MPV_FORMAT_NODE_ARRAY so commas inside UA/Cookie are preserved verbatim
+    QList<QByteArray> fields;
+    if (!cleanUa.isEmpty()) fields.append((QStringLiteral("User-Agent: ") + cleanUa).toUtf8());
+    if (!cleanRef.isEmpty()) fields.append((QStringLiteral("Referer: ") + cleanRef).toUtf8());
+    if (!cleanCk.isEmpty()) fields.append((QStringLiteral("Cookie: ") + cleanCk).toUtf8());
+
+    QVector<mpv_node> nodes(fields.size());
+    for (int i = 0; i < fields.size(); ++i) {
+        nodes[i].format = MPV_FORMAT_STRING;
+        nodes[i].u.string = const_cast<char*>(fields[i].constData());
+    }
+    mpv_node_list list{};
+    list.num = nodes.size();
+    list.values = nodes.isEmpty() ? nullptr : nodes.data();
+    mpv_node arrNode{};
+    arrNode.format = MPV_FORMAT_NODE_ARRAY;
+    arrNode.u.list = &list;
+    const int rc = mpv_set_property(m_mpv, "http-header-fields", MPV_FORMAT_NODE, &arrNode);
+    qInfo() << "mpv loadWithHeaders rc=" << rc << "fields=" << fields.size()
+            << "hasRef=" << !cleanRef.isEmpty() << "hasCookie=" << !cleanCk.isEmpty();
+
+    loadRaw(url);
+#else
+    Q_UNUSED(referer);
+    Q_UNUSED(cookie);
+    Q_UNUSED(userAgent);
+    loadRaw(url);
+#endif
+}
+
 void MpvVrItem::play() {
 #ifdef AURA_HAS_LIBMPV
     if (!m_mpv) return;
