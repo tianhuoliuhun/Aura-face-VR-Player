@@ -104,6 +104,48 @@ internal object TinyAsrNative {
         }
     }
 
+    data class LidResult(val langCode: String, val probability: Float)
+
+    fun loadLid(
+        lidPath: String,
+        vadPath: String,
+        threads: Int = 2,
+    ): TinyLidHandle? {
+        if (!isAvailable) return null
+        val h = try {
+            nativeLidLoadFile(lidPath, vadPath, threads)
+        } catch (t: Throwable) {
+            Log.w(TAG, "nativeLidLoadFile 异常: ${t.message}")
+            0L
+        }
+        return if (h != 0L) TinyLidHandle(h) else null
+    }
+
+    class TinyLidHandle internal constructor(private var handle: Long) : Closeable {
+        /**
+         * 识别 16kHz 单声道 PCM 的主导语言（内部先跑 Silero VAD 过滤静音/音乐）。
+         * @param candidates 逗号分隔的候选语言码（如 `"zh,ja,en"`）；为空时使用 tinylid 全部 78 语种。
+         */
+        fun detect(pcm16k: FloatArray, count: Int = pcm16k.size, candidates: String = ""): LidResult? {
+            val h = handle
+            if (h == 0L || count <= 0) return null
+            val raw = nativeLidDetect(h, pcm16k, count, candidates) ?: return null
+            val sep = raw.indexOf('|')
+            if (sep <= 0) return null
+            val lang = raw.substring(0, sep).trim()
+            val prob = raw.substring(sep + 1).toFloatOrNull() ?: 0f
+            return if (lang.isNotEmpty()) LidResult(lang, prob) else null
+        }
+
+        override fun close() {
+            val h = handle
+            if (h != 0L) {
+                handle = 0L
+                nativeLidFree(h)
+            }
+        }
+    }
+
     @JvmStatic private external fun nativeVersion(): Int
     @JvmStatic private external fun nativePinToBigCores(): Int
     @JvmStatic private external fun nativeLoadFile(asrPath: String, vadPath: String, threads: Int): Long
@@ -116,4 +158,7 @@ internal object TinyAsrNative {
     @JvmStatic private external fun nativeFileFinish(fileHandle: Long)
     @JvmStatic private external fun nativeFileProgress(fileHandle: Long): Float
     @JvmStatic private external fun nativeFileFree(fileHandle: Long)
+    @JvmStatic private external fun nativeLidLoadFile(lidPath: String, vadPath: String, threads: Int): Long
+    @JvmStatic private external fun nativeLidDetect(lidHandle: Long, pcm: FloatArray, count: Int, candidates: String): String?
+    @JvmStatic private external fun nativeLidFree(lidHandle: Long)
 }

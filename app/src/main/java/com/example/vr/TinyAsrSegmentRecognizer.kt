@@ -5,26 +5,111 @@ import android.util.Log
 import org.json.JSONArray
 
 /**
- * 将 Telegram `TinyASR`（INT4 `.tzf` + Silero VAD）适配为 [RealtimeSubtitleEngine.SegmentRecognizer]。
+ * 将 Telegram `TinyASR`（INT4 `.tzf` + 内置 Silero VAD）适配为
+ * [RealtimeSubtitleEngine.StreamingSegmentRecognizer]：
  *
- * - 构造时会调用 [TinyAsrNative.pinToBigCores] 并在大核上开启多线程（骁龙 8 至尊版默认 2 线程）。
- * - [recognize] 对单段 16kHz mono float PCM 使用 `tinyasr_file_new` + `push` + `finish` + `pollJson`。
+ * - **单一 VAD（方案 1）**：实现 `recognizeWindow()` 直接喂入连续 16kHz PCM，
+ *   让 [RealtimeSubtitleEngine] 彻底跳过外层 `sherpa-onnx` Silero VAD，不再双重切句与 `padTrailingSilence`；
+ * - **自动语言路由（`tinylid`）**：若本地已下载 `tinylid.bin` 且有 ≥2 个语言包，
+ *   首次语音窗口会自动识别主导语种并热切换到对应 TinyASR 包（低置信度/未下载时静默回退当前包）。
  */
 internal class TinyAsrSegmentRecognizer private constructor(
-    private val models: TinyAsrNative.TinyAsrModelsHandle,
-    private val langCode: String,
+    private val appContext: Context,
+    @Volatile private var models: TinyAsrNative.TinyAsrModelsHandle,
+    @Volatile private var activePack: TinyAsrModels.Pack,
+    @Volatile private var langCode: String,
+    private val threads: Int,
     private val beam: Int,
-) : RealtimeSubtitleEngine.SegmentRecognizer {
+    private var autoDetectPending: Boolean,
+) : RealtimeSubtitleEngine.StreamingSegmentRecognizer {
 
     @Volatile private var pinned = false
 
-    override fun recognize(samples: FloatArray): String {
-        if (samples.isEmpty()) return ""
+    private fun ensurePinned() {
         if (!pinned) {
             pinned = true
             runCatching { TinyAsrNative.pinToBigCores() }
         }
-        // 给外层 Silero VAD 切出的短句尾部补 0.25s 静音，确保 TinyASR 内部 VAD 完整 flush 尾字
+    }
+
+    /** 若 `tinylid.bin` 与多个语言包均已就绪，首次调用时自动检测语言并热切换至对应模型包。 */
+    private fun maybeAutoRouteLanguage(samples: FloatArray) {
+        if (!autoDetectPending) return
+        // 至少有 1.5s 音频再检测，避免噪音短片段误判
+        if (samples.size < 24_000) return
+        autoDetectPending = false
+
+        val ready = TinyAsrModels.readyPacks(appContext)
+        if (ready.size < 2 || !TinyAsrModels.isLidReady(appContext)) return
+        val candidates = TinyAsrModels.candidateLangsCsv(appContext)
+        if (candidates.isBlank()) return
+
+        val lidRes = runCatching {
+            TinyAsrNative.loadLid(
+                lidPath = TinyAsrModels.lidFile(appContext).absolutePath,
+                vadPath = TinyAsrModels.vadFile(appContext).absolutePath,
+                threads = threads,
+            )?.use { lid ->
+                lid.detect(samples, samples.size, candidates)
+            }
+        }.getOrNull() ?: return
+
+        Log.i(TAG, "tinylid 检测结果: lang=${lidRes.langCode} prob=${"%.3f".format(lidRes.probability)}")
+        if (lidRes.probability < AUTO_ROUTE_MIN_CONF) return
+
+        val targetPack = TinyAsrModels.findPackForLang(appContext, lidRes.langCode) ?: return
+        if (targetPack.id == activePack.id) return
+
+        val newHandle = TinyAsrNative.loadModels(
+            asrPath = TinyAsrModels.modelFile(appContext, targetPack).absolutePath,
+            vadPath = TinyAsrModels.vadFile(appContext).absolutePath,
+            threads = threads,
+        ) ?: return
+        val newLang = resolveLangCode(lidRes.langCode, newHandle.languages())
+            ?: resolveLangCode(targetPack.langCode, newHandle.languages())
+        if (newLang == null) {
+            newHandle.close()
+            return
+        }
+        val old = models
+        models = newHandle
+        activePack = targetPack
+        langCode = newLang
+        runCatching { old.close() }
+        Log.i(TAG, "tinylid 自动路由切换成功: -> pack=${targetPack.id} lang=$newLang")
+    }
+
+    override fun recognizeWindow(
+        samples: FloatArray,
+        ptsBaseMs: Long,
+        onCues: (List<SubtitleCue>) -> Unit,
+    ) {
+        if (samples.isEmpty()) return
+        ensurePinned()
+        maybeAutoRouteLanguage(samples)
+
+        val currentModels = models
+        val currentLang = langCode
+        val cues = mutableListOf<SubtitleCue>()
+        currentModels.openFileTranscriber(currentLang, beam)?.use { file ->
+            file.push(samples, samples.size)
+            while (true) {
+                val json = file.pollJson() ?: break
+                extractTimedCues(json, ptsBaseMs, cues)
+            }
+            file.finish()
+            while (true) {
+                val json = file.pollJson() ?: break
+                extractTimedCues(json, ptsBaseMs, cues)
+            }
+        }
+        if (cues.isNotEmpty()) onCues(cues)
+    }
+
+    override fun recognize(samples: FloatArray): String {
+        if (samples.isEmpty()) return ""
+        ensurePinned()
+        maybeAutoRouteLanguage(samples)
         val padded = padTrailingSilence(samples)
         return models.openFileTranscriber(langCode, beam)?.use { file ->
             file.push(padded, padded.size)
@@ -48,25 +133,28 @@ internal class TinyAsrSegmentRecognizer private constructor(
 
     companion object {
         private const val TAG = "TinyAsrRecognizer"
-        /** 0.25s @ 16kHz 静音填充，防止双重 Silero VAD 吞掉句尾 */
+        /** 仅保留给单段回退接口 [recognize] 使用；[recognizeWindow] 走单一流式 VAD 无需补静音 */
         internal const val TRAILING_SILENCE_SAMPLES = 4000
+        internal const val AUTO_ROUTE_MIN_CONF = 0.55f
 
         /** 默认 `beam = 1`（greedy，实时短句字幕最快，显著减轻 CPU/转译压力） */
         fun create(
             context: Context,
             pack: TinyAsrModels.Pack,
             beam: Int = 1,
+            enableAutoRoute: Boolean = true,
         ): TinyAsrSegmentRecognizer? {
             if (!TinyAsrModels.isReady(context, pack)) {
                 Log.w(TAG, "TinyASR 模型未就绪: ${pack.id}")
                 return null
             }
+            val appCtx = context.applicationContext
             val bigCores = runCatching { TinyAsrNative.pinToBigCores() }.getOrDefault(0)
             // 仅在成功绑定到同频大核时开多线程；未知/模拟器环境用单线程避免自旋等待抢核空转
             val threads = if (bigCores > 0) bigCores.coerceIn(1, 4) else 1
             val handle = TinyAsrNative.loadModels(
-                asrPath = TinyAsrModels.modelFile(context, pack).absolutePath,
-                vadPath = TinyAsrModels.vadFile(context).absolutePath,
+                asrPath = TinyAsrModels.modelFile(appCtx, pack).absolutePath,
+                vadPath = TinyAsrModels.vadFile(appCtx).absolutePath,
                 threads = threads,
             ) ?: return null
             // TinyASR 要求传入模型内部列出的确切语言码（如 zh-Hans / zh-Hant / ja / yue）
@@ -77,8 +165,9 @@ internal class TinyAsrSegmentRecognizer private constructor(
                 handle.close()
                 return null
             }
-            Log.i(TAG, "TinyASR 就绪: pack=${pack.id} lang=$resolvedLang threads=$threads")
-            return TinyAsrSegmentRecognizer(handle, resolvedLang, beam)
+            val canAuto = enableAutoRoute && TinyAsrModels.isLidReady(appCtx) && TinyAsrModels.readyPacks(appCtx).size >= 2
+            Log.i(TAG, "TinyASR 就绪: pack=${pack.id} lang=$resolvedLang threads=$threads singleVad=true autoRoute=$canAuto")
+            return TinyAsrSegmentRecognizer(appCtx, handle, pack, resolvedLang, threads, beam, canAuto)
         }
 
         internal fun padTrailingSilence(
@@ -101,6 +190,29 @@ internal class TinyAsrSegmentRecognizer private constructor(
         internal fun isCjkLang(lang: String): Boolean {
             val l = lang.lowercase()
             return l.startsWith("zh") || l.startsWith("ja") || l.startsWith("yue")
+        }
+
+        internal fun extractTimedCues(
+            json: String,
+            ptsBaseMs: Long,
+            out: MutableList<SubtitleCue>,
+        ) {
+            val trimmed = json.trim()
+            if (trimmed.isEmpty() || trimmed == "[]") return
+            try {
+                val arr = JSONArray(trimmed)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val text = obj.optString("text", "").trim()
+                    if (text.isEmpty()) continue
+                    val startSec = obj.optDouble("start", 0.0).coerceAtLeast(0.0)
+                    val endSec = obj.optDouble("end", startSec + 1.0).coerceAtLeast(startSec + 0.3)
+                    val startMs = ptsBaseMs + (startSec * 1000.0).toLong()
+                    val endMs = ptsBaseMs + (endSec * 1000.0).toLong()
+                    out.add(SubtitleCue(out.size + 1, startMs, endMs, text))
+                }
+            } catch (_: Exception) {
+            }
         }
 
         internal fun extractTextFromJson(json: String): String {

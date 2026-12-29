@@ -36,6 +36,8 @@ internal object TinyAsrModels {
 
     const val VAD_FILE_NAME = "silero_vad.onnx"
     private const val VAD_GZ_NAME = "silero_vad.onnx.gz"
+    const val LID_FILE_NAME = "tinylid.bin"
+    private const val LID_GZ_NAME = "tinylid.bin.gz"
     const val PARA_FILE_NAME = "tinypar.tpar"
 
     @Volatile private var cancelRequested = false
@@ -110,14 +112,70 @@ internal object TinyAsrModels {
 
     fun dir(context: Context): File = File(context.filesDir, DIR).apply { mkdirs() }
     fun vadFile(context: Context): File = File(dir(context), VAD_FILE_NAME)
+    fun lidFile(context: Context): File = File(dir(context), LID_FILE_NAME)
     fun paraFile(context: Context): File = File(dir(context), PARA_FILE_NAME)
     fun modelFile(context: Context, pack: Pack): File = File(dir(context), pack.localFileName)
 
     fun isVadReady(context: Context): Boolean =
         vadFile(context).let { it.isFile && it.length() >= 1_000_000L && it.canRead() }
 
+    fun isLidReady(context: Context): Boolean =
+        lidFile(context).let { it.isFile && it.length() >= 2_000_000L && it.canRead() }
+
     fun isReady(context: Context, pack: Pack): Boolean =
         isVadReady(context) && modelFile(context, pack).let { it.isFile && it.length() >= pack.minBytes && it.canRead() }
+
+    fun readyPacks(context: Context): List<Pack> = ALL.filter { isReady(context, it) }
+
+    /**
+     * 将 `tinylid` 返回的语言码（如 `"zh-Hans"`, `"ja"`, `"en"`, `"uk"`, `"de"`）映射到已下载的语言包。
+     */
+    fun findPackForLang(context: Context, langCode: String): Pack? {
+        val raw = langCode.trim().lowercase()
+        if (raw.isEmpty()) return null
+        val base = raw.substringBefore('-')
+        val ready = readyPacks(context)
+        if (ready.isEmpty()) return null
+        // 1) 精确或前缀匹配
+        ready.firstOrNull { it.langCode.lowercase() == raw || it.langCode.lowercase() == base }?.let { return it }
+        // 2) 多语种包覆盖表（与 gzName 前缀一致）
+        for (p in ready) {
+            val tokens = p.gzName.removeSuffix(".tzf.gz").split('-')
+            if (tokens.any { it.lowercase() == raw || it.lowercase() == base }) return p
+        }
+        return null
+    }
+
+    /** 构造给 `tinylid_detect` 的逗号分隔候选语言列表（仅涵盖本地已下载的语言包）。 */
+    fun candidateLangsCsv(context: Context): String {
+        val set = LinkedHashSet<String>()
+        for (p in readyPacks(context)) {
+            for (tok in p.gzName.removeSuffix(".tzf.gz").split('-')) {
+                val clean = tok.trim().lowercase()
+                if (clean.isNotEmpty()) set.add(clean)
+            }
+        }
+        return set.joinToString(",")
+    }
+
+    suspend fun ensureLid(
+        context: Context,
+        onProgress: (Int, Float) -> Unit = { _, _ -> },
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!isVadReady(context)) {
+            val okVad = downloadResumeAndGunzip(VAD_GZ_NAME, vadFile(context)) { p, mbps ->
+                onProgress((p * 0.3f).toInt(), mbps)
+            }
+            if (!okVad) return@withContext false
+        }
+        if (isLidReady(context)) {
+            onProgress(100, 0f)
+            return@withContext true
+        }
+        downloadResumeAndGunzip(LID_GZ_NAME, lidFile(context)) { p, mbps ->
+            onProgress(30 + (p * 0.7f).toInt(), mbps)
+        }
+    }
 
     fun activePackId(context: Context): String? =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_ACTIVE_PACK, null)

@@ -2,8 +2,10 @@
 #include <android/log.h>
 #include <sched.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "tinyasr.h"
 #include "tinylid.h"
@@ -11,6 +13,25 @@
 namespace {
 
 constexpr const char* kTag = "TinyAsrJni";
+
+static bool readAllBytes(const char* path, std::vector<uint8_t>& out) {
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return false;
+    if (std::fseek(f, 0, SEEK_END) != 0) {
+        std::fclose(f);
+        return false;
+    }
+    long sz = std::ftell(f);
+    if (sz <= 0 || sz > 64L * 1024L * 1024L) {
+        std::fclose(f);
+        return false;
+    }
+    std::rewind(f);
+    out.resize(static_cast<size_t>(sz));
+    size_t got = std::fread(out.data(), 1, out.size(), f);
+    std::fclose(f);
+    return got == out.size();
+}
 
 static int pinToBigCores() {
     int cap[CPU_SETSIZE];
@@ -158,4 +179,76 @@ Java_com_example_vr_TinyAsrNative_nativeFileProgress(JNIEnv*, jclass, jlong file
 extern "C" JNIEXPORT void JNICALL
 Java_com_example_vr_TinyAsrNative_nativeFileFree(JNIEnv*, jclass, jlong fileHandle) {
     if (fileHandle) tinyasr_file_free(reinterpret_cast<tinyasr_file*>(fileHandle));
+}
+
+// --- Language identification (tinylid: ~4 MiB 4-bit Whisper-tiny encoder + Silero VAD) ---
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_example_vr_TinyAsrNative_nativeLidLoadFile(
+    JNIEnv* env,
+    jclass,
+    jstring jLidPath,
+    jstring jVadPath,
+    jint threads
+) {
+    const std::string lidPath = jstrToStd(env, jLidPath);
+    const std::string vadPath = jstrToStd(env, jVadPath);
+    std::vector<uint8_t> lidBytes;
+    if (!readAllBytes(lidPath.c_str(), lidBytes)) {
+        __android_log_print(ANDROID_LOG_ERROR, kTag, "failed to read tinylid model: %s", lidPath.c_str());
+        return 0;
+    }
+    TinylidModel* m = tinylid_load(lidBytes.data(), lidBytes.size());
+    if (!m) {
+        __android_log_print(ANDROID_LOG_ERROR, kTag, "tinylid_load failed: %s", lidPath.c_str());
+        return 0;
+    }
+    if (!vadPath.empty()) {
+        std::vector<uint8_t> vadBytes;
+        if (readAllBytes(vadPath.c_str(), vadBytes)) {
+            if (tinylid_set_vad(m, vadBytes.data(), vadBytes.size()) != 0) {
+                __android_log_print(ANDROID_LOG_WARN, kTag, "tinylid_set_vad failed: %s", vadPath.c_str());
+            }
+        }
+    }
+    if (threads > 0) {
+        tinylid_set_threads(m, static_cast<uint32_t>(threads));
+    }
+    return reinterpret_cast<jlong>(m);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_example_vr_TinyAsrNative_nativeLidDetect(
+    JNIEnv* env,
+    jclass,
+    jlong lidHandle,
+    jfloatArray jPcm,
+    jint count,
+    jstring jCandidates
+) {
+    if (!lidHandle || !jPcm || count <= 0) return nullptr;
+    const std::string cands = jstrToStd(env, jCandidates);
+    jfloat* pcm = env->GetFloatArrayElements(jPcm, nullptr);
+    if (!pcm) return nullptr;
+    char langOut[32] = {0};
+    float prob = 0.0f;
+    int32_t rc = tinylid_detect(
+        reinterpret_cast<const TinylidModel*>(lidHandle),
+        pcm,
+        static_cast<size_t>(count),
+        cands.empty() ? nullptr : cands.c_str(),
+        langOut,
+        sizeof(langOut),
+        &prob
+    );
+    env->ReleaseFloatArrayElements(jPcm, pcm, JNI_ABORT);
+    if (rc != 1 || langOut[0] == '\0') return nullptr;
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%s|%.4f", langOut, prob);
+    return env->NewStringUTF(buf);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_vr_TinyAsrNative_nativeLidFree(JNIEnv*, jclass, jlong lidHandle) {
+    if (lidHandle) tinylid_free(reinterpret_cast<TinylidModel*>(lidHandle));
 }

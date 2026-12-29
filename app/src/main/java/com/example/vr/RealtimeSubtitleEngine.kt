@@ -121,6 +121,19 @@ class RealtimeSubtitleEngine(private val context: Context) {
         fun release()
     }
 
+    /**
+     * 自带 VAD 与时间戳的流式窗口识别器（如 TinyASR）：
+     * 实现此接口后，引擎会**彻底跳过外层 `sherpa-onnx` Silero VAD**，消除双重 VAD 的性能损耗与吞尾字问题。
+     */
+    interface StreamingSegmentRecognizer : SegmentRecognizer {
+        /** 直接输入连续 16kHz 单声道 PCM，回调带绝对时间戳（已叠加 [ptsBaseMs]）的字幕条。 */
+        fun recognizeWindow(
+            samples: FloatArray,
+            ptsBaseMs: Long,
+            onCues: (List<SubtitleCue>) -> Unit,
+        )
+    }
+
     /** 由 UI 层实现：负责准备模型并构造识别器（模型管理不属于本引擎职责） */
     fun interface RecognizerFactory {
         /** 在 IO 线程调用；返回 null 表示模型不可用 */
@@ -245,8 +258,13 @@ class RealtimeSubtitleEngine(private val context: Context) {
                     return@launch
                 }
 
-                // 2) 准备 VAD（失败只降级，不阻断）
-                vad = tryCreateSileroVad()
+                // 2) 准备 VAD：若识别器自带流式 VAD（如 TinyASR），直接跳过外层 Silero VAD，避免双重 VAD 浪费与吞字
+                vad = if (rec is StreamingSegmentRecognizer) {
+                    Log.i(TAG, "识别器自带流式 VAD，跳过外层 sherpa-onnx Silero VAD")
+                    null
+                } else {
+                    tryCreateSileroVad()
+                }
 
                 // 3) 直播流或显式要求旁路取音：直接启动 LiveAudioFeed 旁路音频抓取循环
                 if (isLiveStream) {
@@ -537,7 +555,40 @@ class RealtimeSubtitleEngine(private val context: Context) {
                 if (myGen != generation) return
                 val chunk = feed.receiveChunk() ?: break
 
-                if (vad != null) {
+                if (r is StreamingSegmentRecognizer) {
+                    for (v in chunk) {
+                        if (energyPos < energyBuf.size) energyBuf[energyPos++] = v
+                    }
+                    if (energyPos >= energyBuf.size) {
+                        val samples = energyBuf.copyOf()
+                        energyPos = 0
+                        val cur = if (cursorMs > 0L) cursorMs else (System.currentTimeMillis() - clockStart)
+                        val winBaseMs = (cur - 2200L).coerceAtLeast(0L)
+                        try {
+                            r.recognizeWindow(samples, winBaseMs) { rawCues ->
+                                if (myGen != generation || rawCues.isEmpty()) return@recognizeWindow
+                                val anchored = mutableListOf<SubtitleCue>()
+                                for (c in rawCues) {
+                                    val segDur = (c.endTimeMs - c.startTimeMs).coerceAtLeast(1000L)
+                                    val startMs = (cur - 300L).coerceAtLeast(0L)
+                                    val endMs = startMs + maxOf(3500L, segDur)
+                                    lastEmittedEndMs = endMs
+                                    for (p in splitLongSentence(c.text, startMs, endMs)) {
+                                        anchored.add(SubtitleCue(cache.size() + anchored.size + 1, p.startMs, p.endMs, p.text))
+                                    }
+                                }
+                                if (anchored.isNotEmpty()) {
+                                    producedAnyCue = true
+                                    cache.putAll(anchored)
+                                    listener?.onCuesUpdated(cache.snapshot())
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "live streaming recognize failed: ${e.message}")
+                        }
+                        if (myGen != generation) return
+                    }
+                } else if (vad != null) {
                     vad.acceptWaveform(chunk)
                     while (!vad.empty()) {
                         val seg = vad.front()
@@ -812,6 +863,20 @@ class RealtimeSubtitleEngine(private val context: Context) {
         vad: com.k2fsa.sherpa.onnx.Vad?,
         onSegmentCues: (List<SubtitleCue>) -> Unit
     ) {
+        if (r is StreamingSegmentRecognizer) {
+            r.recognizeWindow(samples, ptsBaseMs) { rawCues ->
+                if (rawCues.isEmpty()) return@recognizeWindow
+                val splitOut = mutableListOf<SubtitleCue>()
+                for (c in rawCues) {
+                    val dur = (c.endTimeMs - c.startTimeMs).coerceAtLeast(MIN_SEGMENT_MS)
+                    for (p in splitLongSentence(c.text, c.startTimeMs, c.startTimeMs + dur)) {
+                        splitOut.add(SubtitleCue(cache.size() + splitOut.size + 1, p.startMs, p.endMs, p.text))
+                    }
+                }
+                if (splitOut.isNotEmpty()) onSegmentCues(splitOut)
+            }
+            return
+        }
         if (vad != null) {
             try {
                 vad.reset()   // 每个解码窗口是独立片段（seek 后时基不同），必须清空状态
