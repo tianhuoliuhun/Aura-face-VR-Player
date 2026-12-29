@@ -473,10 +473,12 @@ void TinyAsrEngine::runWorker(QString pathOrUrl, QString preferredLang, bool aut
         return;
     }
 
-    // Spawn ffmpeg to decode mono 16kHz float32 PCM stream
+    // Spawn bundled ffmpeg.exe next to AuraLens.exe (fallback to system PATH)
+    const QString localFfmpeg = QCoreApplication::applicationDirPath() + QStringLiteral("/ffmpeg.exe");
+    const QString ffmpegBin = QFileInfo::exists(localFfmpeg) ? localFfmpeg : QStringLiteral("ffmpeg");
     QProcess ff;
     ff.setProcessChannelMode(QProcess::SeparateChannels);
-    ff.start(QStringLiteral("ffmpeg"), {
+    ff.start(ffmpegBin, {
         QStringLiteral("-v"), QStringLiteral("quiet"),
         QStringLiteral("-i"), pathOrUrl,
         QStringLiteral("-vn"),
