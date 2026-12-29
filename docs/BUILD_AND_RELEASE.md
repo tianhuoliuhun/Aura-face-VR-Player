@@ -79,6 +79,7 @@ python scripts/gen_licenses.py
 - `KEYSTORE_BASE64`：`my-upload-key.jks` 的 Base64 编码（PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("my-upload-key.jks")) | Set-Clipboard`）
 - `STORE_PASSWORD`：Keystore 密码
 - `KEY_PASSWORD`：Key 密码（`upload` alias）
+- `GOOGLE_SERVICES_JSON_BASE64`（可选，启用 Firebase Analytics）：`app/google-services.json` 的 Base64 编码（PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("app\google-services.json")) | Set-Clipboard`）
 
 ---
 
