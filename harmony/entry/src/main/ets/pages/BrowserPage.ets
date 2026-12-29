@@ -25,13 +25,40 @@ export struct BrowserPageView {
       return false;
     }
     const clean = lower.split('?')[0];
+    // Skip non-media assets and individual HLS/DASH segments (e.g. .mp4/seg-11-v1-a1.ts)
     if (clean.endsWith('.html') || clean.endsWith('.htm') || clean.endsWith('.js')
       || clean.endsWith('.css') || clean.endsWith('.png') || clean.endsWith('.jpg')
-      || clean.endsWith('.jpeg') || clean.endsWith('.webp') || clean.endsWith('.gif')) {
+      || clean.endsWith('.jpeg') || clean.endsWith('.webp') || clean.endsWith('.gif')
+      || clean.endsWith('.ts') || clean.endsWith('.m4s') || clean.endsWith('.vtt')
+      || clean.endsWith('.srt') || clean.includes('/seg-') || clean.includes('/segment-')
+      || clean.includes('/chunk-') || clean.includes('init.mp4')) {
       return false;
     }
-    return clean.includes('.m3u8') || clean.includes('.mp4') || clean.includes('.webm')
-      || clean.includes('.flv') || clean.includes('.mkv');
+    return clean.includes('.m3u8') || clean.endsWith('.mp4') || clean.endsWith('.webm')
+      || clean.endsWith('.flv') || clean.endsWith('.mkv');
+  }
+
+  private pickBestUrl(): string {
+    for (let i = this.sniffedUrls.length - 1; i >= 0; i--) {
+      const p = this.sniffedUrls[i].toLowerCase().split('?')[0];
+      if (p.includes('.m3u8') && (p.includes('master') || p.includes('index'))) {
+        return this.sniffedUrls[i];
+      }
+    }
+    for (let i = this.sniffedUrls.length - 1; i >= 0; i--) {
+      if (this.sniffedUrls[i].toLowerCase().split('?')[0].includes('.m3u8')) {
+        return this.sniffedUrls[i];
+      }
+    }
+    return this.sniffedUrls[this.sniffedUrls.length - 1];
+  }
+
+  private silencePage(): void {
+    try {
+      this.controller.runJavaScript("document.querySelectorAll('video,audio').forEach(e=>{e.pause();e.muted=true;});");
+    } catch {
+      // Ignore
+    }
   }
 
   private recordSniffed(url: string): void {
@@ -60,11 +87,21 @@ export struct BrowserPageView {
     }
   }
 
+  aboutToDisappear(): void {
+    this.silencePage();
+    try {
+      this.controller.loadUrl('about:blank');
+    } catch {
+      // Ignore
+    }
+  }
+
   private playLatestWithCookies(): void {
     if (this.sniffedUrls.length === 0) {
       return;
     }
-    const streamUrl = this.sniffedUrls[this.sniffedUrls.length - 1];
+    const streamUrl = this.pickBestUrl();
+    this.silencePage();
     let cookie = '';
     try {
       const lookup = this.currentPageUrl.length > 0 ? this.currentPageUrl : streamUrl;

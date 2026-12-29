@@ -149,6 +149,9 @@ struct Index {
 
   private lastPanX: number = 0;
   private lastPanY: number = 0;
+  private pinchBaseFov: number = 90;
+  @State playbackSpeed: number = 1.0;
+  @State disclaimerOpen: boolean = false;
 
   private projModeToInt(m: ProjectionMode): number {
     if (m === 'VR360') { return 1; }
@@ -171,6 +174,21 @@ struct Index {
       vrRender.setSwapEyes(this.swapEyes);
     } catch {
       // Ignore if native library not loaded in preview
+    }
+  }
+
+  private applyPlaybackSpeed(spd: number): void {
+    this.playbackSpeed = spd;
+    if (!this.avPlayer) { return; }
+    try {
+      let mode = media.PlaybackSpeed.SPEED_FORWARD_1_00_X;
+      if (spd <= 0.75) { mode = media.PlaybackSpeed.SPEED_FORWARD_0_75_X; }
+      else if (spd >= 2.0) { mode = media.PlaybackSpeed.SPEED_FORWARD_2_00_X; }
+      else if (spd >= 1.5) { mode = media.PlaybackSpeed.SPEED_FORWARD_1_75_X; }
+      else if (spd >= 1.25) { mode = media.PlaybackSpeed.SPEED_FORWARD_1_25_X; }
+      this.avPlayer.setSpeed(mode);
+    } catch {
+      // Ignore
     }
   }
 
@@ -386,24 +404,40 @@ struct Index {
             this.syncVrParams();
           })
           .gesture(
-            PanGesture()
-              .onActionStart(() => {
-                this.lastPanX = 0;
-                this.lastPanY = 0;
-              })
-              .onActionUpdate((event: GestureEvent) => {
-                if (this.projectionMode !== '2D') {
-                  const dx = event.offsetX - this.lastPanX;
-                  const dy = event.offsetY - this.lastPanY;
-                  this.lastPanX = event.offsetX;
-                  this.lastPanY = event.offsetY;
-                  try {
-                    vrRender.pan(dx * 0.25, -dy * 0.25);
-                  } catch {
-                    // Ignore
+            GestureGroup(GestureMode.Parallel,
+              PanGesture()
+                .onActionStart(() => {
+                  this.lastPanX = 0;
+                  this.lastPanY = 0;
+                })
+                .onActionUpdate((event: GestureEvent) => {
+                  if (this.projectionMode !== '2D') {
+                    const dx = event.offsetX - this.lastPanX;
+                    const dy = event.offsetY - this.lastPanY;
+                    this.lastPanX = event.offsetX;
+                    this.lastPanY = event.offsetY;
+                    try {
+                      vrRender.pan(dx * 0.25, -dy * 0.25);
+                    } catch {
+                      // Ignore
+                    }
                   }
-                }
-              })
+                }),
+              PinchGesture()
+                .onActionStart(() => {
+                  this.pinchBaseFov = this.fov;
+                })
+                .onActionUpdate((event: GestureEvent) => {
+                  if (this.projectionMode !== '2D' && event.scale > 0) {
+                    this.fov = Math.max(45, Math.min(140, this.pinchBaseFov / event.scale));
+                    try {
+                      vrRender.setView(0, 0, this.fov);
+                    } catch {
+                      // Ignore
+                    }
+                  }
+                })
+            )
           )
           .onClick(() => this.wakeChrome())
 
@@ -506,6 +540,12 @@ struct Index {
             } else {
               Blank()
             }
+            Button('免责')
+              .height(28)
+              .fontSize(11)
+              .fontColor('#B4C0D0')
+              .backgroundColor('rgba(255,255,255,0.08)')
+              .onClick(() => { this.disclaimerOpen = true; })
             Button('浏览器')
               .height(28)
               .fontSize(11)
@@ -634,6 +674,34 @@ struct Index {
                     })
                 }.width('100%')
               }
+              if (this.projectionMode !== '2D') {
+                Button('回正视角 (FOV ' + Math.round(this.fov) + '°)')
+                  .width('100%')
+                  .height(30)
+                  .fontSize(11)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.fov = 90;
+                    try {
+                      vrRender.resetView();
+                    } catch {
+                      // Ignore
+                    }
+                  })
+              }
+              Text('倍速').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 4 }) {
+                ForEach([0.75, 1.0, 1.25, 1.5, 2.0], (spd: number) => {
+                  Button(`${spd}x`)
+                    .layoutWeight(1)
+                    .height(28)
+                    .fontSize(10)
+                    .fontColor(this.playbackSpeed === spd ? '#081016' : '#DCE4EF')
+                    .backgroundColor(this.playbackSpeed === spd ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                    .onClick(() => { this.applyPlaybackSpeed(spd); })
+                })
+              }.width('100%')
             } else if (this.activeTab === 'subtitle') {
               Text(this.tinyAsrVersion > 0
                 ? `AI 字幕（TinyASR v${this.tinyAsrVersion}）`
@@ -821,6 +889,32 @@ struct Index {
           .borderRadius(16)
           .position({ y: '100%' })
           .translate({ y: -116 })
+        }
+        if (this.disclaimerOpen) {
+          Column({ space: 10 }) {
+            Text('免责声明与开源许可')
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(ACCENT_COLOR)
+            Text('Aura Lens 仅作为本地与网络媒体播放工具，不提供或托管任何视听内容，请遵守当地法律法规。\n\n语音识别组件 TinyASR 采用 GPL-3.0-or-later 许可；silero-vad 采用 MIT 许可；在线翻译仅在开启实时翻译时将字幕文本发送至所选服务。')
+              .fontSize(11)
+              .fontColor('#C7D2E0')
+              .lineHeight(18)
+            Button('我已知晓')
+              .width('100%')
+              .height(34)
+              .fontSize(12)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#081016')
+              .backgroundColor(ACCENT_COLOR)
+              .onClick(() => { this.disclaimerOpen = false; })
+          }
+          .width('84%')
+          .constraintSize({ maxWidth: 400 })
+          .padding(20)
+          .backgroundColor('rgba(14, 19, 28, 0.94)')
+          .border({ width: 1, color: GLASS_BORDER })
+          .borderRadius(16)
         }
       }
       .width('100%')

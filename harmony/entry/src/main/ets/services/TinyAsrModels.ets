@@ -57,15 +57,43 @@ export class TinyAsrModelManager {
     }
   }
 
+  isLidReady(): boolean {
+    try {
+      return fs.accessSync(`${this.modelsDir}/tinylid.bin`);
+    } catch {
+      return false;
+    }
+  }
+
   async downloadPack(pack: AsrPackInfo, onProgress: (pct: number, text: string) => void): Promise<boolean> {
     if (!this.isVadReady()) {
       onProgress(5, '正在下载 silero_vad.onnx…');
       const vadOk = await this.downloadWithFallback('silero_vad.onnx', `${this.modelsDir}/silero_vad.onnx`, (p) => {
-        onProgress(Math.floor(p * 0.2), `silero_vad.onnx ${p}%`);
+        onProgress(Math.floor(p * 0.15), `silero_vad.onnx ${p}%`);
       });
       if (!vadOk) {
         onProgress(0, 'silero_vad.onnx 下载失败');
         return false;
+      }
+    }
+
+    if (!this.isLidReady()) {
+      const lidGz = `${this.modelsDir}/tinylid.bin.gz`;
+      const lidDst = `${this.modelsDir}/tinylid.bin`;
+      onProgress(16, '正在下载 tinylid 自动语种模型…');
+      if (await this.downloadWithFallback('tinylid.bin.gz', lidGz, (p) => {
+        onProgress(16 + Math.floor(p * 0.1), `tinylid ${p}%`);
+      })) {
+        try {
+          tinyAsr.gunzipFile(lidGz, lidDst);
+        } catch {
+          // Optional
+        }
+        try {
+          fs.unlinkSync(lidGz);
+        } catch {
+          // Ignore
+        }
       }
     }
 
