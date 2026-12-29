@@ -846,12 +846,22 @@
     <string name="info_ball_battery_enable">배터리 버블</string>
     <string name="url_play_title">URL 재생</string>
     <string name="url_play_entry_desc">영상 직링크(m3u8 / mp4 / flv)를 붙여넣어 바로 재생</string>
-    <string name="url_play_hint">https://… 또는 magnet:?xt=…</string>
-    <string name="url_play_note">http / https 직접 링크 및 magnet: 링크 지원 (기기 내 순차 스트리밍·다중 파일 선택·탐색 지원). 최근 목록에 저장되지 않습니다.</string>
+    <string name="url_play_hint">https://… / magnet: / ed2k://</string>
+    <string name="url_play_note">http / https 직접 링크, magnet: 순차 스트리밍(다중 파일 선택·탐색 지원) 및 ed2k:// 링크 분석 지원. 기록에 저장되지 않습니다.</string>
     <string name="url_play_referer_label">원본 페이지 (선택)</string>
     <string name="url_play_referer_hint">동영상이 있는 페이지 URL. 비우면 Referer 를 보내지 않습니다</string>
     <string name="url_play_action">재생</string>
-    <string name="url_play_invalid">주소는 http://, https:// 또는 magnet: 로 시작해야 합니다</string>
+    <string name="url_play_invalid">주소는 http://, https://, magnet: 또는 ed2k:// 로 시작해야 합니다</string>
+    <string name="ed2k_dialog_title">ed2k 링크 정보</string>
+    <string name="ed2k_dialog_meta_fmt">크기: %1$s\nMD4: %2$s</string>
+    <string name="ed2k_dialog_has_source">내장 HTTP 직접 소스가 감지되었습니다. 바로 재생할 수 있습니다.</string>
+    <string name="ed2k_dialog_no_source">eD2K/Kad P2P 노드가 아직 내장되어 있지 않습니다. 링크를 복사하거나 외부 다운로더로 열어주세요.</string>
+    <string name="ed2k_action_copy">링크 복사</string>
+    <string name="ed2k_action_play_source">직접 소스 재생</string>
+    <string name="ed2k_action_open_external">외부 앱으로 열기</string>
+    <string name="ed2k_copied">ed2k 링크가 복사되었습니다</string>
+    <string name="ed2k_no_handler">ed2k:// 링크를 처리할 앱을 찾을 수 없습니다</string>
+    <string name="ed2k_parse_failed">유효하지 않은 ed2k 링크 형식입니다</string>
     <string name="magnet_connecting_title">마그넷 링크 분석 중</string>
     <string name="magnet_p2p_disclaimer">안내: P2P 스트리밍은 피어에게 공인 IP가 노출됩니다. 합법적 권한이 있는 콘텐츠만 재생하세요.</string>
     <string name="magnet_select_file_title">재생할 파일 선택</string>

@@ -885,12 +885,22 @@
     <string name="info_ball_battery_enable">电量悬浮球</string>
     <string name="url_play_title">URL 播放</string>
     <string name="url_play_entry_desc">粘贴视频直链（m3u8 / mp4 / flv）直接播放</string>
-    <string name="url_play_hint">https://… 或 magnet:?xt=…</string>
-    <string name="url_play_note">支持 http / https 直链与 magnet: 磁力链接（纯端侧边下边播，多文件弹窗自选，支持字幕与进度拖动）；链接不会显示在最近播放里</string>
+    <string name="url_play_hint">https://… / magnet: / ed2k://</string>
+    <string name="url_play_note">支持 http / https 直链、magnet: 磁力边下边播（多文件自选、字幕挂载与拖动）以及 ed2k:// 链接解析；不会写入最近播放</string>
     <string name="url_play_referer_label">来源页面（可选）</string>
     <string name="url_play_referer_hint">视频所在网页地址，留空则不发送 Referer</string>
     <string name="url_play_action">播放</string>
-    <string name="url_play_invalid">地址需以 http://、https:// 或 magnet: 开头</string>
+    <string name="ed2k_dialog_title">ed2k 链接信息</string>
+    <string name="ed2k_dialog_meta_fmt">大小：%1$s\nMD4：%2$s</string>
+    <string name="ed2k_dialog_has_source">检测到内嵌 HTTP 直链源，可直接在线播放。</string>
+    <string name="ed2k_dialog_no_source">当前版本暂未内置 eD2K/Kad P2P 节点；可复制链接或调用外部下载器/115 离线后播放。</string>
+    <string name="ed2k_action_copy">复制链接</string>
+    <string name="ed2k_action_play_source">直接播放直链源</string>
+    <string name="ed2k_action_open_external">外部应用打开</string>
+    <string name="ed2k_copied">已复制 ed2k 链接</string>
+    <string name="ed2k_no_handler">未找到可处理 ed2k:// 的外部应用</string>
+    <string name="ed2k_parse_failed">ed2k 链接格式无效</string>
+    <string name="url_play_invalid">地址需以 http://、https://、magnet: 或 ed2k:// 开头</string>
     <string name="magnet_connecting_title">磁力链接解析中</string>
     <string name="magnet_p2p_disclaimer">提示：P2P 边下边播会向节点暴露本机 IP，请仅播放拥有合法权利的内容</string>
     <string name="magnet_select_file_title">选择要播放的文件</string>

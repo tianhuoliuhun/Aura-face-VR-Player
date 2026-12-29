@@ -846,12 +846,22 @@
     <string name="info_ball_battery_enable">バッテリーバブル</string>
     <string name="url_play_title">URL 再生</string>
     <string name="url_play_entry_desc">動画の直リンク（m3u8 / mp4 / flv）を貼り付けて直接再生</string>
-    <string name="url_play_hint">https://… または magnet:?xt=…</string>
-    <string name="url_play_note">http / https 直リンクおよび magnet: リンクに対応（端末内順次ストリーミング・複数ファイル選択・シーク対応）。履歴には残りません。</string>
+    <string name="url_play_hint">https://… / magnet: / ed2k://</string>
+    <string name="url_play_note">http / https 直リンク、magnet: 順次再生（複数ファイル選択・シーク対応）、ed2k:// リンク解析に対応。履歴には残りません。</string>
     <string name="url_play_referer_label">参照元ページ（任意）</string>
     <string name="url_play_referer_hint">動画があるページのURL。空欄なら Referer を送信しません</string>
     <string name="url_play_action">再生</string>
-    <string name="url_play_invalid">アドレスは http://、https://、または magnet: で始まる必要があります</string>
+    <string name="url_play_invalid">アドレスは http://、https://、magnet:、または ed2k:// で始まる必要があります</string>
+    <string name="ed2k_dialog_title">ed2k リンク情報</string>
+    <string name="ed2k_dialog_meta_fmt">サイズ：%1$s\nMD4：%2$s</string>
+    <string name="ed2k_dialog_has_source">埋め込み HTTP 直リンクを検出しました。そのまま再生できます。</string>
+    <string name="ed2k_dialog_no_source">eD2K/Kad P2P ノードは未内蔵です。コピーして外部ダウンローダーやクラウド経由で再生してください。</string>
+    <string name="ed2k_action_copy">リンクをコピー</string>
+    <string name="ed2k_action_play_source">直リンクを再生</string>
+    <string name="ed2k_action_open_external">外部アプリで開く</string>
+    <string name="ed2k_copied">ed2k リンクをコピーしました</string>
+    <string name="ed2k_no_handler">ed2k:// を開けるアプリが見つかりません</string>
+    <string name="ed2k_parse_failed">無効な ed2k リンク形式です</string>
     <string name="magnet_connecting_title">マグネットリンク解析中</string>
     <string name="magnet_p2p_disclaimer">注意：P2P 再生では他のピアに IP アドレスが公開されます。合法な権利を持つコンテンツのみ再生してください。</string>
     <string name="magnet_select_file_title">再生するファイルを選択</string>

@@ -558,6 +558,7 @@ fun VRPlayerScreen(
     var isWatchPlaying by remember { mutableStateOf(false) }
     // v2.6.4：URL 直接播放对话框
     var showUrlPlayDialog by remember { mutableStateOf(false) }
+    var pendingEd2kFile by remember { mutableStateOf<Ed2kLinkParser.Ed2kFile?>(null) }
     DisposableEffect(Unit) {
         onDispose { MagnetStreamEngine.stop() }
     }
@@ -1877,6 +1878,16 @@ fun VRPlayerScreen(
                     }
                 } else {
                     Toast.makeText(context, "无法读取种子文件", Toast.LENGTH_SHORT).show()
+                }
+                onExternalUriConsumed?.invoke()
+                return@LaunchedEffect
+            }
+            if (com.example.BuildConfig.ENABLE_WEB_SNIFFER && Ed2kLinkParser.isEd2kUri(initialVideoUri)) {
+                val parsed = Ed2kLinkParser.parse(initialVideoUri)
+                if (parsed != null) {
+                    pendingEd2kFile = parsed
+                } else {
+                    Toast.makeText(context, context.getString(R.string.ed2k_parse_failed), Toast.LENGTH_SHORT).show()
                 }
                 onExternalUriConsumed?.invoke()
                 return@LaunchedEffect
@@ -4830,7 +4841,14 @@ fun VRPlayerScreen(
             onDismissUrlPlayDialog = { showUrlPlayDialog = false },
             onPlayDirectUrl = { u, referer ->
                 showUrlPlayDialog = false
-                if (com.example.BuildConfig.ENABLE_WEB_SNIFFER && MagnetStreamEngine.isMagnetUri(u)) {
+                if (com.example.BuildConfig.ENABLE_WEB_SNIFFER && Ed2kLinkParser.isEd2kUri(u)) {
+                    val parsed = Ed2kLinkParser.parse(u)
+                    if (parsed != null) {
+                        pendingEd2kFile = parsed
+                    } else {
+                        Toast.makeText(context, context.getString(R.string.ed2k_parse_failed), Toast.LENGTH_SHORT).show()
+                    }
+                } else if (com.example.BuildConfig.ENABLE_WEB_SNIFFER && MagnetStreamEngine.isMagnetUri(u)) {
                     MagnetStreamEngine.start(
                         context = context,
                         magnetUri = u,
@@ -4915,6 +4933,23 @@ fun VRPlayerScreen(
             onBrowseSmbDir = { next -> browseSmb(encodeSmb(next)) },
             onPlaySmbFile = { entry -> playSmbFile(entry) },
         )
+
+        pendingEd2kFile?.let { ed2k ->
+            Ed2kLinkDialog(
+                file = ed2k,
+                accentColor = AccentColor,
+                onPlayHttpSource = { httpUrl ->
+                    HttpPlaybackHeaders.forWebPlayback(null, httpUrl)
+                    selectedMediaItem = MediaItem(
+                        id = "ed2k_http_${System.currentTimeMillis()}",
+                        title = ed2k.fileName,
+                        uri = httpUrl,
+                        isVideo = true
+                    )
+                },
+                onDismiss = { pendingEd2kFile = null },
+            )
+        }
 
         PlayerFloatingBallsOverlay(
             context = context,

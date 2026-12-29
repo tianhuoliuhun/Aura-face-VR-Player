@@ -885,12 +885,22 @@
     <string name="info_ball_battery_enable">Battery bubble</string>
     <string name="url_play_title">Play from URL</string>
     <string name="url_play_entry_desc">Paste a video stream URL (m3u8 / mp4 / flv) to play directly</string>
-    <string name="url_play_hint">https://… or magnet:?xt=…</string>
-    <string name="url_play_note">Supports http / https direct URLs and magnet: links (on-device sequential streaming, multi-file picker, seeking &amp; subtitles). The URL is not saved in history.</string>
+    <string name="url_play_hint">https://… / magnet: / ed2k://</string>
+    <string name="url_play_note">Supports http / https URLs, magnet: streaming (multi-file picker, subtitles &amp; seek), and ed2k:// link parsing. Not saved in history.</string>
     <string name="url_play_referer_label">Source page (optional)</string>
     <string name="url_play_referer_hint">Web page the video is on; leave blank to omit Referer</string>
     <string name="url_play_action">Play</string>
-    <string name="url_play_invalid">The address must start with http://, https://, or magnet:</string>
+    <string name="url_play_invalid">The address must start with http://, https://, magnet:, or ed2k://</string>
+    <string name="ed2k_dialog_title">ed2k Link Details</string>
+    <string name="ed2k_dialog_meta_fmt">Size: %1$s\nMD4: %2$s</string>
+    <string name="ed2k_dialog_has_source">Embedded HTTP direct source detected — ready to stream.</string>
+    <string name="ed2k_dialog_no_source">Built-in eD2K/Kad P2P daemon is not yet bundled. Copy the link or open with an external downloader / cloud offline service.</string>
+    <string name="ed2k_action_copy">Copy Link</string>
+    <string name="ed2k_action_play_source">Play Direct Source</string>
+    <string name="ed2k_action_open_external">Open External App</string>
+    <string name="ed2k_copied">ed2k link copied</string>
+    <string name="ed2k_no_handler">No app found to handle ed2k:// links</string>
+    <string name="ed2k_parse_failed">Invalid ed2k link format</string>
     <string name="magnet_connecting_title">Resolving Magnet Link</string>
     <string name="magnet_p2p_disclaimer">Note: P2P streaming exposes your public IP to swarm peers. Play only content you have the right to access.</string>
     <string name="magnet_select_file_title">Select Video File</string>

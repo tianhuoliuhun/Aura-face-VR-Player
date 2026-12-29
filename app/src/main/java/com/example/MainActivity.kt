@@ -206,6 +206,7 @@ class MainActivity : ComponentActivity(), LanguageManager.LanguageHost {
         if (text.isBlank()) return null
         if (BuildConfig.ENABLE_WEB_SNIFFER) {
             Regex("""magnet:\?[^\s"'<>]+""", RegexOption.IGNORE_CASE).find(text)?.value?.let { return it }
+            com.example.vr.Ed2kLinkParser.extractFromText(text)?.let { return it }
         }
         return Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE).find(text)?.value
     }
