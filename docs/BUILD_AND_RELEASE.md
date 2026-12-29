@@ -69,7 +69,7 @@ python scripts/gen_licenses.py
 ## 🤖 GitHub Actions 云端自动构建与发布 / CI Auto-Release
 
 已配置 [`.github/workflows/release-apk.yml`](../.github/workflows/release-apk.yml)，在以下情况自动触发：
-- `push` 到 `main` 分支，或推送 `v*` 标签（如 `v3.1.4`）
+- `push` 到 `main` 分支，或推送 `v*` 标签（如 `v3.2.0`）
 - GitHub Actions 页面手动触发 `workflow_dispatch`（可选勾选 `play_store=true` 顺带产出 Google Play 合规 AAB）
 
 流水线会自动完成：拉取子模块 → 安装 JDK 21 + Android SDK 37.0（NDK `30.0.16248370` / CMake `4.1.2`）+ Gradle `9.6.1` → 单条命令执行 `:app:testStandardDebugUnitTest :app:assembleStandardRelease` → 自动从 [`docs/CHANGELOG.md`](CHANGELOG.md) 提取对应版本更新说明 → 上传 Workflow Artifact 并创建/更新对应版本的 **GitHub Release**。

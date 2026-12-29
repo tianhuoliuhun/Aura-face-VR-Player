@@ -21,7 +21,7 @@
 
 <p align="center">
   <a href="https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/latest">
-    <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E6%AD%A3%E5%BC%8F%E7%89%88%20v3.1.4%20APK-111827?style=for-the-badge" alt="下载最新正式版 v3.1.4 APK">
+    <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E6%AD%A3%E5%BC%8F%E7%89%88%20v3.2.0%20APK-111827?style=for-the-badge" alt="下载最新正式版 v3.2.0 APK">
   </a>
 </p>
 
@@ -32,6 +32,7 @@
 > - **v2.2–v2.4**：AI 视觉/台词弹幕、DLNA 投屏接收、外部弹幕导入与端侧大模型（WIP） · AI danmaku, DLNA receiver, external import & local LLM (WIP)
 > - **v2.6**：三档玻璃材质、多脸异步 PBO 美颜与音频焦点/打断闭环 · Glass UI styles, multi-face async PBO beauty & playback interruption handling
 > - **v2.7**：HLS/DASH/RTMP/RTSP 直播流支持、直播延迟调节与后台 ASR 供词 · Live stream support, adjustable live delay & background ASR
+> - **v3.2**：新增 **纯 Java 端侧 `ed2k://` 边下边播（`:jed2k` · `Apache-2.0`）** + **增长中本地文件自动续读（`GrowingFileDataSource`）** + **直播流微速追帧与直播字幕时间轴修复** · Pure-Java on-device **`ed2k://` streaming (`:jed2k`)**, **growing-file tail-reading**, and **live stream/subtitle optimizations**
 > - **v3.1**：新增 **纯端侧磁力（`magnet:`）边下边播**（`libtorrent4j` + 本地 HTTP Range 代理、多文件弹窗与秒切选集、内嵌字幕自动挂载、实时状态胶囊、智能 Seek 防抢带宽与缓存保护） · On-device **`magnet:` sequential streaming** (`libtorrent4j` + local HTTP Range proxy, multi-file picker/hot-switch, auto-subtitle mounting, live status pill, smart seek & cache guard)
 > - **v3.0**：**`TinyASR`（INT4 极速多语种 · 38 包覆盖 75 语种 · 即时热切换 · 仅 `889.5 KB` native 库）** + **端侧 NCNN Vulkan 画质修复（针对低码率压缩色块/块效应优化，`YOLO11n-seg 640` 检测 + `LiteRestoreNetV2 256` 单帧修复）** + **启动自动清理旧模型残留权重** · **`TinyASR` (38 INT4 packs / 75 languages, instant hot-switch, `889.5 KB` native lib)**, **on-device NCNN Vulkan deblocking restoration (for low-bitrate macroblocking, `YOLO11n-seg 640` + `LiteRestoreNetV2 256`)**, and auto-cleanup of legacy device model caches
 > - **v2.8**：网页直链嗅探、Cardboard 40×40 光学网格与双目畸变精准化、8K 软解调优、长片流式去男声、LUT 二进制压缩（-9.5 MB）、Seek 兜底体系、SGSR1/SGSR2 超分、双引擎美颜画质升级、零体积系统默认字体 + 特殊字体按需下载、二次元 360° 全景画廊、11 槽位紧致防堆叠悬浮球、GitHub 检查更新 & Google Play 合规开关（`-PplayStore=true`）与陀螺仪自由上下水平线归中修复 · Web sniffing, Cardboard 40×40 optical mesh, 8K SW tuning, streaming voice filter, binary LUTs, SGSR1/2 upscaling, dual-engine beauty upgrades, zero-size system font + on-demand fonts, anime 360° gallery, 11-slot compact anti-overlap floating balls, GitHub update check & `-PplayStore=true` switch, and gyro pitch+horizon recenter fix
@@ -104,7 +105,7 @@
 
 | 项目 | 说明 / Notes |
 |---|---|
-| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v3.1.4-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
+| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v3.2.0-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
 | 体积 | 约 **60.44 MiB**（`v3.0.0` 实测 **63,377,510 字节**，已含 `libtinyasr_jni.so` `889.5 KB`；内置字体已改为零体积系统默认字体，ASR 与画质修复模型均按需下载）/ ~60.44 MiB (`v3.0.0` measured **63,377,510 bytes** including `889.5 KB` `libtinyasr_jni.so`; ASR & deblocking restoration models download on demand) |
 | 包含 ABI | **仅 `arm64-v8a`**（v2.4.10 起）。闭源预编译库（旷视 Mars-Face / MediaPipe / VR SDK）只提供 arm64 / v7a，`CMakeLists.txt` 对缺失 ABI 是 `FATAL_ERROR`，故 **x86 / x86_64 物理上无法构建** / **`arm64-v8a` only** (since v2.4.10): the closed-source prebuilt libs ship only arm64 / v7a and CMake fails hard on a missing ABI, so x86 / x86_64 cannot be built at all |
 | 安装 | 普通手机与 VR 眼镜均直接安装，系统自动选原生库 / Installs directly on both phones and VR glasses; the OS picks the native libs |

@@ -60,6 +60,8 @@
 | `LutUtils.kt` | 自研 | .cube 解析 + 三线性重采样 + 512×512 网格打包 |
 | `SchemeRoutingDataSource.kt` | 自研 | 按 scheme 分流数据源（`smb://` → jcifs，其余 → HTTP + 缓存） |
 | `MagnetStreamEngine.kt` / `MagnetStreamOverlay.kt` | `libtorrent4j 2.1.0-39` | 纯端侧 `magnet:` 边下边播（`127.0.0.1` HTTP Range 代理、多文件选择/热切、内嵌字幕自动挂载、状态胶囊、智能 Seek 与缓存保护） |
+| `Ed2kLinkParser.kt` / `Ed2kStreamEngine.kt` / `Ed2kLinkOverlay.kt` | `:jed2k`（`Apache-2.0`） | 纯 Java 异步 NIO `ed2k://` 解析与边下边播（零 `.so`，支持 `s=` 直链与第三方应用唤起） |
+| `GrowingFileDataSource.kt` | Media3 `BaseDataSource` | 增长中本地文件自动续读（`.part/.downloading` 等或 30s 内写入中文件无缝等待追加字节） |
 
 ---
 
