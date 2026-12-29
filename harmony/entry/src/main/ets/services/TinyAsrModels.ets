@@ -1,0 +1,153 @@
+import { http } from '@kit.NetworkKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
+import tinyAsr from 'libtinyasr_napi.so';
+
+export interface AsrPackInfo {
+  id: string;
+  label: string;
+  gzName: string;
+  sizeLabel: string;
+}
+
+export const ASR_PACKS: AsrPackInfo[] = [
+  { id: 'zh', label: '中文', gzName: 'zh.tzf.gz', sizeLabel: '36M' },
+  { id: 'ja', label: '日语', gzName: 'ja.tzf.gz', sizeLabel: '37M' },
+  { id: 'ko', label: '韩语', gzName: 'ko.tzf.gz', sizeLabel: '36M' },
+  { id: 'yue', label: '粤语', gzName: 'yue.tzf.gz', sizeLabel: '38M' },
+  { id: 'en-es-it-pt', label: '英/西', gzName: 'en-es-it-pt.tzf.gz', sizeLabel: '31M' },
+  { id: 'en-ru-uk', label: '俄/乌', gzName: 'en-ru-uk.tzf.gz', sizeLabel: '32M' },
+  { id: 'fr-de', label: '法/德', gzName: 'fr-de.tzf.gz', sizeLabel: '31M' },
+  { id: 'vi', label: '越南', gzName: 'vi.tzf.gz', sizeLabel: '35M' }
+];
+
+const PRIMARY_BASE = 'https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/tinyasr-models-v1/';
+const MIRROR_BASE = 'https://hf-mirror.com/dkaraush/tinyasr/resolve/main/';
+
+export class TinyAsrModelManager {
+  readonly modelsDir: string;
+
+  constructor(filesDir: string) {
+    this.modelsDir = `${filesDir}/tinyasr_models`;
+    try {
+      if (!fs.accessSync(this.modelsDir)) {
+        fs.mkdirSync(this.modelsDir);
+      }
+    } catch {
+      try {
+        fs.mkdirSync(this.modelsDir);
+      } catch {
+        // Already exists
+      }
+    }
+  }
+
+  isPackReady(packId: string): boolean {
+    try {
+      return fs.accessSync(`${this.modelsDir}/${packId}.tzf`);
+    } catch {
+      return false;
+    }
+  }
+
+  isVadReady(): boolean {
+    try {
+      return fs.accessSync(`${this.modelsDir}/silero_vad.onnx`);
+    } catch {
+      return false;
+    }
+  }
+
+  async downloadPack(pack: AsrPackInfo, onProgress: (pct: number, text: string) => void): Promise<boolean> {
+    if (!this.isVadReady()) {
+      onProgress(5, '正在下载 silero_vad.onnx…');
+      const vadOk = await this.downloadWithFallback('silero_vad.onnx', `${this.modelsDir}/silero_vad.onnx`, (p) => {
+        onProgress(Math.floor(p * 0.2), `silero_vad.onnx ${p}%`);
+      });
+      if (!vadOk) {
+        onProgress(0, 'silero_vad.onnx 下载失败');
+        return false;
+      }
+    }
+
+    const gzPath = `${this.modelsDir}/${pack.gzName}`;
+    const dstPath = `${this.modelsDir}/${pack.id}.tzf`;
+    onProgress(20, `正在下载 ${pack.label} 语言包…`);
+    const dlOk = await this.downloadWithFallback(pack.gzName, gzPath, (p) => {
+      onProgress(20 + Math.floor(p * 0.7), `${pack.label} ${p}%`);
+    });
+    if (!dlOk) {
+      onProgress(0, `${pack.label} 下载失败`);
+      return false;
+    }
+
+    onProgress(92, `正在解压 ${pack.label}…`);
+    let unzOk = false;
+    try {
+      unzOk = tinyAsr.gunzipFile(gzPath, dstPath);
+    } catch {
+      unzOk = false;
+    }
+    try {
+      fs.unlinkSync(gzPath);
+    } catch {
+      // Ignore cleanup
+    }
+    if (unzOk) {
+      onProgress(100, `${pack.label} 已就绪`);
+    } else {
+      onProgress(0, `${pack.label} 解压失败`);
+    }
+    return unzOk;
+  }
+
+  private async downloadWithFallback(fileName: string, destPath: string, onPct: (pct: number) => void): Promise<boolean> {
+    if (await this.downloadSingle(`${PRIMARY_BASE}${fileName}`, destPath, onPct)) {
+      return true;
+    }
+    return await this.downloadSingle(`${MIRROR_BASE}${fileName}`, destPath, onPct);
+  }
+
+  private async downloadSingle(url: string, destPath: string, onPct: (pct: number) => void): Promise<boolean> {
+    const req = http.createHttp();
+    let file: fs.File | undefined;
+    try {
+      file = fs.openSync(destPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      let written = 0;
+      let total = 0;
+      req.on('headersReceive', (headers: Object) => {
+        const map = headers as Record<string, string>;
+        const cl = map['content-length'] || map['Content-Length'];
+        if (cl) {
+          total = parseInt(cl, 10) || 0;
+        }
+      });
+      req.on('dataReceive', (chunk: ArrayBuffer) => {
+        if (file && chunk.byteLength > 0) {
+          fs.writeSync(file.fd, chunk);
+          written += chunk.byteLength;
+          if (total > 0) {
+            onPct(Math.min(100, Math.floor((written * 100) / total)));
+          }
+        }
+      });
+      const code = await req.requestInStream(url, {
+        method: http.RequestMethod.GET,
+        connectTimeout: 10000,
+        readTimeout: 60000,
+        header: { 'User-Agent': 'AuraLens-HarmonyOS/0.1' }
+      });
+      return code >= 200 && code < 300 && written > 1024;
+    } catch {
+      return false;
+    } finally {
+      if (file) {
+        try {
+          fs.closeSync(file);
+        } catch {
+          // Ignore
+        }
+      }
+      req.destroy();
+    }
+  }
+}

@@ -28,9 +28,30 @@ set(TINYASR_LIB "${TINYASR_ROOT}/lib/${OHOS_ARCH}/libtinyasr.a")
 if(EXISTS "${TINYASR_LIB}" AND EXISTS "${TINYASR_ROOT}/include/tinyasr.h")
     target_compile_definitions(tinyasr_napi PRIVATE AURA_HAS_TINYASR=1)
     target_include_directories(tinyasr_napi PRIVATE "${TINYASR_ROOT}/include")
-    target_link_libraries(tinyasr_napi PUBLIC "${TINYASR_LIB}" ace_napi.z hilog_ndk.z dl m)
+    target_link_libraries(tinyasr_napi PUBLIC
+        "${TINYASR_LIB}"
+        ace_napi.z
+        hilog_ndk.z
+        native_media_avsource
+        native_media_avdemuxer
+        native_media_codecbase
+        native_media_acodec
+        native_media_core
+        z
+        dl
+        m
+    )
     message(STATUS "TinyASR enabled for ${OHOS_ARCH}: ${TINYASR_LIB}")
 else()
-    target_link_libraries(tinyasr_napi PUBLIC ace_napi.z hilog_ndk.z)
+    target_link_libraries(tinyasr_napi PUBLIC
+        ace_napi.z
+        hilog_ndk.z
+        native_media_avsource
+        native_media_avdemuxer
+        native_media_codecbase
+        native_media_acodec
+        native_media_core
+        z
+    )
     message(STATUS "TinyASR stub build for ${OHOS_ARCH} (no libtinyasr.a)")
 endif()

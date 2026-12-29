@@ -18,7 +18,9 @@ import {
   formatTimeMs
 } from '../model/PlayerModels';
 import { SubtitleTranslator } from '../services/SubtitleTranslator';
+import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
 import { BrowserPageView } from './BrowserPage';
+import { common } from '@kit.AbilityKit';
 
 @Entry
 @Component
@@ -42,6 +44,15 @@ struct Index {
   @State fov: number = 90;
   @State aiSubEnabled: boolean = false;
   @State tinyAsrVersion: number = 0;
+  @State asrPack: string = 'zh';
+  @State asrStatus: string = '空闲';
+  @State asrCueCount: number = 0;
+  @State dlProgress: number = 0;
+  @State dlText: string = '';
+  @State dlBusy: boolean = false;
+  @State readyPacksKey: number = 0;
+  @State currentMediaUri: string = '';
+  private modelMgr?: TinyAsrModelManager;
   @State subDisplayMode: SubtitleDisplayMode = 'bilingual';
   @State currentSubtitle: string = '';
   @State currentTranslation: string = '';
@@ -60,6 +71,74 @@ struct Index {
       this.tinyAsrVersion = tinyAsr.getVersion();
     } catch {
       this.tinyAsrVersion = 0;
+    }
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (ctx && ctx.filesDir) {
+        this.modelMgr = new TinyAsrModelManager(ctx.filesDir);
+      }
+    } catch {
+      // Ignore in previewer
+    }
+  }
+
+  private async handlePackClick(pack: AsrPackInfo): Promise<void> {
+    if (!this.modelMgr || this.dlBusy) {
+      return;
+    }
+    if (this.modelMgr.isPackReady(pack.id)) {
+      this.asrPack = pack.id;
+      if (this.hasMedia && this.aiSubEnabled && this.currentMediaUri.length > 0) {
+        this.startAsrForCurrent();
+      }
+      return;
+    }
+    this.dlBusy = true;
+    this.dlProgress = 0;
+    this.dlText = `准备下载 ${pack.label}…`;
+    const ok = await this.modelMgr.downloadPack(pack, (pct, text) => {
+      this.dlProgress = pct;
+      this.dlText = text;
+    });
+    this.dlBusy = false;
+    if (ok) {
+      this.asrPack = pack.id;
+      this.readyPacksKey++;
+    }
+  }
+
+  private startAsrForCurrent(): void {
+    if (!this.modelMgr || this.currentMediaUri.length === 0) {
+      return;
+    }
+    try {
+      tinyAsr.startAudioAsr(this.currentMediaUri, this.modelMgr.modelsDir, this.asrPack, true);
+      this.asrStatus = tinyAsr.getAsrStatus();
+    } catch {
+      this.asrStatus = '启动识别失败';
+    }
+  }
+
+  private syncAsrFrame(): void {
+    try {
+      tinyAsr.updatePositionMs(this.positionMs);
+      this.asrStatus = tinyAsr.getAsrStatus();
+      this.asrCueCount = tinyAsr.getCueCount();
+      const sub = tinyAsr.getCurrentSubtitle();
+      if (sub !== this.currentSubtitle) {
+        this.currentSubtitle = sub;
+        if (sub.length > 0) {
+          this.translator.translate(sub).then((t) => {
+            if (this.currentSubtitle === sub) {
+              this.currentTranslation = t;
+            }
+          });
+        } else {
+          this.currentTranslation = '';
+        }
+      }
+    } catch {
+      // Ignore
     }
   }
 
@@ -177,6 +256,7 @@ struct Index {
     this.stereoMode = detected.stereo;
     this.syncVrParams();
     this.sourceTitle = title;
+    this.currentMediaUri = clean;
     this.hasMedia = true;
     this.positionMs = 0;
     this.durationMs = 0;
@@ -227,6 +307,9 @@ struct Index {
       });
       player.on('timeUpdate', (time: number) => {
         this.positionMs = time;
+        if (this.aiSubEnabled) {
+          this.syncAsrFrame();
+        }
       });
       player.on('error', (err) => {
         this.showToast(`播放失败：${err.message || err.code}`);
@@ -553,18 +636,65 @@ struct Index {
               }
             } else if (this.activeTab === 'subtitle') {
               Text(this.tinyAsrVersion > 0
-                ? `AI 字幕（TinyASR v${this.tinyAsrVersion} + tinylid 已链接）`
-                : 'AI 字幕（TinyASR NAPI 未链接）')
+                ? `AI 字幕（TinyASR v${this.tinyAsrVersion}）`
+                : 'AI 字幕（真机 arm64-v8a 可用）')
                 .fontSize(12)
                 .fontColor('#DCE4EF')
                 .alignSelf(ItemAlign.Start)
-              Text('已接入 arm64-v8a Rust 静态库 NAPI（loadModel / createSession / pushPcm / detectLanguage）。')
-                .fontSize(11)
+              Flex({ wrap: FlexWrap.Wrap }) {
+                ForEach(ASR_PACKS, (pack: AsrPackInfo) => {
+                  Button((this.readyPacksKey >= 0 && this.modelMgr && this.modelMgr.isPackReady(pack.id))
+                    ? `${pack.label} ✓` : `${pack.label} ${pack.sizeLabel}`)
+                    .height(28)
+                    .fontSize(10)
+                    .margin({ right: 5, bottom: 5 })
+                    .enabled(!this.dlBusy)
+                    .fontColor(this.asrPack === pack.id ? '#081016' : '#DCE4EF')
+                    .backgroundColor(this.asrPack === pack.id ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                    .onClick(() => { this.handlePackClick(pack); })
+                })
+              }
+              if (this.dlBusy || this.dlText.length > 0) {
+                Text(`${this.dlText} (${this.dlProgress}%)`)
+                  .fontSize(10)
+                  .fontColor(ACCENT_COLOR)
+                  .alignSelf(ItemAlign.Start)
+              }
+              Text(`状态：${this.asrStatus}（已生成 ${this.asrCueCount} 条）`)
+                .fontSize(10)
                 .fontColor('#8A99B0')
+                .alignSelf(ItemAlign.Start)
+              Row({ space: 6 }) {
+                Button('开始识别')
+                  .layoutWeight(1)
+                  .height(32)
+                  .fontSize(11)
+                  .fontColor('#081016')
+                  .backgroundColor(ACCENT_COLOR)
+                  .enabled(this.hasMedia)
+                  .onClick(() => {
+                    this.aiSubEnabled = true;
+                    this.startAsrForCurrent();
+                  })
+                Button('停止')
+                  .layoutWeight(1)
+                  .height(32)
+                  .fontSize(11)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    try {
+                      tinyAsr.stopAudioAsr();
+                    } catch {
+                      // Ignore
+                    }
+                    this.asrStatus = '已停止';
+                  })
+              }.width('100%')
               Button(this.aiSubEnabled ? '关闭字幕层' : '开启字幕层')
                 .width('100%')
-                .height(34)
-                .fontSize(12)
+                .height(32)
+                .fontSize(11)
                 .fontColor(this.aiSubEnabled ? '#081016' : '#DCE4EF')
                 .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                 .onClick(() => { this.aiSubEnabled = !this.aiSubEnabled; })

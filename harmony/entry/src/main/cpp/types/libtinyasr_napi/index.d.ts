@@ -1,5 +1,17 @@
 export const getVersion: () => number;
 export const isLoaded: () => boolean;
+export const gunzipFile: (gzPath: string, dstPath: string) => boolean;
+export const startAudioAsr: (
+  mediaUri: string,
+  modelsDir: string,
+  preferredLang: string,
+  autoRoute?: boolean
+) => boolean;
+export const stopAudioAsr: () => void;
+export const updatePositionMs: (posMs: number) => void;
+export const getCurrentSubtitle: () => string;
+export const getAsrStatus: () => string;
+export const getCueCount: () => number;
 export const loadModel: (tzfPath: string, vadPath: string, threads?: number) => boolean;
 export const freeModel: () => void;
 export const createSession: (lang: string, beam?: number) => boolean;

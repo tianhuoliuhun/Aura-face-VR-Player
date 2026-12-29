@@ -1,14 +1,29 @@
 #include <hilog/log.h>
 #include <napi/native_api.h>
+#include <zlib.h>
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <fcntl.h>
 #include <fstream>
 #include <mutex>
 #include <string>
+#include <thread>
+#include <unistd.h>
 #include <vector>
 
 #ifdef AURA_HAS_TINYASR
 #include "tinyasr.h"
 #include "tinylid.h"
 #endif
+
+#include <multimedia/player_framework/native_avbuffer.h>
+#include <multimedia/player_framework/native_avcodec_audiocodec.h>
+#include <multimedia/player_framework/native_avcodec_base.h>
+#include <multimedia/player_framework/native_avdemuxer.h>
+#include <multimedia/player_framework/native_avformat.h>
+#include <multimedia/player_framework/native_avsource.h>
 
 #undef LOG_DOMAIN
 #undef LOG_TAG
@@ -17,11 +32,31 @@
 
 namespace {
 
+constexpr int kTargetRate = 16000;
+
+struct CueItem {
+    int64_t startMs = 0;
+    int64_t endMs = 0;
+    std::string text;
+};
+
 std::mutex g_mtx;
 #ifdef AURA_HAS_TINYASR
 tinyasr_models* g_models = nullptr;
 tinyasr_session* g_session = nullptr;
 #endif
+
+std::atomic<bool> g_asrRunning{false};
+std::atomic<bool> g_asrCancel{false};
+std::atomic<uint64_t> g_asrGen{0};
+std::thread g_asrThread;
+
+std::mutex g_subMtx;
+std::vector<CueItem> g_cues;
+std::string g_currentSubtitle;
+std::string g_statusText = "空闲";
+std::string g_activeLang;
+int64_t g_lastPosMs = 0;
 
 std::string GetStringArg(napi_env env, napi_value val) {
     size_t len = 0;
@@ -39,6 +74,336 @@ bool ReadFileBytes(const std::string& path, std::vector<uint8_t>& out) {
     out.resize(static_cast<size_t>(sz));
     ifs.seekg(0, std::ios::beg);
     return static_cast<bool>(ifs.read(reinterpret_cast<char*>(out.data()), sz));
+}
+
+void SetStatus(const std::string& s) {
+    std::lock_guard<std::mutex> lock(g_subMtx);
+    g_statusText = s;
+}
+
+void StopWorkerLocked() {
+    g_asrCancel.store(true);
+    g_asrGen.fetch_add(1);
+    if (g_asrThread.joinable()) {
+        g_asrThread.join();
+    }
+    g_asrRunning.store(false);
+}
+
+// Simple JSON text extractor for tinyasr commit/partial events (no external JSON dependency)
+void AppendCuesFromEventsJson(const char* json, double fallbackSec) {
+    if (!json || json[0] == '\0') return;
+    std::string s(json);
+    size_t pos = 0;
+    std::string sentence;
+    double cueStart = -1.0;
+    double cueEnd = -1.0;
+
+    auto flush = [&]() {
+        if (!sentence.empty() && cueStart >= 0.0) {
+            std::lock_guard<std::mutex> lock(g_subMtx);
+            g_cues.push_back(CueItem{
+                static_cast<int64_t>(cueStart * 1000.0),
+                static_cast<int64_t>(std::max(cueEnd, cueStart + 1.2) * 1000.0),
+                sentence
+            });
+        }
+        sentence.clear();
+        cueStart = -1.0;
+        cueEnd = -1.0;
+    };
+
+    // Extract {"text":"...","start":...,"end":...} tokens inside "commit" events
+    if (s.find("\"commit\"") == std::string::npos) return;
+    while ((pos = s.find("\"text\":\"", pos)) != std::string::npos) {
+        pos += 8;
+        size_t endQ = s.find('"', pos);
+        if (endQ == std::string::npos) break;
+        std::string tok = s.substr(pos, endQ - pos);
+        pos = endQ + 1;
+
+        double st = fallbackSec;
+        double en = fallbackSec + 0.5;
+        size_t stPos = s.find("\"start\":", pos);
+        if (stPos != std::string::npos && stPos < pos + 40) {
+            st = std::strtod(s.c_str() + stPos + 8, nullptr);
+        }
+        size_t enPos = s.find("\"end\":", pos);
+        if (enPos != std::string::npos && enPos < pos + 64) {
+            en = std::strtod(s.c_str() + enPos + 6, nullptr);
+        }
+
+        if (cueStart < 0.0) cueStart = st;
+        if (!sentence.empty() && st - cueEnd > 0.65) flush();
+        if (cueStart < 0.0) cueStart = st;
+        sentence += tok;
+        cueEnd = en;
+        if (sentence.size() >= 48) flush();
+    }
+    flush();
+}
+
+void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string preferredLang,
+                       bool autoRoute, uint64_t gen) {
+    auto isStale = [&]() { return g_asrCancel.load() || g_asrGen.load() != gen; };
+#ifdef AURA_HAS_TINYASR
+    const std::string vadPath = modelsDir + "/silero_vad.onnx";
+    const std::string tzfPath = modelsDir + "/" + preferredLang + ".tzf";
+    if (access(vadPath.c_str(), R_OK) != 0) {
+        SetStatus("缺少 silero_vad.onnx，请先下载模型");
+        g_asrRunning.store(false);
+        return;
+    }
+    if (access(tzfPath.c_str(), R_OK) != 0) {
+        SetStatus("缺少语言包：" + preferredLang + ".tzf，请先点击下载");
+        g_asrRunning.store(false);
+        return;
+    }
+
+    SetStatus("正在打开音轨解码器…");
+    OH_AVSource* source = nullptr;
+    int fd = -1;
+    if (uri.rfind("http://", 0) == 0 || uri.rfind("https://", 0) == 0) {
+        source = OH_AVSource_CreateWithURI(const_cast<char*>(uri.c_str()));
+    } else {
+        std::string path = uri;
+        if (path.rfind("file://", 0) == 0) path = path.substr(7);
+        fd = open(path.c_str(), O_RDONLY);
+        if (fd >= 0) {
+            const off_t sz = lseek(fd, 0, SEEK_END);
+            lseek(fd, 0, SEEK_SET);
+            if (sz > 0) source = OH_AVSource_CreateWithFD(fd, 0, sz);
+        }
+    }
+    if (!source) {
+        if (fd >= 0) close(fd);
+        SetStatus("无法打开音轨（不支持的 URI 或权限受限）");
+        g_asrRunning.store(false);
+        return;
+    }
+
+    OH_AVDemuxer* demuxer = OH_AVDemuxer_CreateWithSource(source);
+    OH_AVFormat* srcFmt = OH_AVSource_GetSourceFormat(source);
+    int32_t trackCount = 0;
+    if (srcFmt) {
+        OH_AVFormat_GetIntValue(srcFmt, OH_MD_KEY_TRACK_COUNT, &trackCount);
+        OH_AVFormat_Destroy(srcFmt);
+    }
+
+    int32_t audioTrack = -1;
+    std::string mime;
+    int32_t srcRate = 48000;
+    int32_t srcChannels = 2;
+    for (int32_t i = 0; i < trackCount; ++i) {
+        OH_AVFormat* tf = OH_AVSource_GetTrackFormat(source, static_cast<uint32_t>(i));
+        if (!tf) continue;
+        int32_t type = -1;
+        OH_AVFormat_GetIntValue(tf, OH_MD_KEY_TRACK_TYPE, &type);
+        if (type == MEDIA_TYPE_AUD) {
+            audioTrack = i;
+            const char* m = nullptr;
+            OH_AVFormat_GetStringValue(tf, OH_MD_KEY_CODEC_MIME, &m);
+            if (m) mime = m;
+            OH_AVFormat_GetIntValue(tf, OH_MD_KEY_AUD_SAMPLE_RATE, &srcRate);
+            OH_AVFormat_GetIntValue(tf, OH_MD_KEY_AUD_CHANNEL_COUNT, &srcChannels);
+            OH_AVFormat_Destroy(tf);
+            break;
+        }
+        OH_AVFormat_Destroy(tf);
+    }
+
+    if (audioTrack < 0 || !demuxer || mime.empty()) {
+        if (demuxer) OH_AVDemuxer_Destroy(demuxer);
+        OH_AVSource_Destroy(source);
+        if (fd >= 0) close(fd);
+        SetStatus("未找到可解码音轨");
+        g_asrRunning.store(false);
+        return;
+    }
+
+    OH_AVDemuxer_SelectTrackByID(demuxer, static_cast<uint32_t>(audioTrack));
+
+    // Load TinyASR model for requested pack
+    SetStatus("正在加载 TinyASR 模型…");
+    char err[512] = {0};
+    tinyasr_models* model = tinyasr_load_file(tzfPath.c_str(), vadPath.c_str(), err, sizeof(err));
+    if (!model) {
+        OH_AVDemuxer_Destroy(demuxer);
+        OH_AVSource_Destroy(source);
+        if (fd >= 0) close(fd);
+        SetStatus(std::string("模型加载失败：") + err);
+        g_asrRunning.store(false);
+        return;
+    }
+    tinyasr_set_threads(model, 2);
+    std::string chosenLang = preferredLang;
+    if (tinyasr_lang_count(model) > 0) {
+        const char* first = tinyasr_lang(model, 0);
+        if (first && first[0]) chosenLang = first;
+    }
+
+    struct DecoderCtx {
+        OH_AVDemuxer* demuxer = nullptr;
+        uint32_t track = 0;
+        int32_t rate = 48000;
+        int32_t channels = 2;
+        std::atomic<bool> eos{false};
+        std::atomic<bool> done{false};
+        std::mutex pcmMtx;
+        std::vector<float> pcm16k;
+        double resamplePos = 0.0;
+    } ctx;
+    ctx.demuxer = demuxer;
+    ctx.track = static_cast<uint32_t>(audioTrack);
+    ctx.rate = srcRate > 0 ? srcRate : 48000;
+    ctx.channels = srcChannels > 0 ? srcChannels : 2;
+
+    OH_AVCodec* codec = OH_AudioCodec_CreateByMime(mime.c_str(), false);
+    if (!codec) {
+        tinyasr_free(model);
+        OH_AVDemuxer_Destroy(demuxer);
+        OH_AVSource_Destroy(source);
+        if (fd >= 0) close(fd);
+        SetStatus("不支持的音频编码格式：" + mime);
+        g_asrRunning.store(false);
+        return;
+    }
+
+    OH_AVCodecCallback cb{};
+    cb.onError = [](OH_AVCodec*, int32_t, void* ud) {
+        static_cast<DecoderCtx*>(ud)->done.store(true);
+    };
+    cb.onStreamChanged = [](OH_AVCodec*, OH_AVFormat* fmt, void* ud) {
+        auto* c = static_cast<DecoderCtx*>(ud);
+        int32_t r = 0, ch = 0;
+        if (OH_AVFormat_GetIntValue(fmt, OH_MD_KEY_AUD_SAMPLE_RATE, &r) && r > 0) c->rate = r;
+        if (OH_AVFormat_GetIntValue(fmt, OH_MD_KEY_AUD_CHANNEL_COUNT, &ch) && ch > 0) c->channels = ch;
+    };
+    cb.onNeedInputBuffer = [](OH_AVCodec* dec, uint32_t idx, OH_AVBuffer* buf, void* ud) {
+        auto* c = static_cast<DecoderCtx*>(ud);
+        if (g_asrCancel.load() || c->eos.load()) {
+            OH_AVCodecBufferAttr attr{};
+            attr.flags = AVCODEC_BUFFER_FLAGS_EOS;
+            OH_AVBuffer_SetBufferAttr(buf, &attr);
+            OH_AudioCodec_PushInputBuffer(dec, idx);
+            c->eos.store(true);
+            return;
+        }
+        if (OH_AVDemuxer_ReadSampleBuffer(c->demuxer, c->track, buf) != AV_ERR_OK) {
+            c->eos.store(true);
+            return;
+        }
+        OH_AVCodecBufferAttr attr{};
+        OH_AVBuffer_GetBufferAttr(buf, &attr);
+        if (attr.flags & AVCODEC_BUFFER_FLAGS_EOS) c->eos.store(true);
+        OH_AudioCodec_PushInputBuffer(dec, idx);
+    };
+    cb.onNewOutputBuffer = [](OH_AVCodec* dec, uint32_t idx, OH_AVBuffer* buf, void* ud) {
+        auto* c = static_cast<DecoderCtx*>(ud);
+        OH_AVCodecBufferAttr attr{};
+        OH_AVBuffer_GetBufferAttr(buf, &attr);
+        if (attr.flags & AVCODEC_BUFFER_FLAGS_EOS) {
+            c->done.store(true);
+        }
+        const uint8_t* raw = OH_AVBuffer_GetAddr(buf);
+        if (raw && attr.size > 0) {
+            const int16_t* s16 = reinterpret_cast<const int16_t*>(raw);
+            const size_t totalSamples = static_cast<size_t>(attr.size) / sizeof(int16_t);
+            const int ch = std::max(1, c->channels);
+            const size_t frames = totalSamples / static_cast<size_t>(ch);
+            if (frames > 0) {
+                std::vector<float> mono(frames);
+                for (size_t i = 0; i < frames; ++i) {
+                    float sum = 0.0f;
+                    for (int k = 0; k < ch; ++k) sum += static_cast<float>(s16[i * ch + k]) / 32768.0f;
+                    mono[i] = sum / static_cast<float>(ch);
+                }
+                const double ratio = static_cast<double>(c->rate) / static_cast<double>(kTargetRate);
+                std::lock_guard<std::mutex> lock(c->pcmMtx);
+                double p = c->resamplePos;
+                while (p < static_cast<double>(frames)) {
+                    const size_t i0 = static_cast<size_t>(p);
+                    c->pcm16k.push_back(mono[std::min(i0, frames - 1)]);
+                    p += ratio;
+                }
+                c->resamplePos = p - static_cast<double>(frames);
+            }
+        }
+        OH_AudioCodec_FreeOutputBuffer(dec, idx);
+    };
+
+    OH_AudioCodec_RegisterCallback(codec, cb, &ctx);
+    OH_AVFormat* decFmt = OH_AVSource_GetTrackFormat(source, static_cast<uint32_t>(audioTrack));
+    OH_AVFormat_SetIntValue(decFmt, OH_MD_KEY_AUDIO_SAMPLE_FORMAT, SAMPLE_S16LE);
+    OH_AudioCodec_Configure(codec, decFmt);
+    OH_AVFormat_Destroy(decFmt);
+    OH_AudioCodec_Prepare(codec);
+    OH_AudioCodec_Start(codec);
+
+    tinyasr_session* sess = tinyasr_session_new(model, chosenLang.c_str(), nullptr, 1, 0, err, sizeof(err));
+    if (!sess) {
+        OH_AudioCodec_Stop(codec);
+        OH_AudioCodec_Destroy(codec);
+        tinyasr_free(model);
+        OH_AVDemuxer_Destroy(demuxer);
+        OH_AVSource_Destroy(source);
+        if (fd >= 0) close(fd);
+        SetStatus(std::string("会话创建失败：") + err);
+        g_asrRunning.store(false);
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(g_subMtx);
+        g_activeLang = chosenLang;
+    }
+    SetStatus("正在实时识别（" + chosenLang + "）…");
+
+    size_t processedSamples = 0;
+    while (!isStale()) {
+        std::vector<float> chunk;
+        {
+            std::lock_guard<std::mutex> lock(ctx.pcmMtx);
+            if (ctx.pcm16k.size() >= 8000) {
+                const size_t take = std::min<size_t>(ctx.pcm16k.size(), 16000);
+                chunk.assign(ctx.pcm16k.begin(), ctx.pcm16k.begin() + static_cast<ptrdiff_t>(take));
+                ctx.pcm16k.erase(ctx.pcm16k.begin(), ctx.pcm16k.begin() + static_cast<ptrdiff_t>(take));
+            } else if (ctx.done.load() && !ctx.pcm16k.empty()) {
+                chunk.swap(ctx.pcm16k);
+            }
+        }
+        if (!chunk.empty()) {
+            const char* ev = tinyasr_session_push(sess, chunk.data(), chunk.size());
+            AppendCuesFromEventsJson(ev, static_cast<double>(processedSamples) / kTargetRate);
+            processedSamples += chunk.size();
+        } else if (ctx.done.load()) {
+            break;
+        } else {
+            usleep(25000);
+        }
+    }
+
+    if (!isStale()) {
+        const char* ev = tinyasr_session_finish(sess);
+        AppendCuesFromEventsJson(ev, static_cast<double>(processedSamples) / kTargetRate);
+        SetStatus("识别完成（" + chosenLang + "）");
+    } else {
+        SetStatus("已停止");
+    }
+
+    tinyasr_session_free(sess);
+    tinyasr_free(model);
+    OH_AudioCodec_Stop(codec);
+    OH_AudioCodec_Destroy(codec);
+    OH_AVDemuxer_Destroy(demuxer);
+    OH_AVSource_Destroy(source);
+    if (fd >= 0) close(fd);
+    (void)autoRoute;
+#else
+    (void)uri; (void)modelsDir; (void)preferredLang; (void)autoRoute; (void)isStale;
+    SetStatus("当前预览架构未链接 libtinyasr.a（真机 arm64-v8a 可用）");
+#endif
+    g_asrRunning.store(false);
 }
 
 napi_value GetVersion(napi_env env, napi_callback_info) {
@@ -62,6 +427,113 @@ napi_value IsLoaded(napi_env env, napi_callback_info) {
     return out;
 }
 
+napi_value GunzipFile(napi_env env, napi_callback_info info) {
+    bool ok = false;
+    size_t argc = 2;
+    napi_value args[2]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc >= 2) {
+        const std::string gzPath = GetStringArg(env, args[0]);
+        const std::string dstPath = GetStringArg(env, args[1]);
+        gzFile gz = gzopen(gzPath.c_str(), "rb");
+        if (gz) {
+            std::ofstream ofs(dstPath, std::ios::binary | std::ios::trunc);
+            if (ofs.is_open()) {
+                char buf[65536];
+                int n = 0;
+                ok = true;
+                while ((n = gzread(gz, buf, sizeof(buf))) > 0) {
+                    ofs.write(buf, n);
+                    if (!ofs) { ok = false; break; }
+                }
+                if (n < 0) ok = false;
+            }
+            gzclose(gz);
+        }
+    }
+    napi_value out = nullptr;
+    napi_get_boolean(env, ok, &out);
+    return out;
+}
+
+napi_value StartAudioAsr(napi_env env, napi_callback_info info) {
+    size_t argc = 4;
+    napi_value args[4]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    bool started = false;
+    if (argc >= 3) {
+        const std::string uri = GetStringArg(env, args[0]);
+        const std::string modelsDir = GetStringArg(env, args[1]);
+        const std::string lang = GetStringArg(env, args[2]);
+        bool autoRoute = true;
+        if (argc >= 4) napi_get_value_bool(env, args[3], &autoRoute);
+        StopWorkerLocked();
+        {
+            std::lock_guard<std::mutex> lock(g_subMtx);
+            g_cues.clear();
+            g_currentSubtitle.clear();
+            g_statusText = "正在启动识别…";
+        }
+        g_asrCancel.store(false);
+        g_asrRunning.store(true);
+        const uint64_t gen = g_asrGen.fetch_add(1) + 1;
+        g_asrThread = std::thread(RunAudioAsrWorker, uri, modelsDir, lang, autoRoute, gen);
+        started = true;
+    }
+    napi_value out = nullptr;
+    napi_get_boolean(env, started, &out);
+    return out;
+}
+
+napi_value StopAudioAsr(napi_env, napi_callback_info) {
+    StopWorkerLocked();
+    SetStatus("已停止");
+    return nullptr;
+}
+
+napi_value UpdatePositionMs(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    int64_t posMs = 0;
+    if (argc >= 1) napi_get_value_int64(env, args[0], &posMs);
+    std::lock_guard<std::mutex> lock(g_subMtx);
+    g_lastPosMs = posMs;
+    std::string found;
+    for (auto it = g_cues.rbegin(); it != g_cues.rend(); ++it) {
+        if (posMs >= it->startMs && posMs <= it->endMs) {
+            found = it->text;
+            break;
+        }
+    }
+    g_currentSubtitle = found;
+    return nullptr;
+}
+
+napi_value GetCurrentSubtitle(napi_env env, napi_callback_info) {
+    std::string s;
+    { std::lock_guard<std::mutex> lock(g_subMtx); s = g_currentSubtitle; }
+    napi_value out = nullptr;
+    napi_create_string_utf8(env, s.c_str(), s.size(), &out);
+    return out;
+}
+
+napi_value GetAsrStatus(napi_env env, napi_callback_info) {
+    std::string s;
+    { std::lock_guard<std::mutex> lock(g_subMtx); s = g_statusText; }
+    napi_value out = nullptr;
+    napi_create_string_utf8(env, s.c_str(), s.size(), &out);
+    return out;
+}
+
+napi_value GetCueCount(napi_env env, napi_callback_info) {
+    int32_t c = 0;
+    { std::lock_guard<std::mutex> lock(g_subMtx); c = static_cast<int32_t>(g_cues.size()); }
+    napi_value out = nullptr;
+    napi_create_int32(env, c, &out);
+    return out;
+}
+
 napi_value LoadModel(napi_env env, napi_callback_info info) {
     bool ok = false;
 #ifdef AURA_HAS_TINYASR
@@ -81,9 +553,6 @@ napi_value LoadModel(napi_env env, napi_callback_info info) {
         if (g_models) {
             tinyasr_set_threads(g_models, threads > 0 ? static_cast<uint32_t>(threads) : 1);
             ok = true;
-            OH_LOG_INFO(LOG_APP, "Loaded TinyASR model %{public}s", tzfPath.c_str());
-        } else {
-            OH_LOG_ERROR(LOG_APP, "tinyasr_load_file failed: %{public}s", err);
         }
     }
 #endif
@@ -119,7 +588,6 @@ napi_value CreateSession(napi_env env, napi_callback_info info) {
                                             beam > 0 ? static_cast<uint32_t>(beam) : 1,
                                             0, err, sizeof(err));
             ok = (g_session != nullptr);
-            if (!ok) OH_LOG_ERROR(LOG_APP, "tinyasr_session_new failed: %{public}s", err);
         }
     }
 #endif
@@ -212,7 +680,6 @@ napi_value DetectLanguage(napi_env env, napi_callback_info info) {
                                                   candidates.c_str(), langOut, sizeof(langOut), &prob);
                 if (rc == 1 && prob >= 0.45f && langOut[0] != '\0') {
                     lang = langOut;
-                    OH_LOG_INFO(LOG_APP, "tinylid auto-routed: %{public}s prob=%{public}.3f", lang.c_str(), prob);
                 }
                 tinylid_free(lid);
             }
@@ -231,6 +698,13 @@ static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor desc[] = {
         { "getVersion", nullptr, GetVersion, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "isLoaded", nullptr, IsLoaded, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "gunzipFile", nullptr, GunzipFile, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "startAudioAsr", nullptr, StartAudioAsr, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "stopAudioAsr", nullptr, StopAudioAsr, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "updatePositionMs", nullptr, UpdatePositionMs, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "getCurrentSubtitle", nullptr, GetCurrentSubtitle, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "getAsrStatus", nullptr, GetAsrStatus, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "getCueCount", nullptr, GetCueCount, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "loadModel", nullptr, LoadModel, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "freeModel", nullptr, FreeModel, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "createSession", nullptr, CreateSession, nullptr, nullptr, nullptr, napi_default, nullptr },
