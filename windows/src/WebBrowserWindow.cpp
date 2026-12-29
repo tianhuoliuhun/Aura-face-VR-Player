@@ -359,6 +359,17 @@ void WebBrowserWindow::initWebView2() {
                     if (SUCCEEDED(wv->get_Settings(&settings)) && settings) {
                         settings->put_AreDefaultContextMenusEnabled(TRUE);
                         settings->put_IsStatusBarEnabled(FALSE);
+                        // Read the real Edge WebView2 UA so mpv/ffmpeg match Sec-CH-UA & cookies verbatim
+                        ICoreWebView2Settings2* settings2 = nullptr;
+                        if (SUCCEEDED(settings->QueryInterface(IID_ICoreWebView2Settings2, reinterpret_cast<void**>(&settings2))) && settings2) {
+                            LPWSTR realUa = nullptr;
+                            if (SUCCEEDED(settings2->get_UserAgent(&realUa)) && realUa) {
+                                m_userAgent = QString::fromWCharArray(realUa);
+                                CoTaskMemFree(realUa);
+                                qInfo() << "WebView2 real UA:" << m_userAgent;
+                            }
+                            settings2->Release();
+                        }
                         settings->Release();
                     }
 
@@ -427,6 +438,7 @@ void WebBrowserWindow::initWebView2() {
 
                     m_wvReady = true;
                     resizeWebView();
+                    ctrl->put_IsVisible(TRUE);
                     if (!m_pendingUrl.isEmpty()) {
                         navigateTo(m_pendingUrl);
                         m_pendingUrl.clear();
