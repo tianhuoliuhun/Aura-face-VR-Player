@@ -141,8 +141,14 @@ class SchemeRoutingDataSource(private val context: Context) : BaseDataSource(/* 
             // 那层对 http 会自建数据源且**不带 UA**（实测 CDN 无 UA 直接 403），
             // 而它的 http 工厂在本 Media3 版本没有对外 setter，无法注入。
             // 现在由本分流器全权决定，http 的 UA/Referer 才真正生效。
-            "file", "content", "asset", "data", "rawresource", "android.resource" ->
-                androidx.media3.datasource.DefaultDataSource.Factory(context).createDataSource()
+            "file", "content", "asset", "data", "rawresource", "android.resource" -> {
+                val localFile = if (scheme == "file") dataSpec.uri.path?.let { java.io.File(it) } else null
+                if (localFile != null && GrowingFileDataSource.isLikelyGrowingFile(localFile)) {
+                    GrowingFileDataSource()
+                } else {
+                    androidx.media3.datasource.DefaultDataSource.Factory(context).createDataSource()
+                }
+            }
 
             else -> {
                 // v2.0.142：http(s)（MT 回环代理等）包 CacheDataSource——代理不支持 Range
