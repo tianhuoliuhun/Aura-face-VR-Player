@@ -273,6 +273,7 @@ MpvVrItem::MpvVrItem(QQuickItem* parent) : QQuickFramebufferObject(parent) {
         mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "ytdl", "yes");
+        mpv_set_option_string(m_mpv, "sid", "no"); // avoid duplicate subtitles under TinyASR overlay
         if (mpv_initialize(m_mpv) < 0) {
             mpv_terminate_destroy(m_mpv);
             m_mpv = nullptr;
