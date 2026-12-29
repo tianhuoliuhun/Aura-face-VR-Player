@@ -95,12 +95,12 @@ internal class TinyAsrSegmentRecognizer private constructor(
             file.push(samples, samples.size)
             while (true) {
                 val json = file.pollJson() ?: break
-                extractTimedCues(json, ptsBaseMs, cues)
+                extractTimedCues(json, ptsBaseMs, cues, currentLang)
             }
             file.finish()
             while (true) {
                 val json = file.pollJson() ?: break
-                extractTimedCues(json, ptsBaseMs, cues)
+                extractTimedCues(json, ptsBaseMs, cues, currentLang)
             }
         }
         if (cues.isNotEmpty()) onCues(cues)
@@ -196,24 +196,67 @@ internal class TinyAsrSegmentRecognizer private constructor(
             json: String,
             ptsBaseMs: Long,
             out: MutableList<SubtitleCue>,
+            lang: String = "zh",
         ) {
             val trimmed = json.trim()
             if (trimmed.isEmpty() || trimmed == "[]") return
             try {
                 val arr = JSONArray(trimmed)
+                val cjk = isCjkLang(lang)
+                val buf = StringBuilder()
+                var cueStartSec = -1.0
+                var cueEndSec = -1.0
+
+                fun flush() {
+                    val s = buf.toString().trim()
+                    if (s.isNotEmpty() && cueStartSec >= 0.0) {
+                        val startMs = ptsBaseMs + (cueStartSec * 1000.0).toLong()
+                        val endMs = ptsBaseMs + (maxOf(cueEndSec, cueStartSec + 0.8) * 1000.0).toLong()
+                        out.add(SubtitleCue(out.size + 1, startMs, endMs, s))
+                    }
+                    buf.setLength(0)
+                    cueStartSec = -1.0
+                    cueEndSec = -1.0
+                }
+
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val text = obj.optString("text", "").trim()
+                    val raw = obj.optString("text", "")
+                    val text = raw.trim()
                     if (text.isEmpty()) continue
-                    val startSec = obj.optDouble("start", 0.0).coerceAtLeast(0.0)
-                    val endSec = obj.optDouble("end", startSec + 1.0).coerceAtLeast(startSec + 0.3)
-                    val startMs = ptsBaseMs + (startSec * 1000.0).toLong()
-                    val endMs = ptsBaseMs + (endSec * 1000.0).toLong()
-                    out.add(SubtitleCue(out.size + 1, startMs, endMs, text))
+                    val startSec = obj.optDouble("start", if (cueEndSec >= 0.0) cueEndSec else 0.0).coerceAtLeast(0.0)
+                    val endSec = obj.optDouble("end", startSec + 0.3).coerceAtLeast(startSec + 0.1)
+
+                    // 检测到明显停顿（> 0.6s）先切出上一句
+                    if (cueEndSec >= 0.0 && startSec - cueEndSec > 0.60) {
+                        flush()
+                    }
+                    if (cueStartSec < 0.0) cueStartSec = startSec
+                    if (buf.isNotEmpty() && !cjk && !text.first().isPunctuationChar()) {
+                        buf.append(' ')
+                    }
+                    buf.append(text)
+                    cueEndSec = maxOf(cueEndSec, endSec)
+
+                    val lastChar = text.last()
+                    val dur = cueEndSec - cueStartSec
+                    val hardEnd = lastChar in SENTENCE_END_CHARS
+                    val softEnd = (buf.length >= 16 || dur >= 4.0) && lastChar in SOFT_BREAK_CHARS
+                    val tooLong = buf.length >= 26 || dur >= 5.5
+                    if (hardEnd || softEnd || tooLong) {
+                        flush()
+                    }
                 }
+                flush()
             } catch (_: Exception) {
             }
         }
+
+        private val SENTENCE_END_CHARS = setOf('。', '？', '！', '?', '!', '；', ';')
+        private val SOFT_BREAK_CHARS = setOf('，', ',', '、', '：', ':')
+
+        private fun Char.isPunctuationChar(): Boolean =
+            this in SENTENCE_END_CHARS || this in SOFT_BREAK_CHARS || this == '.' || this == '"' || this == '\''
 
         internal fun extractTextFromJson(json: String): String {
             val trimmed = json.trim()
