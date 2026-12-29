@@ -894,6 +894,13 @@
     <string name="tinyasr_switched_fmt">TinyASR %1$s(으)로 전환되었습니다</string>
     <string name="tinyasr_downloaded_fmt">TinyASR %1$s 다운로드 및 전환 완료</string>
     <string name="tinyasr_download_failed">다운로드가 취소되거나 실패했습니다 (이어받기 지원)</string>
+    <string name="tinyasr_autolid_label">자동 언어 라우팅 (tinylid · 78개 언어)</string>
+    <string name="tinyasr_autolid_download">4M 받기</string>
+    <string name="tinyasr_autolid_state_on">켜짐 ✓</string>
+    <string name="tinyasr_autolid_state_off">꺼짐</string>
+    <string name="tinyasr_autolid_downloaded">자동 언어 라우팅을 다운로드하고 켰습니다</string>
+    <string name="tinyasr_autolid_on_toast">자동 언어 라우팅을 켰습니다</string>
+    <string name="tinyasr_autolid_off_toast">자동 언어 라우팅을 껐습니다</string>
     <string name="url_play_playing_title">URL 영상</string>
     <string name="web_sniffer_title">웹 영상 직접 재생</string>
     <string name="web_sniffer_entry_desc">페이지를 열어 영상 직링크를 자동 인식해 바로 재생</string>

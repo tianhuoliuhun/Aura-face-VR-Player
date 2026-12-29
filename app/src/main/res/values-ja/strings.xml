@@ -894,6 +894,13 @@
     <string name="tinyasr_switched_fmt">TinyASR %1$s に切り替えました</string>
     <string name="tinyasr_downloaded_fmt">TinyASR %1$s を取得し切り替えました</string>
     <string name="tinyasr_download_failed">ダウンロードを中止または失敗（再開対応）</string>
+    <string name="tinyasr_autolid_label">自動言語ルーティング（tinylid · 78言語）</string>
+    <string name="tinyasr_autolid_download">4M 取得</string>
+    <string name="tinyasr_autolid_state_on">オン ✓</string>
+    <string name="tinyasr_autolid_state_off">オフ</string>
+    <string name="tinyasr_autolid_downloaded">自動言語ルーティングを有効にしました</string>
+    <string name="tinyasr_autolid_on_toast">自動言語ルーティングをオンにしました</string>
+    <string name="tinyasr_autolid_off_toast">自動言語ルーティングをオフにしました</string>
     <string name="url_play_playing_title">URL 動画</string>
     <string name="web_sniffer_title">Web 動画ダイレクト再生</string>
     <string name="web_sniffer_entry_desc">ページを開いて動画の直リンクを自動識別し、そのまま再生</string>

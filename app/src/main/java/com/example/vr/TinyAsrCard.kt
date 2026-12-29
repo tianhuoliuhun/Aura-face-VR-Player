@@ -60,6 +60,12 @@ fun TinyAsrCard(
     val readyCount = remember(refreshTick, activeVersion) {
         TinyAsrModels.ALL.count { TinyAsrModels.isReady(context, it) }
     }
+    val lidReady = remember(refreshTick, activeVersion) {
+        TinyAsrModels.isLidReady(context)
+    }
+    val autoRouteOn = remember(refreshTick, activeVersion) {
+        TinyAsrModels.isAutoRouteEnabled(context)
+    }
 
     Column(
         modifier = Modifier
@@ -89,6 +95,88 @@ fun TinyAsrCard(
                 },
                 color = if (activePackId != null) accentColor else Color.White.copy(alpha = 0.55f),
                 fontSize = 9.sp,
+            )
+        }
+
+        // tinylid 自动识别语言路由（~4MB 按需下载 + 开关）
+        val isLidBusy = downloadingId == TinyAsrModels.LID_FILE_NAME
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(
+                    when {
+                        lidReady && autoRouteOn -> accentColor.copy(alpha = 0.18f)
+                        else -> Color.White.copy(alpha = 0.07f)
+                    }
+                )
+                .border(
+                    1.dp,
+                    if (lidReady && autoRouteOn) accentColor else Color.White.copy(alpha = 0.12f),
+                    RoundedCornerShape(6.dp)
+                )
+                .clickable(enabled = downloadingId == null && TinyAsrNative.isAvailable) {
+                    onUserInteraction()
+                    if (lidReady) {
+                        val next = !autoRouteOn
+                        TinyAsrModels.setAutoRouteEnabled(context, next)
+                        refreshTick++
+                        Toast.makeText(
+                            context,
+                            context.getString(if (next) R.string.tinyasr_autolid_on_toast else R.string.tinyasr_autolid_off_toast),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@clickable
+                    }
+                    downloadingId = TinyAsrModels.LID_FILE_NAME
+                    progress = 0
+                    speedMbps = 0f
+                    scope.launch {
+                        val ok = TinyAsrModels.ensureLid(context) { p, mbps ->
+                            progress = p
+                            speedMbps = mbps
+                        }
+                        downloadingId = null
+                        speedMbps = 0f
+                        if (ok) {
+                            TinyAsrModels.setAutoRouteEnabled(context, true)
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.tinyasr_autolid_downloaded),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.tinyasr_download_failed),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        refreshTick++
+                    }
+                }
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.tinyasr_autolid_label),
+                color = if (lidReady && autoRouteOn) accentColor else Color.White.copy(alpha = 0.88f),
+                fontSize = 9.sp,
+                fontWeight = if (lidReady && autoRouteOn) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = when {
+                    isLidBusy -> "$progress%"
+                    lidReady && autoRouteOn -> stringResource(R.string.tinyasr_autolid_state_on)
+                    lidReady -> stringResource(R.string.tinyasr_autolid_state_off)
+                    else -> stringResource(R.string.tinyasr_autolid_download)
+                },
+                color = if (lidReady && autoRouteOn) accentColor else Color.White.copy(alpha = 0.65f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
             )
         }
 

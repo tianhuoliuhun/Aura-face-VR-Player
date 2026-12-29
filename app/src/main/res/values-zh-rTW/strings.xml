@@ -937,6 +937,13 @@
     <string name="tinyasr_switched_fmt">已熱切換至 TinyASR %1$s</string>
     <string name="tinyasr_downloaded_fmt">已下載並切換至 TinyASR %1$s</string>
     <string name="tinyasr_download_failed">下載已取消或失敗（支援斷點續傳）</string>
+    <string name="tinyasr_autolid_label">自動辨識語言路由（tinylid · 78 語種）</string>
+    <string name="tinyasr_autolid_download">下載 4M</string>
+    <string name="tinyasr_autolid_state_on">已開啟 ✓</string>
+    <string name="tinyasr_autolid_state_off">已關閉</string>
+    <string name="tinyasr_autolid_downloaded">已下載並開啟自動語言路由</string>
+    <string name="tinyasr_autolid_on_toast">已開啟自動辨識語言路由</string>
+    <string name="tinyasr_autolid_off_toast">已關閉自動辨識語言路由</string>
     <string name="url_play_playing_title">URL 影片</string>
     <string name="web_sniffer_title">網頁直連播放</string>
     <string name="web_sniffer_entry_desc">開啟網頁，自動識別影片直連並直接播放</string>

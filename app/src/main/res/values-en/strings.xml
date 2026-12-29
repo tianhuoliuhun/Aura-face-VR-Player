@@ -933,6 +933,13 @@
     <string name="tinyasr_switched_fmt">Switched to TinyASR %1$s</string>
     <string name="tinyasr_downloaded_fmt">Downloaded &amp; switched to TinyASR %1$s</string>
     <string name="tinyasr_download_failed">Download cancelled or failed (resumable)</string>
+    <string name="tinyasr_autolid_label">Auto language routing (tinylid · 78 langs)</string>
+    <string name="tinyasr_autolid_download">Get 4M</string>
+    <string name="tinyasr_autolid_state_on">On ✓</string>
+    <string name="tinyasr_autolid_state_off">Off</string>
+    <string name="tinyasr_autolid_downloaded">Auto language routing downloaded &amp; enabled</string>
+    <string name="tinyasr_autolid_on_toast">Auto language routing enabled</string>
+    <string name="tinyasr_autolid_off_toast">Auto language routing disabled</string>
     <string name="url_play_playing_title">URL video</string>
     <string name="web_sniffer_title">Web video playback</string>
     <string name="web_sniffer_entry_desc">Open a page and play its video stream directly</string>

@@ -142,7 +142,7 @@ internal class TinyAsrSegmentRecognizer private constructor(
             context: Context,
             pack: TinyAsrModels.Pack,
             beam: Int = 1,
-            enableAutoRoute: Boolean = true,
+            enableAutoRoute: Boolean = TinyAsrModels.isAutoRouteEnabled(context),
         ): TinyAsrSegmentRecognizer? {
             if (!TinyAsrModels.isReady(context, pack)) {
                 Log.w(TAG, "TinyASR 模型未就绪: ${pack.id}")

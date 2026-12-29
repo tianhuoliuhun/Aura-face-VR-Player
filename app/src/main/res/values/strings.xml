@@ -933,6 +933,13 @@
     <string name="tinyasr_switched_fmt">已热切换至 TinyASR %1$s</string>
     <string name="tinyasr_downloaded_fmt">已下载并切换至 TinyASR %1$s</string>
     <string name="tinyasr_download_failed">下载已取消或失败（支持断点续传）</string>
+    <string name="tinyasr_autolid_label">自动识别语言路由（tinylid · 78 语种）</string>
+    <string name="tinyasr_autolid_download">下载 4M</string>
+    <string name="tinyasr_autolid_state_on">已开启 ✓</string>
+    <string name="tinyasr_autolid_state_off">已关闭</string>
+    <string name="tinyasr_autolid_downloaded">已下载并开启自动语言路由</string>
+    <string name="tinyasr_autolid_on_toast">已开启自动识别语言路由</string>
+    <string name="tinyasr_autolid_off_toast">已关闭自动识别语言路由</string>
     <string name="url_play_playing_title">URL 视频</string>
     <string name="web_sniffer_title">网页直链播放</string>
     <string name="web_sniffer_entry_desc">打开网页，自动识别视频直链并直接播放</string>

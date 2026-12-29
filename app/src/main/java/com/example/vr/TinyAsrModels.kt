@@ -27,6 +27,7 @@ internal object TinyAsrModels {
     private const val DIR = "tinyasr_models"
     private const val PREFS_NAME = "tinyasr_prefs"
     private const val KEY_ACTIVE_PACK = "active_pack_id"
+    private const val KEY_AUTO_ROUTE = "auto_route_lang"
     private const val BUF_SIZE = 64 * 1024
 
     private const val GH_RELEASE_PRIMARY =
@@ -175,6 +176,15 @@ internal object TinyAsrModels {
         downloadResumeAndGunzip(LID_GZ_NAME, lidFile(context)) { p, mbps ->
             onProgress(30 + (p * 0.7f).toInt(), mbps)
         }
+    }
+
+    fun isAutoRouteEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_AUTO_ROUTE, true)
+
+    fun setAutoRouteEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_AUTO_ROUTE, enabled).apply()
+        activePackVersion++
     }
 
     fun activePackId(context: Context): String? =
