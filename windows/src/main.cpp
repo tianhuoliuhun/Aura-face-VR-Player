@@ -9,6 +9,7 @@
 #include <QSurfaceFormat>
 #include <QTextStream>
 
+#include "AnalyticsProbe.h"
 #include "MpvVrItem.h"
 #include "PlayerController.h"
 #include "SubtitleTranslator.h"
@@ -56,11 +57,15 @@ int main(int argc, char* argv[]) {
     PlayerController controller;
     TinyAsrEngine tinyAsr;
     SubtitleTranslator translator;
+    AnalyticsProbe analytics;
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("playerCtrl"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("tinyAsr"), &tinyAsr);
     engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
+    engine.rootContext()->setContextProperty(QStringLiteral("analytics"), &analytics);
+
+    analytics.logEvent(QStringLiteral("app_launch"));
 
     qInfo() << "Aura Lens Windows started | TinyASR linked:" << tinyAsr.isLinked()
             << "v" << tinyAsr.version();

@@ -60,9 +60,11 @@ ApplicationWindow {
         function onSourceChanged() {
             if (playerCtrl.hasMedia) {
                 mpvItem.load(playerCtrl.mediaSource)
+                analytics.logEvent("play_media", { projection: playerCtrl.projectionMode, stereo: playerCtrl.stereoMode })
                 translator.clear()
                 if (playerCtrl.aiSubEnabled) {
                     tinyAsr.startForMedia(playerCtrl.mediaSource.toString(), playerCtrl.asrPack, playerCtrl.autoLangRoute)
+                    analytics.logEvent("asr_start", { lang: playerCtrl.asrPack, auto_route: playerCtrl.autoLangRoute })
                 }
                 win.wakeChrome()
             } else {
@@ -717,13 +719,21 @@ ApplicationWindow {
                                 "• FFmpeg essentials（GPL/LGPL）\n" +
                                 "• TinyASR & tinylid（GPL-3.0-or-later）\n" +
                                 "• Silero VAD（MIT）· zlib（Zlib）\n\n" +
-                                "5. 无担保声明\n" +
+                                "5. 匿名统计探针\n" +
+                                "如启用统计探针（GA4 Measurement Protocol），仅上报匿名随机 UUID、应用版本、投影模式与功能启用状态，绝不上报文件名、路径、链接或字幕文本；可在下方随时关闭。\n\n" +
+                                "6. 无担保声明\n" +
                                 "本软件按「原样（AS IS）」提供，不对适用性、稳定性或第三方接口可用性作任何明示或默示担保。"
                         }
                     }
 
                     RowLayout {
                         Layout.fillWidth: true
+                        CheckBox {
+                            text: "允许匿名统计（" + analytics.statusText + "）"
+                            checked: analytics.enabled
+                            onToggled: analytics.enabled = checked
+                            palette.windowText: "#C8D3E1"
+                        }
                         Item { Layout.fillWidth: true }
                         GlassButton {
                             primary: true

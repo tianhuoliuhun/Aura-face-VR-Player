@@ -30,6 +30,8 @@ qt_add_executable(AuraLensWindows
     src/TinyAsrEngine.cpp
     src/SubtitleTranslator.h
     src/SubtitleTranslator.cpp
+    src/AnalyticsProbe.h
+    src/AnalyticsProbe.cpp
 )
 
 qt_add_qml_module(AuraLensWindows
@@ -89,4 +91,14 @@ if(EXISTS "${TINYASR_ROOT}/include/tinyasr.h" AND EXISTS "${TINYASR_ROOT}/lib/li
         bcrypt
     )
     message(STATUS "TinyASR static library enabled from ${TINYASR_ROOT}")
+endif()
+
+# Optional build-time GA4 Measurement Protocol probe (never commit secrets)
+set(AURA_GA4_MEASUREMENT_ID "" CACHE STRING "GA4 Measurement ID (e.g. G-XXXXXXXXXX)")
+set(AURA_GA4_API_SECRET "" CACHE STRING "GA4 Measurement Protocol API Secret")
+if(NOT AURA_GA4_MEASUREMENT_ID STREQUAL "")
+    target_compile_definitions(AuraLensWindows PRIVATE AURA_GA4_MEASUREMENT_ID="${AURA_GA4_MEASUREMENT_ID}")
+endif()
+if(NOT AURA_GA4_API_SECRET STREQUAL "")
+    target_compile_definitions(AuraLensWindows PRIVATE AURA_GA4_API_SECRET="${AURA_GA4_API_SECRET}")
 endif()
