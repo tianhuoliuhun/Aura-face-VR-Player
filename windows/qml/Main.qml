@@ -533,6 +533,17 @@ ApplicationWindow {
 
                     Item { Layout.fillWidth: true }
 
+                    GlassButton {
+                        visible: playerCtrl.projectionMode !== "2D" && playerCtrl.stereoMode !== "MONO"
+                        compact: true
+                        text: playerCtrl.swapEyes ? "右眼" : "左眼"
+                        onClicked: {
+                            playerCtrl.swapEyes = !playerCtrl.swapEyes
+                            playerCtrl.showToast("已切换：" + (playerCtrl.swapEyes ? "右眼" : "左眼") + "画面")
+                            win.wakeChrome()
+                        }
+                    }
+
                     Repeater {
                         model: [
                             { label: playerCtrl.projectionMode, tab: 0 },

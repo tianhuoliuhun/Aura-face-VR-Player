@@ -160,8 +160,43 @@ GlassPanel {
                     onMoved: playerCtrl.fov = value
                 }
 
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: playerCtrl.stereoMode !== "MONO"
+                    spacing: 6
+                    Text { text: "显示画面"; color: "#9AA7BA"; font.pixelSize: 12; Layout.preferredWidth: 56 }
+                    Repeater {
+                        model: [
+                            { label: "左眼", swap: false },
+                            { label: "右眼", swap: true }
+                        ]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            height: 28
+                            radius: 8
+                            color: playerCtrl.swapEyes === modelData.swap
+                                   ? drawer.accent : Qt.rgba(1, 1, 1, 0.07)
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                color: playerCtrl.swapEyes === modelData.swap ? "#0B1016" : "#E5ECF4"
+                                font.pixelSize: 12
+                                font.bold: playerCtrl.swapEyes === modelData.swap
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    playerCtrl.swapEyes = modelData.swap
+                                    playerCtrl.showToast("已切换：" + modelData.label + "画面")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 CheckBox {
-                    text: "交换左右眼"
+                    text: "交换左右眼（等效切换左/右眼）"
                     checked: playerCtrl.swapEyes
                     onToggled: playerCtrl.swapEyes = checked
                     palette.windowText: "#D4DCE8"
