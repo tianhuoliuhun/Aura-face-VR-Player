@@ -243,10 +243,49 @@ GlassPanel {
                 Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.08) }
 
                 CheckBox {
-                    text: "启用实时双语翻译（Google 免费接口）"
+                    text: "启用实时双语翻译"
                     checked: translator.enabled
                     onToggled: translator.enabled = checked
                     palette.windowText: "#E5ECF4"
+                }
+                Text { text: "翻译引擎（默认 B 站 Index-Translate）"; color: "#9AA7BA"; font.pixelSize: 11 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+                    Repeater {
+                        model: [
+                            { id: "bilibili", label: "B站" },
+                            { id: "mymemory", label: "MyMem" },
+                            { id: "google", label: "Google" },
+                            { id: "openai", label: "自定义API" }
+                        ]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            height: 28
+                            radius: 8
+                            color: translator.engine === modelData.id
+                                   ? drawer.accent : Qt.rgba(1, 1, 1, 0.07)
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                color: translator.engine === modelData.id ? "#0B1016" : "#E5ECF4"
+                                font.pixelSize: 10
+                                font.bold: translator.engine === modelData.id
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: translator.engine = modelData.id
+                            }
+                        }
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "翻译状态：" + translator.statusText
+                    color: "#8EA0B8"
+                    font.pixelSize: 10
+                    elide: Text.ElideRight
                 }
                 Text { text: "目标语言"; color: "#9AA7BA"; font.pixelSize: 12 }
                 RowLayout {
