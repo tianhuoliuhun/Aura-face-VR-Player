@@ -143,7 +143,9 @@ void SubtitleTranslator::translateText(const QString& text) {
     m_inflight.insert(key);
     setStatus(QStringLiteral("翻译中…"));
 
-    if (m_engine == QLatin1String("google")) {
+    if (m_engine == QLatin1String("bing")) {
+        requestBing(key, cleaned);
+    } else if (m_engine == QLatin1String("google")) {
         requestGoogle(key, cleaned);
     } else if (m_engine == QLatin1String("mymemory")) {
         requestMyMemory(key, cleaned);
@@ -249,6 +251,91 @@ void SubtitleTranslator::requestGoogle(const QString& key, const QString& cleane
             }
         }
         finishTranslation(key, cleaned, translated);
+    });
+}
+
+void SubtitleTranslator::ensureBingToken(std::function<void()> onReady) {
+    if (!m_bingToken.isEmpty() && !m_bingKey.isEmpty()) {
+        onReady();
+        return;
+    }
+    QNetworkRequest req{QUrl(QStringLiteral("https://cn.bing.com/translator"))};
+    req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+    req.setTransferTimeout(6000);
+    QNetworkReply* reply = m_nam.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, onReady]() {
+        const QString html = QString::fromUtf8(reply->readAll());
+        reply->deleteLater();
+        static const QRegularExpression reParams(
+            QStringLiteral("params_AbusePreventionHelper\\s*=\\s*\\[(\\d+),\"([^\"]+)\"")
+        );
+        static const QRegularExpression reIg(QStringLiteral("IG:\"([A-Za-z0-9]+)\""));
+        const auto mP = reParams.match(html);
+        if (mP.hasMatch()) {
+            m_bingKey = mP.captured(1);
+            m_bingToken = mP.captured(2);
+        }
+        const auto mIg = reIg.match(html);
+        if (mIg.hasMatch()) m_bingIg = mIg.captured(1);
+        onReady();
+    });
+}
+
+void SubtitleTranslator::requestBing(const QString& key, const QString& cleaned) {
+    ensureBingToken([this, key, cleaned]() {
+        QUrl url(QStringLiteral("https://cn.bing.com/ttranslatev3"));
+        if (!m_bingIg.isEmpty()) {
+            QUrlQuery uq;
+            uq.addQueryItem(QStringLiteral("IG"), m_bingIg);
+            uq.addQueryItem(QStringLiteral("IID"), QStringLiteral("translator.5023.1"));
+            url.setQuery(uq);
+        }
+        QNetworkRequest req(url);
+        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
+        req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+        req.setRawHeader("Referer", "https://cn.bing.com/translator");
+        req.setTransferTimeout(7000);
+
+        QString tl = m_targetLang;
+        if (tl.startsWith(QLatin1String("zh"), Qt::CaseInsensitive)) tl = QStringLiteral("zh-Hans");
+
+        QUrlQuery body;
+        body.addQueryItem(QStringLiteral("fromLang"), QStringLiteral("auto-detect"));
+        body.addQueryItem(QStringLiteral("to"), tl);
+        body.addQueryItem(QStringLiteral("text"), cleaned);
+        if (!m_bingToken.isEmpty() && !m_bingKey.isEmpty()) {
+            body.addQueryItem(QStringLiteral("token"), m_bingToken);
+            body.addQueryItem(QStringLiteral("key"), m_bingKey);
+        }
+
+        QNetworkReply* reply = m_nam.post(req, body.query(QUrl::FullyEncoded).toUtf8());
+        connect(reply, &QNetworkReply::finished, this, [this, reply, key, cleaned]() {
+            m_inflight.remove(key);
+            const int httpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QByteArray raw = reply->readAll();
+            const QString errStr = reply->errorString();
+            const bool ok = (reply->error() == QNetworkReply::NoError);
+            reply->deleteLater();
+            if (!ok || raw.isEmpty()) {
+                m_bingToken.clear();
+                m_bingKey.clear();
+                setStatus(QStringLiteral("Bing 失败 HTTP %1：%2").arg(httpCode).arg(errStr));
+                return;
+            }
+            const QJsonDocument doc = QJsonDocument::fromJson(raw);
+            if (!doc.isArray() || doc.array().isEmpty()) {
+                m_bingToken.clear();
+                m_bingKey.clear();
+                setStatus(QStringLiteral("Bing 返回异常"));
+                return;
+            }
+            const QJsonArray trans = doc.array()[0].toObject().value(QStringLiteral("translations")).toArray();
+            if (trans.isEmpty()) {
+                setStatus(QStringLiteral("Bing 无译文"));
+                return;
+            }
+            finishTranslation(key, cleaned, trans[0].toObject().value(QStringLiteral("text")).toString());
+        });
     });
 }
 

@@ -290,9 +290,10 @@ GlassPanel {
                     Repeater {
                         model: [
                             { id: "bilibili", label: "B站" },
+                            { id: "bing", label: "Bing" },
                             { id: "mymemory", label: "MyMem" },
                             { id: "google", label: "Google" },
-                            { id: "openai", label: "自定义API" }
+                            { id: "openai", label: "API" }
                         ]
                         delegate: Rectangle {
                             Layout.fillWidth: true

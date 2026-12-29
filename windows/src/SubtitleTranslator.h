@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QSet>
 #include <QString>
+#include <functional>
 
 class SubtitleTranslator : public QObject {
     Q_OBJECT
@@ -57,11 +58,13 @@ private:
                              const QString& key, const QString& cleaned);
     void requestGoogle(const QString& key, const QString& cleaned);
     void requestMyMemory(const QString& key, const QString& cleaned);
+    void requestBing(const QString& key, const QString& cleaned);
+    void ensureBingToken(std::function<void()> onReady);
     void finishTranslation(const QString& key, const QString& cleaned, const QString& translated);
 
     QNetworkAccessManager m_nam;
     bool m_enabled = true;
-    QString m_engine = QStringLiteral("bilibili"); // bilibili | google | mymemory | openai
+    QString m_engine = QStringLiteral("bilibili"); // bilibili | bing | google | mymemory | openai
     QString m_targetLang = QStringLiteral("zh-CN");
     QString m_displayMode = QStringLiteral("bilingual"); // bilingual | translated | original
     QString m_customBaseUrl = QStringLiteral("https://api.deepseek.com/v1");
@@ -72,4 +75,7 @@ private:
     QString m_statusText = QStringLiteral("就绪（B站节点）");
     QHash<QString, QString> m_cache;
     QSet<QString> m_inflight;
+    QString m_bingToken;
+    QString m_bingKey;
+    QString m_bingIg;
 };
