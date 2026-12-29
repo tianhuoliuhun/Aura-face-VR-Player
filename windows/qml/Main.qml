@@ -629,5 +629,53 @@ ApplicationWindow {
                 font.pixelSize: 12
             }
         }
+
+        // Native frameless window resize handles (8 edges & corners)
+        Item {
+            anchors.fill: parent
+            visible: win.visibility === Window.Windowed
+            readonly property int grip: 6
+
+            MouseArea { // Left
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom; topMargin: parent.grip; bottomMargin: parent.grip }
+                width: parent.grip; cursorShape: Qt.SizeHorCursor
+                onPressed: win.startSystemResize(Qt.LeftEdge)
+            }
+            MouseArea { // Right
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom; topMargin: parent.grip; bottomMargin: parent.grip }
+                width: parent.grip; cursorShape: Qt.SizeHorCursor
+                onPressed: win.startSystemResize(Qt.RightEdge)
+            }
+            MouseArea { // Top
+                anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: parent.grip; rightMargin: parent.grip }
+                height: parent.grip; cursorShape: Qt.SizeVerCursor
+                onPressed: win.startSystemResize(Qt.TopEdge)
+            }
+            MouseArea { // Bottom
+                anchors { bottom: parent.bottom; left: parent.left; right: parent.right; leftMargin: parent.grip; rightMargin: parent.grip }
+                height: parent.grip; cursorShape: Qt.SizeVerCursor
+                onPressed: win.startSystemResize(Qt.BottomEdge)
+            }
+            MouseArea { // Top-Left
+                anchors { left: parent.left; top: parent.top }
+                width: parent.grip * 2; height: parent.grip * 2; cursorShape: Qt.SizeFDiagCursor
+                onPressed: win.startSystemResize(Qt.TopEdge | Qt.LeftEdge)
+            }
+            MouseArea { // Top-Right
+                anchors { right: parent.right; top: parent.top }
+                width: parent.grip * 2; height: parent.grip * 2; cursorShape: Qt.SizeBDiagCursor
+                onPressed: win.startSystemResize(Qt.TopEdge | Qt.RightEdge)
+            }
+            MouseArea { // Bottom-Left
+                anchors { left: parent.left; bottom: parent.bottom }
+                width: parent.grip * 2; height: parent.grip * 2; cursorShape: Qt.SizeBDiagCursor
+                onPressed: win.startSystemResize(Qt.BottomEdge | Qt.LeftEdge)
+            }
+            MouseArea { // Bottom-Right
+                anchors { right: parent.right; bottom: parent.bottom }
+                width: parent.grip * 2; height: parent.grip * 2; cursorShape: Qt.SizeFDiagCursor
+                onPressed: win.startSystemResize(Qt.BottomEdge | Qt.RightEdge)
+            }
+        }
     }
 }
