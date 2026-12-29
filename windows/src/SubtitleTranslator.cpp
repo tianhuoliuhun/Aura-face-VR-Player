@@ -171,6 +171,7 @@ void SubtitleTranslator::requestOpenAiCompat(const QString& endpoint, const QStr
                                              const QString& model, const QString& key,
                                              const QString& cleaned) {
     QNetworkRequest req{QUrl(endpoint)};
+    req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     req.setRawHeader("Authorization", ("Bearer " + apiKey).toUtf8());
     req.setRawHeader("User-Agent", "AuraLensWindows/0.2");
@@ -193,7 +194,7 @@ void SubtitleTranslator::requestOpenAiCompat(const QString& endpoint, const QStr
     };
 
     QNetworkReply* reply = m_nam.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, key, cleaned]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, endpoint, key, cleaned]() {
         m_inflight.remove(key);
         const int httpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray body = reply->readAll();
@@ -201,8 +202,8 @@ void SubtitleTranslator::requestOpenAiCompat(const QString& endpoint, const QStr
         const bool ok = (reply->error() == QNetworkReply::NoError);
         reply->deleteLater();
         if (!ok || body.isEmpty()) {
-            qWarning() << "Translate OpenAI-compat error:" << httpCode << errStr << body.left(200);
-            setStatus(QStringLiteral("请求失败 HTTP %1：%2").arg(httpCode).arg(errStr));
+            qWarning() << "Translate error:" << endpoint << httpCode << errStr << body.left(200);
+            setStatus(QStringLiteral("失败 HTTP %1：%2").arg(httpCode).arg(errStr));
             return;
         }
         const QJsonDocument doc = QJsonDocument::fromJson(body);
@@ -255,12 +256,13 @@ void SubtitleTranslator::requestGoogle(const QString& key, const QString& cleane
 }
 
 void SubtitleTranslator::ensureBingToken(std::function<void()> onReady) {
-    if (!m_bingToken.isEmpty() && !m_bingKey.isEmpty()) {
+    if (!m_bingToken.isEmpty() && !m_bingKey.isEmpty() && !m_bingIg.isEmpty() && !m_bingIid.isEmpty()) {
         onReady();
         return;
     }
     QNetworkRequest req{QUrl(QStringLiteral("https://cn.bing.com/translator"))};
-    req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+    req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
     req.setTransferTimeout(6000);
     QNetworkReply* reply = m_nam.get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply, onReady]() {
@@ -270,6 +272,7 @@ void SubtitleTranslator::ensureBingToken(std::function<void()> onReady) {
             QStringLiteral("params_AbusePreventionHelper\\s*=\\s*\\[(\\d+),\"([^\"]+)\"")
         );
         static const QRegularExpression reIg(QStringLiteral("IG:\"([A-Za-z0-9]+)\""));
+        static const QRegularExpression reIid(QStringLiteral("data-iid=\"([^\"]+)\""));
         const auto mP = reParams.match(html);
         if (mP.hasMatch()) {
             m_bingKey = mP.captured(1);
@@ -277,22 +280,26 @@ void SubtitleTranslator::ensureBingToken(std::function<void()> onReady) {
         }
         const auto mIg = reIg.match(html);
         if (mIg.hasMatch()) m_bingIg = mIg.captured(1);
+        const auto mIid = reIid.match(html);
+        if (mIid.hasMatch()) m_bingIid = mIid.captured(1);
+        qInfo() << "Bing token fetched: ig=" << !m_bingIg.isEmpty()
+                << "iid=" << !m_bingIid.isEmpty()
+                << "key=" << !m_bingKey.isEmpty();
         onReady();
     });
 }
 
 void SubtitleTranslator::requestBing(const QString& key, const QString& cleaned) {
     ensureBingToken([this, key, cleaned]() {
-        QUrl url(QStringLiteral("https://cn.bing.com/ttranslatev3"));
-        if (!m_bingIg.isEmpty()) {
-            QUrlQuery uq;
-            uq.addQueryItem(QStringLiteral("IG"), m_bingIg);
-            uq.addQueryItem(QStringLiteral("IID"), QStringLiteral("translator.5023.1"));
-            url.setQuery(uq);
+        QString urlStr = QStringLiteral("https://cn.bing.com/ttranslatev3");
+        if (!m_bingIg.isEmpty() && !m_bingIid.isEmpty()) {
+            urlStr += QStringLiteral("?isVertical=1&&IG=%1&IID=%2").arg(m_bingIg, m_bingIid);
         }
-        QNetworkRequest req(url);
+        QNetworkRequest req{QUrl(urlStr)};
+        req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
         req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
-        req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+        req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+        req.setRawHeader("Origin", "https://cn.bing.com");
         req.setRawHeader("Referer", "https://cn.bing.com/translator");
         req.setTransferTimeout(7000);
 
@@ -316,9 +323,12 @@ void SubtitleTranslator::requestBing(const QString& key, const QString& cleaned)
             const QString errStr = reply->errorString();
             const bool ok = (reply->error() == QNetworkReply::NoError);
             reply->deleteLater();
-            if (!ok || raw.isEmpty()) {
+            if (!ok || raw.isEmpty() || raw.contains("statusCode")) {
+                qWarning() << "Bing error:" << httpCode << errStr << raw.left(200);
                 m_bingToken.clear();
                 m_bingKey.clear();
+                m_bingIg.clear();
+                m_bingIid.clear();
                 setStatus(QStringLiteral("Bing 失败 HTTP %1：%2").arg(httpCode).arg(errStr));
                 return;
             }

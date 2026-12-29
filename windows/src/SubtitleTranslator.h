@@ -78,4 +78,5 @@ private:
     QString m_bingToken;
     QString m_bingKey;
     QString m_bingIg;
+    QString m_bingIid;
 };
