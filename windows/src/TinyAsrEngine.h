@@ -47,11 +47,13 @@ public:
     Q_INVOKABLE void startForMedia(const QString& pathOrUrl, const QString& preferredLang, bool autoRoute);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void updatePositionMs(qint64 posMs);
+    Q_INVOKABLE QStringList upcomingTexts(qint64 fromMs, int limit = 8) const;
     Q_INVOKABLE void refreshModels();
 
 signals:
     void stateChanged();
     void subtitleChanged();
+    void cuesAdded(const QStringList& texts);
 
 private:
     void setStatus(const QString& text);

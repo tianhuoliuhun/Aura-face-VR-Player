@@ -84,6 +84,20 @@ ApplicationWindow {
         target: tinyAsr
         function onSubtitleChanged() {
             translator.translateText(tinyAsr.currentSubtitle)
+            // Keep upcoming cues warm in cache so next lines render instantaneously
+            translator.prefetchBatch(tinyAsr.upcomingTexts(mpvItem.positionMs, 8))
+        }
+        function onCuesAdded(texts) {
+            translator.prefetchBatch(texts)
+        }
+    }
+
+    Connections {
+        target: translator
+        function onConfigChanged() {
+            if (translator.enabled && playerCtrl.hasMedia) {
+                translator.prefetchBatch(tinyAsr.upcomingTexts(mpvItem.positionMs, 8))
+            }
         }
     }
 

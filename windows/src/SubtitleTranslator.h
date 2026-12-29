@@ -43,6 +43,7 @@ public:
     void setCustomModel(const QString& model);
 
     Q_INVOKABLE void translateText(const QString& text);
+    Q_INVOKABLE void prefetchBatch(const QStringList& texts);
     Q_INVOKABLE void clear();
 
 signals:
@@ -54,6 +55,7 @@ private:
     QString cacheKey(const QString& text) const;
     void setCurrentTranslation(const QString& t);
     void setStatus(const QString& s);
+    void dispatchRequest(const QString& key, const QString& cleaned);
     void requestOpenAiCompat(const QString& endpoint, const QString& apiKey, const QString& model,
                              const QString& key, const QString& cleaned);
     void requestGoogle(const QString& key, const QString& cleaned);

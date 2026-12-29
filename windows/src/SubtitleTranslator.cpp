@@ -123,6 +123,47 @@ void SubtitleTranslator::finishTranslation(const QString& key, const QString& cl
     }
 }
 
+void SubtitleTranslator::dispatchRequest(const QString& key, const QString& cleaned) {
+    if (m_inflight.contains(key)) return;
+    m_inflight.insert(key);
+
+    if (m_engine == QLatin1String("bing")) {
+        requestBing(key, cleaned);
+    } else if (m_engine == QLatin1String("google")) {
+        requestGoogle(key, cleaned);
+    } else if (m_engine == QLatin1String("mymemory")) {
+        requestMyMemory(key, cleaned);
+    } else if (m_engine == QLatin1String("openai")) {
+        QString base = m_customBaseUrl;
+        if (base.endsWith(QLatin1Char('/'))) base.chop(1);
+        const QString endpoint = base.endsWith(QLatin1String("/chat/completions"))
+            ? base : (base + QStringLiteral("/chat/completions"));
+        requestOpenAiCompat(endpoint, m_customApiKey, m_customModel, key, cleaned);
+    } else {
+        requestOpenAiCompat(
+            QStringLiteral("https://index-translate.bilibili.com/v1/chat/completions"),
+            QStringLiteral("index"),
+            QStringLiteral("Index-Translate-35B-A3B"),
+            key,
+            cleaned
+        );
+    }
+}
+
+void SubtitleTranslator::prefetchBatch(const QStringList& texts) {
+    if (!m_enabled || texts.isEmpty()) return;
+    int queued = 0;
+    for (const QString& raw : texts) {
+        if (m_inflight.size() >= 4 || queued >= 4) break;
+        const QString cleaned = raw.trimmed();
+        if (cleaned.isEmpty()) continue;
+        const QString key = cacheKey(cleaned);
+        if (m_cache.contains(key) || m_inflight.contains(key)) continue;
+        dispatchRequest(key, cleaned);
+        ++queued;
+    }
+}
+
 void SubtitleTranslator::translateText(const QString& text) {
     const QString cleaned = text.trimmed();
     m_activeSource = cleaned;
@@ -140,31 +181,8 @@ void SubtitleTranslator::translateText(const QString& text) {
 
     setCurrentTranslation(QString());
     if (m_inflight.contains(key)) return;
-    m_inflight.insert(key);
     setStatus(QStringLiteral("翻译中…"));
-
-    if (m_engine == QLatin1String("bing")) {
-        requestBing(key, cleaned);
-    } else if (m_engine == QLatin1String("google")) {
-        requestGoogle(key, cleaned);
-    } else if (m_engine == QLatin1String("mymemory")) {
-        requestMyMemory(key, cleaned);
-    } else if (m_engine == QLatin1String("openai")) {
-        QString base = m_customBaseUrl;
-        if (base.endsWith(QLatin1Char('/'))) base.chop(1);
-        const QString endpoint = base.endsWith(QLatin1String("/chat/completions"))
-            ? base : (base + QStringLiteral("/chat/completions"));
-        requestOpenAiCompat(endpoint, m_customApiKey, m_customModel, key, cleaned);
-    } else {
-        // Default: Bilibili official Index-Translate-35B-A3B free API
-        requestOpenAiCompat(
-            QStringLiteral("https://index-translate.bilibili.com/v1/chat/completions"),
-            QStringLiteral("index"),
-            QStringLiteral("Index-Translate-35B-A3B"),
-            key,
-            cleaned
-        );
-    }
+    dispatchRequest(key, cleaned);
 }
 
 void SubtitleTranslator::requestOpenAiCompat(const QString& endpoint, const QString& apiKey,

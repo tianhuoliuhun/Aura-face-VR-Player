@@ -133,6 +133,19 @@ int TinyAsrEngine::cueCount() const {
     return static_cast<int>(m_cues.size());
 }
 
+QStringList TinyAsrEngine::upcomingTexts(qint64 fromMs, int limit) const {
+    QStringList out;
+    if (limit <= 0) return out;
+    QMutexLocker locker(&m_cueMutex);
+    for (const auto& c : m_cues) {
+        if (c.endMs >= fromMs && !c.text.isEmpty()) {
+            out.append(c.text);
+            if (out.size() >= limit) break;
+        }
+    }
+    return out;
+}
+
 QStringList TinyAsrEngine::availablePacks() const {
     QDir d(m_modelsDir);
     QStringList out;
@@ -266,12 +279,18 @@ void TinyAsrEngine::appendMergedCuesFromJson(const QByteArray& json, const QStri
     flush();
 
     if (!added.empty()) {
+        QStringList newTexts;
+        newTexts.reserve(static_cast<int>(added.size()));
         {
             QMutexLocker locker(&m_cueMutex);
-            for (auto& c : added) m_cues.push_back(std::move(c));
+            for (auto& c : added) {
+                newTexts.append(c.text);
+                m_cues.push_back(std::move(c));
+            }
         }
-        QMetaObject::invokeMethod(this, [this]() {
+        QMetaObject::invokeMethod(this, [this, newTexts]() {
             updatePositionMs(m_lastPosMs);
+            emit cuesAdded(newTexts);
             emit stateChanged();
         }, Qt::QueuedConnection);
     }
