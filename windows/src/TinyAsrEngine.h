@@ -1,20 +1,34 @@
 #pragma once
 
+#include <QMutex>
 #include <QObject>
 #include <QString>
+#include <QStringList>
+#include <QThread>
+#include <atomic>
 #include <vector>
 
 struct tinyasr_models;
 struct tinyasr_file;
 struct TinylidModel;
 
+struct SubtitleCueItem {
+    qint64 startMs = 0;
+    qint64 endMs = 0;
+    QString text;
+};
+
 class TinyAsrEngine : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool linked READ isLinked CONSTANT)
     Q_PROPERTY(int version READ version CONSTANT)
-    Q_PROPERTY(bool modelLoaded READ isModelLoaded NOTIFY stateChanged)
-    Q_PROPERTY(bool lidLoaded READ isLidLoaded NOTIFY stateChanged)
+    Q_PROPERTY(bool running READ isRunning NOTIFY stateChanged)
+    Q_PROPERTY(QString statusText READ statusText NOTIFY stateChanged)
     Q_PROPERTY(QString activeLang READ activeLang NOTIFY stateChanged)
+    Q_PROPERTY(QString currentSubtitle READ currentSubtitle NOTIFY subtitleChanged)
+    Q_PROPERTY(int cueCount READ cueCount NOTIFY stateChanged)
+    Q_PROPERTY(QString modelsDir READ modelsDir CONSTANT)
+    Q_PROPERTY(QStringList availablePacks READ availablePacks NOTIFY stateChanged)
 
 public:
     explicit TinyAsrEngine(QObject* parent = nullptr);
@@ -22,21 +36,39 @@ public:
 
     bool isLinked() const;
     int version() const;
-    bool isModelLoaded() const { return m_models != nullptr; }
-    bool isLidLoaded() const { return m_lid != nullptr; }
+    bool isRunning() const { return m_running.load(); }
+    QString statusText() const { return m_statusText; }
     QString activeLang() const { return m_activeLang; }
+    QString currentSubtitle() const { return m_currentSubtitle; }
+    int cueCount() const;
+    QString modelsDir() const { return m_modelsDir; }
+    QStringList availablePacks() const;
 
-    Q_INVOKABLE bool loadModel(const QString& asrPath, const QString& vadPath, const QString& lang, int threads = 4);
-    Q_INVOKABLE bool loadLid(const QString& lidPath, const QString& vadPath, int threads = 4);
-    Q_INVOKABLE QString detectLanguage(const std::vector<float>& pcm16k, const QString& candidates = QString());
-    Q_INVOKABLE QString transcribeJson(const std::vector<float>& pcm16k);
-    Q_INVOKABLE void unload();
+    Q_INVOKABLE void startForMedia(const QString& pathOrUrl, const QString& preferredLang, bool autoRoute);
+    Q_INVOKABLE void stop();
+    Q_INVOKABLE void updatePositionMs(qint64 posMs);
+    Q_INVOKABLE void refreshModels();
 
 signals:
     void stateChanged();
+    void subtitleChanged();
 
 private:
-    tinyasr_models* m_models = nullptr;
-    TinylidModel* m_lid = nullptr;
+    void setStatus(const QString& text);
+    void appendMergedCuesFromJson(const QByteArray& json, const QString& lang);
+    void runWorker(QString pathOrUrl, QString preferredLang, bool autoRoute, quint64 gen);
+
+    QString m_modelsDir;
+    QString m_statusText = QStringLiteral("空闲");
     QString m_activeLang;
+    QString m_currentSubtitle;
+
+    std::atomic<bool> m_running{false};
+    std::atomic<bool> m_cancel{false};
+    std::atomic<quint64> m_generation{0};
+    qint64 m_lastPosMs = 0;
+
+    mutable QMutex m_cueMutex;
+    std::vector<SubtitleCueItem> m_cues;
+    QThread* m_worker = nullptr;
 };

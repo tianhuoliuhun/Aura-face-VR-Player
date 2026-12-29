@@ -217,8 +217,27 @@ GlassPanel {
                     color: tinyAsr.linked ? drawer.accent : "#8090A6"
                     font.pixelSize: 11
                     text: tinyAsr.linked
-                          ? "引擎状态：libtinyasr.a v" + tinyAsr.version + " 已静态链接（可直接加载 38 个 .tzf 与 tinylid.bin）"
+                          ? "状态：" + tinyAsr.statusText + "（已生成 " + tinyAsr.cueCount + " 条）\n已就绪模型包：" + (tinyAsr.availablePacks.length > 0 ? tinyAsr.availablePacks.join(" / ") : "无")
                           : "引擎状态：未链接 TinyASR 静态库"
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    GlassButton {
+                        Layout.fillWidth: true
+                        compact: true
+                        primary: true
+                        text: tinyAsr.running ? "重新识别" : "开始识别"
+                        enabled: playerCtrl.hasMedia && tinyAsr.linked
+                        onClicked: tinyAsr.startForMedia(playerCtrl.mediaSource.toString(), playerCtrl.asrPack, playerCtrl.autoLangRoute)
+                    }
+                    GlassButton {
+                        Layout.fillWidth: true
+                        compact: true
+                        text: "停止"
+                        enabled: tinyAsr.running
+                        onClicked: tinyAsr.stop()
+                    }
                 }
                 Item { Layout.fillHeight: true }
             }

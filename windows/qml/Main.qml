@@ -59,9 +59,20 @@ ApplicationWindow {
         function onSourceChanged() {
             if (playerCtrl.hasMedia) {
                 mpvItem.load(playerCtrl.mediaSource)
+                if (playerCtrl.aiSubEnabled) {
+                    tinyAsr.startForMedia(playerCtrl.mediaSource.toString(), playerCtrl.asrPack, playerCtrl.autoLangRoute)
+                }
                 win.wakeChrome()
             } else {
+                tinyAsr.stop()
                 mpvItem.stop()
+            }
+        }
+        function onAiStateChanged() {
+            if (!playerCtrl.aiSubEnabled) {
+                tinyAsr.stop()
+            } else if (playerCtrl.hasMedia && !tinyAsr.running) {
+                tinyAsr.startForMedia(playerCtrl.mediaSource.toString(), playerCtrl.asrPack, playerCtrl.autoLangRoute)
             }
         }
     }
@@ -121,6 +132,7 @@ ApplicationWindow {
             yaw: playerCtrl.yaw
             pitch: playerCtrl.pitch
             volume: volumeSlider.value
+            onPositionMsChanged: tinyAsr.updatePositionMs(positionMs)
         }
 
         // Pointer drag for VR pan, wheel for FOV zoom, drop-to-play
@@ -311,6 +323,32 @@ ApplicationWindow {
                     onClicked: win.visibility = (win.visibility === Window.Maximized ? Window.Windowed : Window.Maximized)
                 }
                 GlassButton { compact: true; flat: true; danger: true; text: "×"; onClicked: Qt.quit() }
+            }
+        }
+
+        // Live AI Subtitle Overlay
+        Rectangle {
+            id: subOverlay
+            visible: playerCtrl.hasMedia && playerCtrl.aiSubEnabled && tinyAsr.currentSubtitle.length > 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: bottomDock.opacity > 0.05 ? bottomDock.top : parent.bottom
+            anchors.bottomMargin: bottomDock.opacity > 0.05 ? 16 : 36
+            width: Math.min(parent.width - 120, Math.max(100, subText.implicitWidth + 32))
+            height: subText.contentHeight + 16
+            radius: 10
+            color: Qt.rgba(0.03, 0.04, 0.06, 0.72)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.10)
+            Text {
+                id: subText
+                anchors.centerIn: parent
+                width: Math.min(subOverlay.parent.width - 152, implicitWidth)
+                text: tinyAsr.currentSubtitle
+                color: "#F6FAFF"
+                font.pixelSize: 22
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
             }
         }
 
