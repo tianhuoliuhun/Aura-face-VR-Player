@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import QtMultimedia
+import AuraLens 1.0
 
 ApplicationWindow {
     id: win
@@ -37,7 +37,7 @@ ApplicationWindow {
         interval: 2200
         repeat: false
         onTriggered: {
-            if (playerCtrl.hasMedia && !inspector.open && mediaPlayer.playbackState === MediaPlayer.PlayingState) {
+            if (playerCtrl.hasMedia && !inspector.open && mpvItem.playing) {
                 win.chromeVisible = false
             }
         }
@@ -58,21 +58,12 @@ ApplicationWindow {
         }
         function onSourceChanged() {
             if (playerCtrl.hasMedia) {
-                mediaPlayer.source = playerCtrl.mediaSource
-                mediaPlayer.play()
+                mpvItem.load(playerCtrl.mediaSource)
                 win.wakeChrome()
             } else {
-                mediaPlayer.stop()
-                mediaPlayer.source = ""
+                mpvItem.stop()
             }
         }
-    }
-
-    // Qt Multimedia backend (MVP fallback; CMake option -DWITH_LIBMPV=ON upgrades to libmpv)
-    MediaPlayer {
-        id: mediaPlayer
-        audioOutput: AudioOutput { id: audioOut; volume: volumeSlider.value }
-        videoOutput: videoOut
     }
 
     FileDialog {
@@ -93,16 +84,15 @@ ApplicationWindow {
 
         Keys.onSpacePressed: {
             if (!playerCtrl.hasMedia) return
-            if (mediaPlayer.playbackState === MediaPlayer.PlayingState) mediaPlayer.pause()
-            else mediaPlayer.play()
+            mpvItem.togglePlayPause()
             win.wakeChrome()
         }
         Keys.onLeftPressed: {
-            mediaPlayer.position = Math.max(0, mediaPlayer.position - 5000)
+            mpvItem.seekMs(Math.max(0, mpvItem.positionMs - 5000))
             win.wakeChrome()
         }
         Keys.onRightPressed: {
-            mediaPlayer.position = Math.min(mediaPlayer.duration, mediaPlayer.position + 5000)
+            mpvItem.seekMs(Math.min(mpvItem.durationMs, mpvItem.positionMs + 5000))
             win.wakeChrome()
         }
         Keys.onPressed: (event) => {
@@ -119,12 +109,18 @@ ApplicationWindow {
             }
         }
 
-        // Video Canvas
-        VideoOutput {
-            id: videoOut
+        // Real libmpv + OpenGL 3.3 VR GLSL Shader Canvas
+        MpvVrItem {
+            id: mpvItem
             anchors.fill: parent
-            fillMode: VideoOutput.PreserveAspectFit
             visible: playerCtrl.hasMedia
+            projectionMode: playerCtrl.projectionMode
+            stereoMode: playerCtrl.stereoMode
+            swapEyes: playerCtrl.swapEyes
+            fov: playerCtrl.fov
+            yaw: playerCtrl.yaw
+            pitch: playerCtrl.pitch
+            volume: volumeSlider.value
         }
 
         // Pointer drag for VR pan, wheel for FOV zoom, drop-to-play
@@ -353,7 +349,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 10
                     Text {
-                        text: playerCtrl.formatMs(mediaPlayer.position)
+                        text: playerCtrl.formatMs(mpvItem.positionMs)
                         color: "#C4CEDB"
                         font.pixelSize: 11
                     }
@@ -361,12 +357,12 @@ ApplicationWindow {
                         id: scrubSlider
                         Layout.fillWidth: true
                         from: 0
-                        to: Math.max(1, mediaPlayer.duration)
-                        value: mediaPlayer.position
-                        onMoved: mediaPlayer.position = value
+                        to: Math.max(1, mpvItem.durationMs)
+                        value: mpvItem.positionMs
+                        onMoved: mpvItem.seekMs(value)
                     }
                     Text {
-                        text: playerCtrl.formatMs(mediaPlayer.duration)
+                        text: playerCtrl.formatMs(mpvItem.durationMs)
                         color: "#8E9CB2"
                         font.pixelSize: 11
                     }
@@ -377,12 +373,9 @@ ApplicationWindow {
                     spacing: 8
 
                     Button {
-                        text: mediaPlayer.playbackState === MediaPlayer.PlayingState ? "暂停" : "播放"
+                        text: mpvItem.playing ? "暂停" : "播放"
                         enabled: playerCtrl.hasMedia
-                        onClicked: {
-                            if (mediaPlayer.playbackState === MediaPlayer.PlayingState) mediaPlayer.pause()
-                            else mediaPlayer.play()
-                        }
+                        onClicked: mpvItem.togglePlayPause()
                     }
                     Button {
                         text: "打开"

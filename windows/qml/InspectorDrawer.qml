@@ -213,9 +213,11 @@ GlassPanel {
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    color: "#8090A6"
+                    color: tinyAsr.linked ? drawer.accent : "#8090A6"
                     font.pixelSize: 11
-                    text: "提示：Windows 端可直接链接 Rust libtinyasr（x86_64-pc-windows-msvc），复用现有的 38 个 .tzf.gz 与 tinylid.bin.gz 资产。"
+                    text: tinyAsr.linked
+                          ? "引擎状态：libtinyasr.a v" + tinyAsr.version + " 已静态链接（可直接加载 38 个 .tzf 与 tinylid.bin）"
+                          : "引擎状态：未链接 TinyASR 静态库"
                 }
                 Item { Layout.fillHeight: true }
             }
