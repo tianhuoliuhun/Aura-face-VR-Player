@@ -1,11 +1,14 @@
 #pragma once
 
 #include <QMutex>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QThread>
 #include <atomic>
+#include <functional>
 #include <vector>
 
 struct tinyasr_models;
@@ -29,6 +32,11 @@ class TinyAsrEngine : public QObject {
     Q_PROPERTY(int cueCount READ cueCount NOTIFY stateChanged)
     Q_PROPERTY(QString modelsDir READ modelsDir CONSTANT)
     Q_PROPERTY(QStringList availablePacks READ availablePacks NOTIFY stateChanged)
+    Q_PROPERTY(bool lidReady READ isLidReady NOTIFY stateChanged)
+    Q_PROPERTY(bool downloading READ isDownloading NOTIFY downloadChanged)
+    Q_PROPERTY(QString downloadingId READ downloadingId NOTIFY downloadChanged)
+    Q_PROPERTY(int downloadProgress READ downloadProgress NOTIFY downloadChanged)
+    Q_PROPERTY(QString downloadText READ downloadText NOTIFY downloadChanged)
 
 public:
     explicit TinyAsrEngine(QObject* parent = nullptr);
@@ -43,7 +51,15 @@ public:
     int cueCount() const;
     QString modelsDir() const { return m_modelsDir; }
     QStringList availablePacks() const;
+    bool isLidReady() const;
+    bool isDownloading() const { return !m_downloadingId.isEmpty(); }
+    QString downloadingId() const { return m_downloadingId; }
+    int downloadProgress() const { return m_downloadProgress; }
+    QString downloadText() const { return m_downloadText; }
 
+    Q_INVOKABLE bool isPackReady(const QString& packId) const;
+    Q_INVOKABLE void downloadPack(const QString& packId, const QString& gzName);
+    Q_INVOKABLE void cancelDownload();
     Q_INVOKABLE void startForMedia(const QString& pathOrUrl, const QString& preferredLang, bool autoRoute);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void updatePositionMs(qint64 posMs);
@@ -54,16 +70,27 @@ signals:
     void stateChanged();
     void subtitleChanged();
     void cuesAdded(const QStringList& texts);
+    void downloadChanged();
 
 private:
     void setStatus(const QString& text);
     void appendMergedCuesFromJson(const QByteArray& json, const QString& lang);
     void runWorker(QString pathOrUrl, QString preferredLang, bool autoRoute, quint64 gen);
+    void downloadFileWithFallback(const QString& remoteGz, const QString& destName,
+                                  int pctBase, int pctSpan,
+                                  std::function<void(bool)> done);
+    bool gunzipFile(const QString& gzPath, const QString& dstPath);
 
     QString m_modelsDir;
     QString m_statusText = QStringLiteral("空闲");
     QString m_activeLang;
     QString m_currentSubtitle;
+
+    QNetworkAccessManager m_nam;
+    QNetworkReply* m_activeReply = nullptr;
+    QString m_downloadingId;
+    int m_downloadProgress = 0;
+    QString m_downloadText;
 
     std::atomic<bool> m_running{false};
     std::atomic<bool> m_cancel{false};

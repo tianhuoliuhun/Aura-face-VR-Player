@@ -225,29 +225,118 @@ GlassPanel {
                     onToggled: playerCtrl.autoLangRoute = checked
                     palette.windowText: "#D4DCE8"
                 }
-                Text { text: "默认语言包"; color: "#9AA7BA"; font.pixelSize: 12 }
+                Text { text: "语言包（按需下载 · 断点复用）"; color: "#9AA7BA"; font.pixelSize: 12 }
                 RowLayout {
+                    visible: tinyAsr.downloading
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 8
+                    Text {
+                        text: tinyAsr.downloadText
+                        color: drawer.accent
+                        font.pixelSize: 11
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+                    GlassButton {
+                        compact: true
+                        danger: true
+                        text: "取消"
+                        onClicked: tinyAsr.cancelDownload()
+                    }
+                }
+                Rectangle {
+                    visible: tinyAsr.downloading
+                    Layout.fillWidth: true
+                    height: 4
+                    radius: 2
+                    color: Qt.rgba(1, 1, 1, 0.14)
+                    Rectangle {
+                        width: parent.width * Math.max(0, Math.min(1, tinyAsr.downloadProgress / 100.0))
+                        height: parent.height
+                        radius: 2
+                        color: drawer.accent
+                    }
+                }
+                // tinylid 自动路由模型下载条
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 28
+                    radius: 8
+                    color: tinyAsr.lidReady ? Qt.rgba(0.36, 0.88, 0.90, 0.18) : Qt.rgba(1, 1, 1, 0.06)
+                    border.width: 1
+                    border.color: tinyAsr.lidReady ? drawer.accent : Qt.rgba(1, 1, 1, 0.10)
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        Text { text: "tinylid 自动语种路由（78 语种）"; color: "#DCE4EF"; font.pixelSize: 11; Layout.fillWidth: true }
+                        Text {
+                            text: tinyAsr.lidReady ? "已就绪 ✓" : (tinyAsr.downloadingId === "tinylid" ? tinyAsr.downloadProgress + "%" : "下载 4M")
+                            color: tinyAsr.lidReady ? drawer.accent : "#B0BDCE"
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        enabled: !tinyAsr.downloading && !tinyAsr.lidReady
+                        onClicked: tinyAsr.downloadPack("tinylid", "tinylid.bin.gz")
+                    }
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 4
+                    columnSpacing: 5
+                    rowSpacing: 5
                     Repeater {
-                        model: ["zh", "ja", "en", "ko", "yue"]
+                        model: [
+                            { id: "zh", label: "中文", gz: "zh.tzf.gz", mb: "36M" },
+                            { id: "ja", label: "日语", gz: "ja.tzf.gz", mb: "37M" },
+                            { id: "ko", label: "韩语", gz: "ko.tzf.gz", mb: "36M" },
+                            { id: "yue", label: "粤语", gz: "yue.tzf.gz", mb: "38M" },
+                            { id: "en-es-it-pt", label: "英/西", gz: "en-es-it-pt.tzf.gz", mb: "31M" },
+                            { id: "en-ru-uk", label: "俄/乌", gz: "en-ru-uk.tzf.gz", mb: "32M" },
+                            { id: "fr-de", label: "法/德", gz: "fr-de.tzf.gz", mb: "31M" },
+                            { id: "vi", label: "越南", gz: "vi.tzf.gz", mb: "35M" }
+                        ]
                         delegate: Rectangle {
+                            readonly property bool ready: {
+                                // re-evaluate on stateChanged via tinyAsr.availablePacks
+                                var _ = tinyAsr.availablePacks.length
+                                return tinyAsr.isPackReady(modelData.id)
+                            }
+                            readonly property bool active: playerCtrl.asrPack === modelData.id
                             Layout.fillWidth: true
                             height: 30
                             radius: 8
-                            color: playerCtrl.asrPack === modelData
-                                   ? drawer.accent : Qt.rgba(1, 1, 1, 0.07)
+                            color: active && ready
+                                   ? drawer.accent
+                                   : ready ? Qt.rgba(0.36, 0.88, 0.90, 0.16)
+                                           : Qt.rgba(1, 1, 1, 0.06)
+                            border.width: 1
+                            border.color: ready ? drawer.accent : Qt.rgba(1, 1, 1, 0.10)
                             Text {
                                 anchors.centerIn: parent
-                                text: modelData.toUpperCase()
-                                color: playerCtrl.asrPack === modelData ? "#0B1016" : "#E5ECF4"
-                                font.pixelSize: 12
-                                font.bold: playerCtrl.asrPack === modelData
+                                text: modelData.label + (ready ? " ✓" : " " + modelData.mb)
+                                color: (active && ready) ? "#0B1016" : (ready ? drawer.accent : "#C7D2E0")
+                                font.pixelSize: 10
+                                font.bold: ready
                             }
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: playerCtrl.asrPack = modelData
+                                enabled: !tinyAsr.downloading
+                                onClicked: {
+                                    if (ready) {
+                                        playerCtrl.asrPack = modelData.id
+                                        if (playerCtrl.hasMedia && playerCtrl.aiSubEnabled) {
+                                            tinyAsr.startForMedia(playerCtrl.mediaSource.toString(), modelData.id, false)
+                                        }
+                                    } else {
+                                        tinyAsr.downloadPack(modelData.id, modelData.gz)
+                                    }
+                                }
                             }
                         }
                     }

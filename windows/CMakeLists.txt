@@ -57,7 +57,7 @@ target_link_libraries(AuraLensWindows PRIVATE
 )
 
 if(WIN32)
-    target_link_libraries(AuraLensWindows PRIVATE dwmapi opengl32)
+    target_link_libraries(AuraLensWindows PRIVATE dwmapi opengl32 z)
 endif()
 
 # libmpv (Windows x86_64)

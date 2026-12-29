@@ -10,11 +10,14 @@
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QMutexLocker>
+#include <QNetworkRequest>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QThread>
 #include <QUrl>
 #include <algorithm>
+#include <memory>
+#include <zlib.h>
 
 #ifdef AURA_HAS_TINYASR
 #include "tinyasr.h"
@@ -157,6 +160,156 @@ QStringList TinyAsrEngine::availablePacks() const {
 
 void TinyAsrEngine::refreshModels() {
     emit stateChanged();
+}
+
+bool TinyAsrEngine::isLidReady() const {
+    const QFileInfo fi(m_modelsDir + QStringLiteral("/tinylid.bin"));
+    return fi.exists() && fi.size() >= 2000000LL;
+}
+
+bool TinyAsrEngine::isPackReady(const QString& packId) const {
+    if (packId == QLatin1String("tinylid")) return isLidReady();
+    const QFileInfo vad(m_modelsDir + QStringLiteral("/silero_vad.onnx"));
+    if (!vad.exists() || vad.size() < 1000000LL) return false;
+    const QString stem = packId.toLower();
+    const QFileInfo exact(m_modelsDir + QLatin1Char('/') + stem + QStringLiteral(".tzf"));
+    if (exact.exists() && exact.size() >= 15000000LL) return true;
+    QDir d(m_modelsDir);
+    for (const QString& name : d.entryList({QStringLiteral("*.tzf")}, QDir::Files)) {
+        const QString s = name.left(name.size() - 4).toLower();
+        if (s == stem || s.split(QLatin1Char('-')).contains(stem)) {
+            const QFileInfo fi(d.absoluteFilePath(name));
+            if (fi.size() >= 15000000LL) return true;
+        }
+    }
+    return false;
+}
+
+bool TinyAsrEngine::gunzipFile(const QString& gzPath, const QString& dstPath) {
+    const QByteArray gzUtf8 = gzPath.toUtf8();
+    gzFile gz = gzopen(gzUtf8.constData(), "rb");
+    if (!gz) return false;
+    const QString tmpPath = dstPath + QStringLiteral(".tmp");
+    QFile out(tmpPath);
+    if (!out.open(QIODevice::WriteOnly)) {
+        gzclose(gz);
+        return false;
+    }
+    char buf[65536];
+    int n = 0;
+    while ((n = gzread(gz, buf, sizeof(buf))) > 0) {
+        out.write(buf, n);
+    }
+    out.close();
+    gzclose(gz);
+    if (n < 0) {
+        QFile::remove(tmpPath);
+        return false;
+    }
+    QFile::remove(dstPath);
+    return QFile::rename(tmpPath, dstPath);
+}
+
+void TinyAsrEngine::downloadFileWithFallback(const QString& remoteGz, const QString& destName,
+                                             int pctBase, int pctSpan,
+                                             std::function<void(bool)> done) {
+    const QStringList bases = {
+        QStringLiteral("https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/tinyasr-models-v1/"),
+        QStringLiteral("https://hf-mirror.com/TelegramMessenger/TinyASR/resolve/main/"),
+    };
+    const QString gzPath = m_modelsDir + QLatin1Char('/') + remoteGz + QStringLiteral(".part");
+    const QString dstPath = m_modelsDir + QLatin1Char('/') + destName;
+
+    auto tryBase = std::make_shared<std::function<void(int)>>();
+    *tryBase = [this, bases, remoteGz, gzPath, dstPath, pctBase, pctSpan, done, tryBase](int idx) {
+        if (idx >= bases.size() || m_downloadingId.isEmpty()) {
+            done(false);
+            return;
+        }
+        QNetworkRequest req{QUrl(bases[idx] + remoteGz)};
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        req.setRawHeader("User-Agent", "AuraLensWindows/0.2");
+        req.setTransferTimeout(60000);
+        auto outFile = std::make_shared<QFile>(gzPath);
+        if (!outFile->open(QIODevice::WriteOnly)) {
+            (*tryBase)(idx + 1);
+            return;
+        }
+        QNetworkReply* reply = m_nam.get(req);
+        m_activeReply = reply;
+        connect(reply, &QNetworkReply::readyRead, this, [reply, outFile]() {
+            outFile->write(reply->readAll());
+        });
+        connect(reply, &QNetworkReply::downloadProgress, this, [this, pctBase, pctSpan](qint64 got, qint64 tot) {
+            if (tot > 0) {
+                const int p = pctBase + static_cast<int>((got * pctSpan) / tot);
+                m_downloadProgress = std::clamp(p, 0, 99);
+                m_downloadText = QStringLiteral("下载中 %1% (%2/%3 MB)")
+                    .arg(m_downloadProgress)
+                    .arg(got / 1048576.0, 0, 'f', 1)
+                    .arg(tot / 1048576.0, 0, 'f', 1);
+                emit downloadChanged();
+            }
+        });
+        connect(reply, &QNetworkReply::finished, this, [this, reply, outFile, gzPath, dstPath, idx, tryBase, done]() {
+            outFile->write(reply->readAll());
+            outFile->close();
+            const bool ok = (reply->error() == QNetworkReply::NoError && outFile->size() > 10000);
+            m_activeReply = nullptr;
+            reply->deleteLater();
+            if (!ok) {
+                QFile::remove(gzPath);
+                (*tryBase)(idx + 1);
+                return;
+            }
+            m_downloadText = QStringLiteral("解压中…");
+            emit downloadChanged();
+            const bool gunzOk = gunzipFile(gzPath, dstPath);
+            QFile::remove(gzPath);
+            done(gunzOk);
+        });
+    };
+    (*tryBase)(0);
+}
+
+void TinyAsrEngine::downloadPack(const QString& packId, const QString& gzName) {
+    if (isDownloading()) return;
+    m_downloadingId = packId;
+    m_downloadProgress = 0;
+    m_downloadText = QStringLiteral("准备下载 %1…").arg(packId);
+    emit downloadChanged();
+
+    const QString destName = gzName.endsWith(QLatin1String(".gz")) ? gzName.left(gzName.size() - 3) : gzName;
+    const QFileInfo vad(m_modelsDir + QStringLiteral("/silero_vad.onnx"));
+    const bool needVad = (!vad.exists() || vad.size() < 1000000LL);
+
+    auto finishAll = [this, packId](bool ok) {
+        m_downloadingId.clear();
+        m_downloadProgress = ok ? 100 : 0;
+        m_downloadText = ok ? QStringLiteral("下载完成：%1").arg(packId) : QStringLiteral("下载失败或已取消");
+        emit downloadChanged();
+        emit stateChanged();
+    };
+
+    if (needVad) {
+        downloadFileWithFallback(QStringLiteral("silero_vad.onnx.gz"), QStringLiteral("silero_vad.onnx"), 0, 15,
+            [this, gzName, destName, finishAll](bool okVad) {
+                if (!okVad) { finishAll(false); return; }
+                downloadFileWithFallback(gzName, destName, 15, 85, finishAll);
+            });
+    } else {
+        downloadFileWithFallback(gzName, destName, 0, 100, finishAll);
+    }
+}
+
+void TinyAsrEngine::cancelDownload() {
+    m_downloadingId.clear();
+    if (m_activeReply) {
+        m_activeReply->abort();
+        m_activeReply = nullptr;
+    }
+    m_downloadText = QStringLiteral("已取消");
+    emit downloadChanged();
 }
 
 void TinyAsrEngine::setStatus(const QString& text) {
