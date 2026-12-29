@@ -27,10 +27,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import kotlinx.coroutines.launch
 
 /**
@@ -74,16 +76,16 @@ fun TinyAsrCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "TinyASR · INT4 极速多语种（GPL-3.0）",
+                text = stringResource(R.string.tinyasr_header),
                 color = Color.White.copy(alpha = 0.92f),
                 fontSize = if (compact) 10.sp else 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text = when {
-                    !TinyAsrNative.isAvailable -> "不可用"
-                    activePackId != null -> "热切就绪 · $readyCount/${TinyAsrModels.ALL.size}"
-                    else -> "已就绪 $readyCount/${TinyAsrModels.ALL.size}"
+                    !TinyAsrNative.isAvailable -> stringResource(R.string.tinyasr_unavailable)
+                    activePackId != null -> stringResource(R.string.tinyasr_hot_ready_fmt, readyCount, TinyAsrModels.ALL.size)
+                    else -> stringResource(R.string.tinyasr_ready_fmt, readyCount, TinyAsrModels.ALL.size)
                 },
                 color = if (activePackId != null) accentColor else Color.White.copy(alpha = 0.55f),
                 fontSize = 9.sp,
@@ -102,7 +104,7 @@ fun TinyAsrCard(
                     fontSize = 9.sp,
                 )
                 Text(
-                    text = "取消",
+                    text = stringResource(R.string.action_cancel),
                     color = Color(0xFFEF5350),
                     fontSize = 9.sp,
                     modifier = Modifier
@@ -139,7 +141,7 @@ fun TinyAsrCard(
                         val badge = when {
                             isBusy -> "$progress%"
                             isActive -> "✓"
-                            isReady -> "切换"
+                            isReady -> stringResource(R.string.tinyasr_switch)
                             else -> "${pack.approxMb}M"
                         }
                         Box(
@@ -166,7 +168,7 @@ fun TinyAsrCard(
                                             refreshTick++
                                             Toast.makeText(
                                                 context,
-                                                "已热切换至 TinyASR ${pack.shortLabel}",
+                                                context.getString(R.string.tinyasr_switched_fmt, pack.shortLabel),
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
@@ -187,13 +189,13 @@ fun TinyAsrCard(
                                             TinyAsrModels.setActivePackId(context, pack.id)
                                             Toast.makeText(
                                                 context,
-                                                "已下载并切换至 TinyASR ${pack.shortLabel}",
+                                                context.getString(R.string.tinyasr_downloaded_fmt, pack.shortLabel),
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         } else {
                                             Toast.makeText(
                                                 context,
-                                                "下载已取消或失败（支持断点续传）",
+                                                context.getString(R.string.tinyasr_download_failed),
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
