@@ -63,4 +63,5 @@ app/libs/hvrbridge.jar
 
 jed2k/build/
 windows/build/
+windows/dist/
 windows/third_party/

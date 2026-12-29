@@ -1,6 +1,7 @@
 #include "TinyAsrEngine.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -106,8 +107,13 @@ QString normalizeMediaPath(const QString& raw) {
 } // namespace
 
 TinyAsrEngine::TinyAsrEngine(QObject* parent) : QObject(parent) {
-    const QString appData = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    m_modelsDir = appData + QStringLiteral("/AuraLens/tinyasr_models");
+    const QString appDir = QCoreApplication::applicationDirPath();
+    if (QFileInfo::exists(appDir + QStringLiteral("/portable.flag"))) {
+        m_modelsDir = appDir + QStringLiteral("/data/tinyasr_models");
+    } else {
+        const QString appData = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+        m_modelsDir = appData + QStringLiteral("/AuraLens/tinyasr_models");
+    }
     QDir().mkpath(m_modelsDir);
 }
 

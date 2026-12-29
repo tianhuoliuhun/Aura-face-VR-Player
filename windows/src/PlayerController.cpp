@@ -1,6 +1,8 @@
 #include "PlayerController.h"
 
 #include <QClipboard>
+#include <QCoreApplication>
+#include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QSettings>
@@ -9,6 +11,15 @@
 
 namespace {
 constexpr int kMaxRecentItems = 8;
+
+QSettings makeSettings() {
+    const QString appDir = QCoreApplication::applicationDirPath();
+    if (QFileInfo::exists(appDir + QStringLiteral("/portable.flag"))) {
+        QDir().mkpath(appDir + QStringLiteral("/data"));
+        return QSettings(appDir + QStringLiteral("/data/settings.ini"), QSettings::IniFormat);
+    }
+    return QSettings();
+}
 }
 
 PlayerController::PlayerController(QObject* parent) : QObject(parent) {
@@ -132,7 +143,7 @@ void PlayerController::setSubBold(bool v) {
 }
 
 void PlayerController::loadSubtitleStyle() {
-    QSettings s;
+    QSettings s = makeSettings();
     m_subFontSize = std::clamp(s.value(QStringLiteral("sub/fontSize"), 20).toInt(), 14, 38);
     m_subBottomMargin = std::clamp(s.value(QStringLiteral("sub/bottomMargin"), 16).toInt(), 0, 220);
     m_subBgOpacity = std::clamp(s.value(QStringLiteral("sub/bgOpacity"), 0.76).toDouble(), 0.0, 0.95);
@@ -142,7 +153,7 @@ void PlayerController::loadSubtitleStyle() {
 }
 
 void PlayerController::saveSubtitleStyle() {
-    QSettings s;
+    QSettings s = makeSettings();
     s.setValue(QStringLiteral("sub/fontSize"), m_subFontSize);
     s.setValue(QStringLiteral("sub/bottomMargin"), m_subBottomMargin);
     s.setValue(QStringLiteral("sub/bgOpacity"), m_subBgOpacity);
@@ -289,7 +300,7 @@ void PlayerController::showToast(const QString& message) {
 
 void PlayerController::clearRecent() {
     m_recentItems.clear();
-    QSettings s;
+    QSettings s = makeSettings();
     s.remove(QStringLiteral("recent"));
     emit recentItemsChanged();
 }
@@ -312,7 +323,7 @@ QString PlayerController::formatMs(qint64 ms) const {
 }
 
 void PlayerController::loadRecent() {
-    QSettings s;
+    QSettings s = makeSettings();
     const int n = s.beginReadArray(QStringLiteral("recent"));
     m_recentItems.clear();
     for (int i = 0; i < n; ++i) {
@@ -342,7 +353,7 @@ void PlayerController::pushRecent(const QString& title, const QString& source) {
         m_recentItems.removeLast();
     }
 
-    QSettings s;
+    QSettings s = makeSettings();
     s.beginWriteArray(QStringLiteral("recent"));
     for (int i = 0; i < m_recentItems.size(); ++i) {
         s.setArrayIndex(i);
