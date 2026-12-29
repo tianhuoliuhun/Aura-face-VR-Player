@@ -102,10 +102,13 @@ fun Ed2kLinkDialog(
                     onClick = {
                         onDismiss()
                         runCatching {
-                            ctx.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(file.rawUri))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
+                            val rawIntent = Intent(Intent.ACTION_VIEW, Uri.parse(file.rawUri))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val chooser = Intent.createChooser(
+                                rawIntent,
+                                ctx.getString(R.string.ed2k_action_open_external),
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            ctx.startActivity(chooser)
                         }.onFailure {
                             Toast.makeText(ctx, ctx.getString(R.string.ed2k_no_handler), Toast.LENGTH_SHORT).show()
                         }

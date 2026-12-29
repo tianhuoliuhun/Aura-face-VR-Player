@@ -95,6 +95,11 @@
         <intent>
             <action android:name="org.khronos.openxr.OpenXRRuntimeService" />
         </intent>
+        <!-- 唤起外部 ed2k:// 下载器/播放器（如迅雷 / 115 / eMuleBB / ADM），API 30+ 包可见性要求 -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="ed2k" />
+        </intent>
     </queries>
 
     <application

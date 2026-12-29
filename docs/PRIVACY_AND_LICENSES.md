@@ -40,6 +40,7 @@ The app requests **only the permissions required to play local video**; it colle
 但本应用**并未扫描用户装了什么应用** —— 它是**精确列举**了几个必需的系统服务：
 
 - `org.khronos.openxr.OpenXRRuntimeService` —— 标准 OpenXR 运行时发现
+- `ACTION_VIEW` + `ed2k` scheme —— 当用户点击「外部应用打开」时，唤起已安装的 `ed2k://` 下载器/播放器（如迅雷、115、eMuleBB、ADM）
 
 Android 11+ 若删掉这些声明，VR 设备上将**搜不到手柄、找不到 OpenXR 运行时**，因此必须保留。
 它们是「显式列举」而非「全量查询」，不涉及任何用户隐私数据。
