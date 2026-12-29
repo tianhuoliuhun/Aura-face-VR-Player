@@ -21,7 +21,7 @@
 
 <p align="center">
   <a href="https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/latest">
-    <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E6%AD%A3%E5%BC%8F%E7%89%88%20v3.2.1%20APK-111827?style=for-the-badge" alt="下载最新正式版 v3.2.1 APK">
+    <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E6%AD%A3%E5%BC%8F%E7%89%88%20v3.2.2%20APK-111827?style=for-the-badge" alt="下载最新正式版 v3.2.2 APK">
   </a>
 </p>
 
@@ -105,7 +105,7 @@
 
 | 项目 | 说明 / Notes |
 |---|---|
-| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v3.2.1-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
+| 产物 | **单个 APK**（含解码内核；ASR 模型与特殊字体改为按需下载）；文件名由 Gradle 任务**自动带版本号**：`Aura-Lens-v<版本>-<flavor>.apk`（主线发版用 `standard`，如 `Aura-Lens-v3.2.2-standard.apk`）/ Single APK with the decoder kernels bundled (ASR models and custom fonts are downloaded on demand); the Gradle rename task stamps the version into the file name: `Aura-Lens-v<version>-<flavor>.apk` (`standard` for mainline releases) |
 | 体积 | 约 **60.44 MiB**（`v3.0.0` 实测 **63,377,510 字节**，已含 `libtinyasr_jni.so` `889.5 KB`；内置字体已改为零体积系统默认字体，ASR 与画质修复模型均按需下载）/ ~60.44 MiB (`v3.0.0` measured **63,377,510 bytes** including `889.5 KB` `libtinyasr_jni.so`; ASR & deblocking restoration models download on demand) |
 | 包含 ABI | **仅 `arm64-v8a`**（v2.4.10 起）。闭源预编译库（旷视 Mars-Face / MediaPipe / VR SDK）只提供 arm64 / v7a，`CMakeLists.txt` 对缺失 ABI 是 `FATAL_ERROR`，故 **x86 / x86_64 物理上无法构建** / **`arm64-v8a` only** (since v2.4.10): the closed-source prebuilt libs ship only arm64 / v7a and CMake fails hard on a missing ABI, so x86 / x86_64 cannot be built at all |
 | 安装 | 普通手机与 VR 眼镜均直接安装，系统自动选原生库 / Installs directly on both phones and VR glasses; the OS picks the native libs |
