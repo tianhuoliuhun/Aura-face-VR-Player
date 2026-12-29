@@ -66,6 +66,8 @@ export class SubtitleTranslator {
         return typeof translated === 'string' ? translated.trim() : '';
       }
       return '';
+    } catch {
+      return '';
     } finally {
       req.destroy();
     }
@@ -87,6 +89,8 @@ export class SubtitleTranslator {
         const translated = rd ? rd['translatedText'] : '';
         return typeof translated === 'string' ? translated.trim() : '';
       }
+      return '';
+    } catch {
       return '';
     } finally {
       req.destroy();

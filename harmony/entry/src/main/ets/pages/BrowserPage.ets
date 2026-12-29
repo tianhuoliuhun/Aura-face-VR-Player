@@ -1,10 +1,11 @@
 import { webview } from '@kit.ArkWeb';
-import { router } from '@kit.ArkUI';
 import { ACCENT_COLOR, BG_DARK, DESKTOP_UA, PlaybackPayload } from '../model/PlayerModels';
 
-@Entry
 @Component
-struct BrowserPage {
+export struct BrowserPageView {
+  pathStack: NavPathStack = new NavPathStack();
+  initialUrl: string = 'https://www.bilibili.com';
+
   private controller: webview.WebviewController = new webview.WebviewController();
   @State urlText: string = 'https://www.bilibili.com';
   @State currentPageUrl: string = '';
@@ -12,9 +13,9 @@ struct BrowserPage {
   @State sniffedUrls: string[] = [];
 
   aboutToAppear(): void {
-    const params = router.getParams() as Record<string, string> | undefined;
-    if (params && params['url'] && params['url'].trim().length > 0) {
-      this.urlText = params['url'].trim();
+    const trimmed = this.initialUrl.trim();
+    if (trimmed.length > 0) {
+      this.urlText = trimmed;
     }
   }
 
@@ -79,86 +80,106 @@ struct BrowserPage {
       userAgent: DESKTOP_UA
     };
     AppStorage.setOrCreate('pendingWebPlayback', JSON.stringify(payload));
-    router.back();
+    this.pathStack.pop();
   }
 
   build() {
-    Column() {
-      // Top dark glass toolbar
-      Row({ space: 6 }) {
-        Button('←')
-          .width(34)
-          .height(34)
-          .fontSize(14)
-          .fontColor('#E8EFF7')
-          .backgroundColor('rgba(255,255,255,0.08)')
-          .onClick(() => {
-            if (this.controller.accessBackward()) {
-              this.controller.backward();
-            } else {
-              router.back();
+    NavDestination() {
+      Column() {
+        Row({ space: 6 }) {
+          Button('←')
+            .width(34)
+            .height(34)
+            .fontSize(14)
+            .fontColor('#E8EFF7')
+            .backgroundColor('rgba(255,255,255,0.08)')
+            .onClick(() => {
+              if (this.controller.accessBackward()) {
+                this.controller.backward();
+              } else {
+                this.pathStack.pop();
+              }
+            })
+
+          Button('↻')
+            .width(34)
+            .height(34)
+            .fontSize(14)
+            .fontColor('#E8EFF7')
+            .backgroundColor('rgba(255,255,255,0.08)')
+            .onClick(() => this.controller.refresh())
+
+          TextInput({ text: this.urlText, placeholder: '输入网址…' })
+            .layoutWeight(1)
+            .height(34)
+            .fontSize(12)
+            .fontColor('#E8EFF7')
+            .placeholderColor('#708098')
+            .backgroundColor('#151C28')
+            .borderRadius(8)
+            .onChange((v) => { this.urlText = v; })
+            .onSubmit(() => this.navigate(this.urlText))
+
+          Button(this.sniffedUrls.length > 0 ? `播放(${this.sniffedUrls.length})` : '嗅探中')
+            .height(34)
+            .fontSize(12)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.sniffedUrls.length > 0 ? '#081016' : '#708098')
+            .backgroundColor(this.sniffedUrls.length > 0 ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+            .enabled(this.sniffedUrls.length > 0)
+            .onClick(() => this.playLatestWithCookies())
+        }
+        .width('100%')
+        .padding({ left: 10, right: 10, top: 38, bottom: 8 })
+        .backgroundColor('#0D121B')
+
+        Web({ src: this.urlText, controller: this.controller })
+          .layoutWeight(1)
+          .width('100%')
+          .javaScriptAccess(true)
+          .domStorageAccess(true)
+          .mixedMode(MixedMode.All)
+          .onControllerAttached(() => {
+            try {
+              this.controller.setCustomUserAgent(DESKTOP_UA);
+            } catch {
+              // Ignore if unsupported
             }
           })
-
-        Button('↻')
-          .width(34)
-          .height(34)
-          .fontSize(14)
-          .fontColor('#E8EFF7')
-          .backgroundColor('rgba(255,255,255,0.08)')
-          .onClick(() => this.controller.refresh())
-
-        TextInput({ text: this.urlText, placeholder: '输入网址…' })
-          .layoutWeight(1)
-          .height(34)
-          .fontSize(12)
-          .fontColor('#E8EFF7')
-          .placeholderColor('#708098')
-          .backgroundColor('#151C28')
-          .borderRadius(8)
-          .onChange((v) => { this.urlText = v; })
-          .onSubmit(() => this.navigate(this.urlText))
-
-        Button(this.sniffedUrls.length > 0 ? `播放(${this.sniffedUrls.length})` : '嗅探中')
-          .height(34)
-          .fontSize(12)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(this.sniffedUrls.length > 0 ? '#081016' : '#708098')
-          .backgroundColor(this.sniffedUrls.length > 0 ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-          .enabled(this.sniffedUrls.length > 0)
-          .onClick(() => this.playLatestWithCookies())
+          .onPageBegin((event) => {
+            if (event && event.url) {
+              this.currentPageUrl = event.url;
+              this.urlText = event.url;
+              this.sniffedUrls = [];
+            }
+          })
+          .onTitleReceive((event) => {
+            if (event && event.title) {
+              this.pageTitle = event.title;
+            }
+          })
+          .onResourceLoad((event) => {
+            if (event && event.url) {
+              this.recordSniffed(event.url);
+            }
+          })
       }
       .width('100%')
-      .padding({ left: 10, right: 10, top: 38, bottom: 8 })
-      .backgroundColor('#0D121B')
+      .height('100%')
+      .backgroundColor(BG_DARK)
+    }
+    .hideTitleBar(true)
+  }
+}
 
-      Web({ src: this.urlText, controller: this.controller })
-        .layoutWeight(1)
-        .width('100%')
-        .javaScriptAccess(true)
-        .domStorageAccess(true)
-        .mixedMode(MixedMode.All)
-        .userAgent(DESKTOP_UA)
-        .onPageBegin((event) => {
-          if (event && event.url) {
-            this.currentPageUrl = event.url;
-            this.urlText = event.url;
-            this.sniffedUrls = [];
-          }
-        })
-        .onTitleReceive((event) => {
-          if (event && event.title) {
-            this.pageTitle = event.title;
-          }
-        })
-        .onResourceLoad((event) => {
-          if (event && event.url) {
-            this.recordSniffed(event.url);
-          }
-        })
+@Entry
+@Component
+struct BrowserPage {
+  build() {
+    Column() {
+      BrowserPageView()
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(BG_DARK)
   }
 }

@@ -1,5 +1,6 @@
 import { UIAbility, AbilityConstant, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
 const TAG = 'AuraLensAbility';
@@ -10,17 +11,19 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
-    windowStage.getMainWindow((err, win) => {
-      if (!err.code && win) {
-        win.setWindowLayoutFullScreen(true);
-        win.setWindowSystemBarProperties({
-          statusBarColor: '#00000000',
-          statusBarContentColor: '#FFFFFF',
-          navigationBarColor: '#00000000',
-          navigationBarContentColor: '#FFFFFF'
-        });
-      }
-    });
+    if (deviceInfo.deviceType !== '2in1') {
+      windowStage.getMainWindow((err, win) => {
+        if (!err.code && win) {
+          win.setWindowLayoutFullScreen(true).catch(() => {});
+          win.setWindowSystemBarProperties({
+            statusBarColor: '#00000000',
+            statusBarContentColor: '#FFFFFF',
+            navigationBarColor: '#00000000',
+            navigationBarContentColor: '#FFFFFF'
+          }).catch(() => {});
+        }
+      });
+    }
 
     windowStage.loadContent('pages/Index', (err) => {
       if (err.code) {
