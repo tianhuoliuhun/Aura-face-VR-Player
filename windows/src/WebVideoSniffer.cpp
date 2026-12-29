@@ -49,7 +49,9 @@ bool isYtDlpPreferredSite(const QString& url) {
         || host.contains(QLatin1String("nicovideo.jp"))
         || host.contains(QLatin1String("vimeo.com"))
         || host.contains(QLatin1String("twitter.com"))
-        || host.contains(QLatin1String("x.com"));
+        || host.contains(QLatin1String("x.com"))
+        || host.contains(QLatin1String("pornhub.com"))
+        || host.contains(QLatin1String("pornhubpremium.com"));
 }
 
 QString findYtDlp() {
@@ -131,6 +133,15 @@ void WebVideoSniffer::sniffUrl(const QString& rawUrl) {
         m_statusText = QStringLiteral("已识别直链媒体（点击播放）");
         emit stateChanged();
         emit candidatesChanged();
+        return;
+    }
+
+    // Fast-path: route known yt-dlp sites directly without waiting for static HTML fetch
+    const QString earlyYtdlp = findYtDlp();
+    if (!earlyYtdlp.isEmpty() && isYtDlpPreferredSite(urlStr)) {
+        m_busy = true;
+        emit stateChanged();
+        tryYtDlp(urlStr, QString());
         return;
     }
 
