@@ -1,0 +1,2 @@
+IDI_ICON1 ICON DISCARDABLE "../assets/app_icon.ico"
+101 RCDATA "../dist/AuraLens-Windows-x64-portable.zip"
