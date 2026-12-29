@@ -264,7 +264,7 @@ private:
 };
 
 MpvVrItem::MpvVrItem(QQuickItem* parent) : QQuickFramebufferObject(parent) {
-    setMirrorVertically(true);
+    setMirrorVertically(false);
 #ifdef AURA_HAS_LIBMPV
     m_mpv = mpv_create();
     if (m_mpv) {
