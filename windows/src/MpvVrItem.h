@@ -80,6 +80,7 @@ signals:
     void speedChanged();
     void frameReady();
     void playbackError(const QString& message);
+    void browserFallbackRequested(const QString& url, const QString& reason);
 
 private:
 #ifdef AURA_HAS_LIBMPV
@@ -101,4 +102,7 @@ private:
     qint64 m_durationMs = 0;
     double m_volume = 0.85;
     double m_speed = 1.0;
+    QString m_lastLoadedUrl;
+    bool m_lastLoadFromBrowser = false;
+    bool m_fallbackFiredForCurrent = false;
 };

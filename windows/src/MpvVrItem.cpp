@@ -431,6 +431,9 @@ void MpvVrItem::loadRaw(const QString& pathOrUrl) {
         if (secondHttp > 0) clean = clean.left(secondHttp).trimmed();
     }
     if (clean.isEmpty()) return;
+    m_lastLoadedUrl = clean;
+    m_lastLoadFromBrowser = false;
+    m_fallbackFiredForCurrent = false;
     qInfo() << "mpv loadfile:" << clean;
     const QByteArray utf8 = clean.toUtf8();
     const char* args[] = { "loadfile", utf8.constData(), nullptr };
@@ -487,11 +490,13 @@ void MpvVrItem::loadWithHeaders(const QString& url,
             << "hasRef=" << !cleanRef.isEmpty() << "hasCookie=" << !cleanCk.isEmpty();
 
     loadRaw(url);
+    m_lastLoadFromBrowser = true;
 #else
     Q_UNUSED(referer);
     Q_UNUSED(cookie);
     Q_UNUSED(userAgent);
     loadRaw(url);
+    m_lastLoadFromBrowser = true;
 #endif
 }
 
@@ -577,11 +582,27 @@ void MpvVrItem::pollMpvEvents() {
             const QString msg = QString::fromUtf8(log->text).trimmed();
             qWarning() << "[mpv" << log->prefix << log->level << "]" << msg;
             if (msg.contains(QLatin1String("HTTP error 403"), Qt::CaseInsensitive)) {
-                emit playbackError(QStringLiteral("播放失败：HTTP 403（站点需要 cookies.txt 或浏览器会话）"));
+                if (!m_lastLoadFromBrowser && !m_fallbackFiredForCurrent
+                    && m_lastLoadedUrl.startsWith(QLatin1String("http"), Qt::CaseInsensitive)) {
+                    m_fallbackFiredForCurrent = true;
+                    const QString reason = QStringLiteral("遇到 HTTP 403，已自动拉起内置浏览器打开");
+                    emit playbackError(reason);
+                    emit browserFallbackRequested(m_lastLoadedUrl, reason);
+                } else {
+                    emit playbackError(QStringLiteral("播放失败：HTTP 403（站点需要 cookies.txt 或浏览器会话）"));
+                }
             } else if (msg.contains(QLatin1String("HTTP error 404"), Qt::CaseInsensitive)) {
                 emit playbackError(QStringLiteral("播放失败：HTTP 404（链接已失效或不存在）"));
             } else if (msg.contains(QLatin1String("PhantomJS not found"), Qt::CaseInsensitive)) {
-                emit playbackError(QStringLiteral("该视频需要浏览器 JS 解析，请点击右上「控制台 → 传输 → 浏览器打开」播放"));
+                if (!m_lastLoadFromBrowser && !m_fallbackFiredForCurrent
+                    && m_lastLoadedUrl.startsWith(QLatin1String("http"), Qt::CaseInsensitive)) {
+                    m_fallbackFiredForCurrent = true;
+                    const QString reason = QStringLiteral("该视频需要 JS 解析，已自动拉起内置浏览器打开");
+                    emit playbackError(reason);
+                    emit browserFallbackRequested(m_lastLoadedUrl, reason);
+                } else {
+                    emit playbackError(QStringLiteral("该视频需要浏览器 JS 解析，请点击「浏览器打开」播放"));
+                }
             }
         } else if (ev->event_id == MPV_EVENT_END_FILE) {
             auto* ef = static_cast<mpv_event_end_file*>(ev->data);

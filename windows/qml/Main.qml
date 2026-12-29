@@ -212,6 +212,10 @@ ApplicationWindow {
             volume: volumeSlider.value
             onPositionMsChanged: tinyAsr.updatePositionMs(positionMs)
             onPlaybackError: (msg) => playerCtrl.showToast(msg)
+            onBrowserFallbackRequested: (url, reason) => {
+                playerCtrl.showToast(reason)
+                webBrowser.openUrl(url)
+            }
         }
 
         Connections {
