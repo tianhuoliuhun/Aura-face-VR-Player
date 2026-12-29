@@ -467,7 +467,15 @@ ApplicationWindow {
                     text: win.visibility === Window.Maximized ? "❐" : "□"
                     onClicked: win.visibility = (win.visibility === Window.Maximized ? Window.Windowed : Window.Maximized)
                 }
-                GlassButton { compact: true; flat: true; danger: true; text: "×"; onClicked: Qt.quit() }
+                GlassButton {
+                    compact: true; flat: true; danger: true; text: "×"
+                    onClicked: {
+                        mpvItem.stop()
+                        tinyAsr.stop()
+                        webBrowser.closeAndSilence()
+                        Qt.quit()
+                    }
+                }
             }
         }
 

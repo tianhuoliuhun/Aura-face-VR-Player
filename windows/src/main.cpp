@@ -84,6 +84,11 @@ int main(int argc, char* argv[]) {
         Qt::QueuedConnection
     );
 
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [&]() {
+        tinyAsr.stop();
+        webBrowser.closeAndSilence();
+    });
+
     engine.loadFromModule("AuraLens", "Main");
     return app.exec();
 }

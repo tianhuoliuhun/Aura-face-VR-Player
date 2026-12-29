@@ -24,6 +24,7 @@ public:
 
     Q_INVOKABLE void openUrl(const QString& rawUrl);
     Q_INVOKABLE void showWindow();
+    Q_INVOKABLE void closeAndSilence();
 
 signals:
     void sniffedChanged();

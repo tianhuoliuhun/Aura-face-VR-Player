@@ -116,6 +116,21 @@ private:
     Fn m_fn;
 };
 
+class WindowCloseFilter final : public QObject {
+public:
+    WindowCloseFilter(std::function<void()> onClose, QObject* parent)
+        : QObject(parent), m_onClose(std::move(onClose)) {}
+protected:
+    bool eventFilter(QObject*, QEvent* ev) override {
+        if (ev->type() == QEvent::Close && m_onClose) {
+            m_onClose();
+        }
+        return false;
+    }
+private:
+    std::function<void()> m_onClose;
+};
+
 class HostResizeFilter final : public QObject {
 public:
     HostResizeFilter(std::function<void()> onResize, std::function<void(bool)> onVis, QObject* parent)
@@ -156,6 +171,7 @@ QString webView2ProfileDir() {
 WebBrowserWindow::WebBrowserWindow(QObject* parent) : QObject(parent) {}
 
 WebBrowserWindow::~WebBrowserWindow() {
+    closeAndSilence();
 #ifdef AURA_HAS_WEBVIEW2
     if (m_controller) {
         static_cast<ICoreWebView2Controller*>(m_controller)->Close();
@@ -173,6 +189,27 @@ WebBrowserWindow::~WebBrowserWindow() {
 #endif
     delete m_window;
     m_window = nullptr;
+}
+
+void WebBrowserWindow::closeAndSilence() {
+#ifdef AURA_HAS_WEBVIEW2
+    if (m_webview) {
+        static_cast<ICoreWebView2*>(m_webview)->ExecuteScript(
+            L"document.querySelectorAll('video,audio').forEach(e=>{e.pause();e.muted=true;e.src='';});",
+            nullptr);
+        static_cast<ICoreWebView2*>(m_webview)->Navigate(L"about:blank");
+    }
+    if (m_controller) {
+        static_cast<ICoreWebView2Controller*>(m_controller)->put_IsVisible(FALSE);
+    }
+#endif
+    m_sniffedUrls.clear();
+    m_currentPageUrl.clear();
+    m_currentTitle.clear();
+    updateSniffedButton();
+    if (m_window && m_window->isVisible()) {
+        m_window->hide();
+    }
 }
 
 bool WebBrowserWindow::isAvailable() const {
@@ -248,6 +285,22 @@ void WebBrowserWindow::ensureWindow() {
     root->addWidget(m_hostWidget, 1);
 
 #ifdef AURA_HAS_WEBVIEW2
+    m_window->installEventFilter(new WindowCloseFilter([this]() {
+        // Silence & unload the page on close so no audio keeps playing in background
+        if (m_webview) {
+            static_cast<ICoreWebView2*>(m_webview)->ExecuteScript(
+                L"document.querySelectorAll('video,audio').forEach(e=>{e.pause();e.muted=true;e.src='';});",
+                nullptr);
+            static_cast<ICoreWebView2*>(m_webview)->Navigate(L"about:blank");
+        }
+        if (m_controller) {
+            static_cast<ICoreWebView2Controller*>(m_controller)->put_IsVisible(FALSE);
+        }
+        m_sniffedUrls.clear();
+        m_currentPageUrl.clear();
+        m_currentTitle.clear();
+        updateSniffedButton();
+    }, m_window));
     m_hostWidget->installEventFilter(new HostResizeFilter(
         [this]() { resizeWebView(); },
         [this](bool vis) {
@@ -574,6 +627,12 @@ void WebBrowserWindow::requestPlayWithCookies(const QString& streamUrl) {
                     }
                     const QString cookieHeader = pairs.join(QStringLiteral("; "));
                     qInfo() << "WebView2 play stream with" << pairs.size() << "cookies | url=" << streamUrl;
+                    // Pause/mute the browser video when handing off playback to mpv (avoid double audio)
+                    if (m_webview) {
+                        static_cast<ICoreWebView2*>(m_webview)->ExecuteScript(
+                            L"document.querySelectorAll('video,audio').forEach(e=>{e.pause();e.muted=true;});",
+                            nullptr);
+                    }
                     QMetaObject::invokeMethod(this, [this, streamUrl, pageUrl, cookieHeader, ua, title]() {
                         emit playStreamRequested(streamUrl, pageUrl, cookieHeader, ua, title);
                     }, Qt::QueuedConnection);
