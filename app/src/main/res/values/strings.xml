@@ -900,6 +900,11 @@
     <string name="ed2k_copied">已复制 ed2k 链接</string>
     <string name="ed2k_no_handler">未找到可处理 ed2k:// 的外部应用</string>
     <string name="ed2k_parse_failed">ed2k 链接格式无效</string>
+    <string name="ed2k_dialog_local_ready">已内置 jed2k 端侧引擎，可直接连接公共 eD2K 服务器边下边播。</string>
+    <string name="ed2k_action_stream_local">直接边下边播</string>
+    <string name="ed2k_buffering_title">eD2K 正在缓冲首段</string>
+    <string name="ed2k_buffering_stats_fmt">服务器: %1$s · 节点: %2$d · 进度: %3$d%% · %4$s</string>
+    <string name="ed2k_error_title">eD2K 播放失败</string>
     <string name="url_play_invalid">地址需以 http://、https://、magnet: 或 ed2k:// 开头</string>
     <string name="magnet_connecting_title">磁力链接解析中</string>
     <string name="magnet_p2p_disclaimer">提示：P2P 边下边播会向节点暴露本机 IP，请仅播放拥有合法权利的内容</string>

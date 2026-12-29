@@ -734,6 +734,8 @@ dependencies {
   // 磁力链接 (magnet:) 纯端侧顺序下载 + 本地 HTTP Range 边下边播（arm64-v8a）
   implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
   implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
+  // ed2k:// 纯 Java 端侧异步 NIO 客户端核心（Apache-2.0，零 native 库）
+  implementation(project(":jed2k"))
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

@@ -905,6 +905,11 @@
     <string name="ed2k_copied">已複製 ed2k 連結</string>
     <string name="ed2k_no_handler">找不到可處理 ed2k:// 的外部應用</string>
     <string name="ed2k_parse_failed">ed2k 連結格式無效</string>
+    <string name="ed2k_dialog_local_ready">已內建 jed2k 本機引擎，可直接連線公共 eD2K 伺服器邊下邊播。</string>
+    <string name="ed2k_action_stream_local">直接邊下邊播</string>
+    <string name="ed2k_buffering_title">eD2K 正在緩衝首段</string>
+    <string name="ed2k_buffering_stats_fmt">伺服器: %1$s · 節點: %2$d · 進度: %3$d%% · %4$s</string>
+    <string name="ed2k_error_title">eD2K 播放失敗</string>
     <string name="magnet_connecting_title">磁力連結解析中</string>
     <string name="magnet_p2p_disclaimer">提示：P2P 邊下邊播會向節點暴露本機 IP，請僅播放擁有合法權利的內容</string>
     <string name="magnet_select_file_title">選擇要播放的檔案</string>

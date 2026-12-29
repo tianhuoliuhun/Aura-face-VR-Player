@@ -106,6 +106,11 @@
 -keep class org.libtorrent4j.** { *; }
 -dontwarn org.libtorrent4j.**
 
+# 5.9 jed2k（纯 Java 端侧 ed2k:// 边下边播，Apache-2.0）
+-keep class org.dkf.jed2k.** { *; }
+-dontwarn org.dkf.jed2k.**
+-dontwarn com.squareup.okhttp.**
+
 # ---------------------------------------------------------------------------
 # 6. DLNA 投屏接收（Jetty 9 + jUPnP）
 # ---------------------------------------------------------------------------

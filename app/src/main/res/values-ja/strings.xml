@@ -862,6 +862,11 @@
     <string name="ed2k_copied">ed2k リンクをコピーしました</string>
     <string name="ed2k_no_handler">ed2k:// を開けるアプリが見つかりません</string>
     <string name="ed2k_parse_failed">無効な ed2k リンク形式です</string>
+    <string name="ed2k_dialog_local_ready">内蔵 jed2k エンジンで公開 eD2K サーバーから直接再生できます。</string>
+    <string name="ed2k_action_stream_local">直接再生</string>
+    <string name="ed2k_buffering_title">eD2K 冒頭バッファ中</string>
+    <string name="ed2k_buffering_stats_fmt">サーバー: %1$s · ピア: %2$d · 進捗: %3$d%% · %4$s</string>
+    <string name="ed2k_error_title">eD2K 再生に失敗</string>
     <string name="magnet_connecting_title">マグネットリンク解析中</string>
     <string name="magnet_p2p_disclaimer">注意：P2P 再生では他のピアに IP アドレスが公開されます。合法な権利を持つコンテンツのみ再生してください。</string>
     <string name="magnet_select_file_title">再生するファイルを選択</string>

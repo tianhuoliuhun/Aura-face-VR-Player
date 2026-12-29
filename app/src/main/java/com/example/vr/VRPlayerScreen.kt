@@ -560,7 +560,10 @@ fun VRPlayerScreen(
     var showUrlPlayDialog by remember { mutableStateOf(false) }
     var pendingEd2kFile by remember { mutableStateOf<Ed2kLinkParser.Ed2kFile?>(null) }
     DisposableEffect(Unit) {
-        onDispose { MagnetStreamEngine.stop() }
+        onDispose {
+            MagnetStreamEngine.stop()
+            Ed2kStreamEngine.stop()
+        }
     }
     // v2.9.0：网页直链播放（v2.6.5 曾按用户要求移除入口，仅保留 WebSnifferScreen 实现）。
     // 现在重新接回「选择文件来源」—— 页面地址 → WebView 旁听 → 抓出真实视频流。
@@ -4947,8 +4950,24 @@ fun VRPlayerScreen(
                         isVideo = true
                     )
                 },
+                onStreamLocalEd2k = { target ->
+                    Ed2kStreamEngine.start(context, target) { localUrl, fileName ->
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            selectedMediaItem = MediaItem(
+                                id = "ed2k_p2p_${System.currentTimeMillis()}",
+                                title = fileName,
+                                uri = localUrl,
+                                isVideo = true
+                            )
+                        }
+                    }
+                },
                 onDismiss = { pendingEd2kFile = null },
             )
+        }
+        if (com.example.BuildConfig.ENABLE_WEB_SNIFFER) {
+            Ed2kStreamStatusDialog(accentColor = AccentColor)
+            Ed2kStreamStatusBadge(accentColor = AccentColor)
         }
 
         PlayerFloatingBallsOverlay(

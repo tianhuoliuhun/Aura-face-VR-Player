@@ -862,6 +862,11 @@
     <string name="ed2k_copied">ed2k 링크가 복사되었습니다</string>
     <string name="ed2k_no_handler">ed2k:// 링크를 처리할 앱을 찾을 수 없습니다</string>
     <string name="ed2k_parse_failed">유효하지 않은 ed2k 링크 형식입니다</string>
+    <string name="ed2k_dialog_local_ready">내장 jed2k 엔진으로 공개 eD2K 서버에서 바로 스트리밍할 수 있습니다.</string>
+    <string name="ed2k_action_stream_local">바로 스트리밍</string>
+    <string name="ed2k_buffering_title">eD2K 버퍼링 중</string>
+    <string name="ed2k_buffering_stats_fmt">서버: %1$s · 피어: %2$d · 진행: %3$d%% · %4$s</string>
+    <string name="ed2k_error_title">eD2K 재생 실패</string>
     <string name="magnet_connecting_title">마그넷 링크 분석 중</string>
     <string name="magnet_p2p_disclaimer">안내: P2P 스트리밍은 피어에게 공인 IP가 노출됩니다. 합법적 권한이 있는 콘텐츠만 재생하세요.</string>
     <string name="magnet_select_file_title">재생할 파일 선택</string>

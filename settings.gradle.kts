@@ -62,3 +62,4 @@ dependencyResolutionManagement {
 rootProject.name = "My Application"
 
 include(":app")
+include(":jed2k")

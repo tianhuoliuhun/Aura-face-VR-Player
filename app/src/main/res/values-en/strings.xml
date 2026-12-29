@@ -901,6 +901,11 @@
     <string name="ed2k_copied">ed2k link copied</string>
     <string name="ed2k_no_handler">No app found to handle ed2k:// links</string>
     <string name="ed2k_parse_failed">Invalid ed2k link format</string>
+    <string name="ed2k_dialog_local_ready">Built-in jed2k engine is ready — stream directly from public eD2K servers.</string>
+    <string name="ed2k_action_stream_local">Stream Now</string>
+    <string name="ed2k_buffering_title">Buffering eD2K Stream</string>
+    <string name="ed2k_buffering_stats_fmt">Server: %1$s · Peers: %2$d · Progress: %3$d%% · %4$s</string>
+    <string name="ed2k_error_title">eD2K Playback Failed</string>
     <string name="magnet_connecting_title">Resolving Magnet Link</string>
     <string name="magnet_p2p_disclaimer">Note: P2P streaming exposes your public IP to swarm peers. Play only content you have the right to access.</string>
     <string name="magnet_select_file_title">Select Video File</string>

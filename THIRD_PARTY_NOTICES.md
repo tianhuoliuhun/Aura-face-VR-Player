@@ -70,6 +70,7 @@
 | llama.cpp / libmtmd | MIT | 端侧 LLM 推理（`jniLibs/arm64-v8a/libllama.so` 等） |
 | TinyASR（`libtinyasr_jni.so`） | **GPL-3.0-or-later** | 离线多语种 INT4 ASR 引擎（v3.0.0 起随包内置） |
 | libtorrent4j + libtorrent-rasterbar + OpenSSL | **MIT** / **BSD-3-Clause** / **Apache-2.0** | 纯端侧 `magnet:` / `.torrent` 边下边播（v3.1.0 起引入，`libtorrent4j.so`） |
+| jed2k（`:jed2k` 模块，https://github.com/a-pavlov/jed2k） | **Apache-2.0** | 纯 Java 异步 NIO `ed2k://` 端侧边下边播（零 native 库） |
 | NCNN（Tencent） | **BSD-3-Clause** | 端侧 Vulkan FP16 推理（人声分离 MDX-Net 与色块画质修复） |
 | sherpa-onnx | Apache-2.0 | ASR / VAD / 说话人相关 |
 | ONNX Runtime | MIT | 性别分类 / 源分离等 ONNX 模型推理 |

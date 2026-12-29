@@ -64,6 +64,10 @@ Components requiring attribution:
   NCNN
     BSD-3-Clause License — Copyright (c) Tencent
 
+  jed2k (vendored :jed2k module)
+    Apache License 2.0 — Copyright (c) Andrey Pavlov / dkfsoft
+    Source: https://github.com/a-pavlov/jed2k
+
   YOLO11n-seg (on-demand download only; not bundled in this APK)
     AGPL-3.0 License — Ultralytics / derivative detection weights
 
