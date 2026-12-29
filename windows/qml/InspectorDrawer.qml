@@ -147,12 +147,13 @@ GlassPanel {
                     Layout.fillWidth: true
                     Text { text: "视野 FOV: " + Math.round(playerCtrl.fov) + "°"; color: "#D4DCE8"; font.pixelSize: 12 }
                     Item { Layout.fillWidth: true }
-                    Button {
+                    GlassButton {
+                        compact: true
                         text: "归中 (R)"
                         onClicked: playerCtrl.recenterVr()
                     }
                 }
-                Slider {
+                GlassSlider {
                     Layout.fillWidth: true
                     from: 45; to: 140
                     value: playerCtrl.fov
@@ -294,16 +295,19 @@ GlassPanel {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    Button {
+                    GlassButton {
                         Layout.fillWidth: true
+                        primary: true
+                        compact: true
                         text: "打开链接"
                         onClicked: {
                             drawer.requestOpenUrl(urlInput.text)
                             urlInput.text = ""
                         }
                     }
-                    Button {
+                    GlassButton {
                         Layout.fillWidth: true
+                        compact: true
                         text: "打开文件"
                         onClicked: drawer.requestOpenFile()
                     }

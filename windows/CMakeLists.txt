@@ -34,6 +34,8 @@ qt_add_qml_module(AuraLensWindows
     QML_FILES
         qml/Main.qml
         qml/GlassPanel.qml
+        qml/GlassButton.qml
+        qml/GlassSlider.qml
         qml/InspectorDrawer.qml
 )
 

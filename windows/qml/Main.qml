@@ -193,12 +193,13 @@ ApplicationWindow {
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 12
-                    Button {
-                        text: "  打开本地文件  "
+                    GlassButton {
+                        primary: true
+                        text: "打开本地文件"
                         onClicked: fileDialog.open()
                     }
-                    Button {
-                        text: "  粘贴链接播放 (Ctrl+V)  "
+                    GlassButton {
+                        text: "粘贴链接播放 (Ctrl+V)"
                         onClicked: playerCtrl.openFromClipboard()
                     }
                 }
@@ -296,18 +297,20 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
 
-                Button {
-                    text: playerCtrl.alwaysOnTop ? "已置顶" : "置顶"
+                GlassButton {
+                    compact: true
                     flat: true
+                    text: playerCtrl.alwaysOnTop ? "已置顶" : "置顶"
                     onClicked: playerCtrl.alwaysOnTop = !playerCtrl.alwaysOnTop
                 }
-                Button { text: "—"; flat: true; onClicked: win.showMinimized() }
-                Button {
-                    text: "□"
+                GlassButton { compact: true; flat: true; text: "—"; onClicked: win.showMinimized() }
+                GlassButton {
+                    compact: true
                     flat: true
+                    text: win.visibility === Window.Maximized ? "❐" : "□"
                     onClicked: win.visibility = (win.visibility === Window.Maximized ? Window.Windowed : Window.Maximized)
                 }
-                Button { text: "×"; flat: true; onClicked: Qt.quit() }
+                GlassButton { compact: true; flat: true; danger: true; text: "×"; onClicked: Qt.quit() }
             }
         }
 
@@ -353,7 +356,7 @@ ApplicationWindow {
                         color: "#C4CEDB"
                         font.pixelSize: 11
                     }
-                    Slider {
+                    GlassSlider {
                         id: scrubSlider
                         Layout.fillWidth: true
                         from: 0
@@ -372,17 +375,20 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 8
 
-                    Button {
+                    GlassButton {
+                        compact: true
+                        primary: playerCtrl.hasMedia
                         text: mpvItem.playing ? "暂停" : "播放"
                         enabled: playerCtrl.hasMedia
                         onClicked: mpvItem.togglePlayPause()
                     }
-                    Button {
+                    GlassButton {
+                        compact: true
                         text: "打开"
                         onClicked: fileDialog.open()
                     }
                     Text { text: "音量"; color: "#9AA7BA"; font.pixelSize: 11 }
-                    Slider {
+                    GlassSlider {
                         id: volumeSlider
                         Layout.preferredWidth: 100
                         from: 0; to: 1; value: 0.85
@@ -429,7 +435,8 @@ ApplicationWindow {
                             }
                         }
                     }
-                    Button {
+                    GlassButton {
+                        compact: true
                         text: win.isFullscreen ? "退出全屏" : "全屏"
                         onClicked: win.toggleFullscreen()
                     }
