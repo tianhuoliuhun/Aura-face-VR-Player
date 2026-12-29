@@ -45,19 +45,43 @@ bool isMediaStreamUrl(const QString& url) {
     }
     const QUrl u(url);
     const QString path = u.path().toLower();
+    // Skip non-media assets and individual HLS/DASH segments (e.g. .mp4/seg-11-v1-a1.ts)
     if (path.endsWith(QLatin1String(".html")) || path.endsWith(QLatin1String(".htm"))
         || path.endsWith(QLatin1String(".js")) || path.endsWith(QLatin1String(".css"))
         || path.endsWith(QLatin1String(".png")) || path.endsWith(QLatin1String(".jpg"))
         || path.endsWith(QLatin1String(".jpeg")) || path.endsWith(QLatin1String(".webp"))
         || path.endsWith(QLatin1String(".gif")) || path.endsWith(QLatin1String(".svg"))
-        || path.endsWith(QLatin1String(".woff2")) || path.endsWith(QLatin1String(".json"))) {
+        || path.endsWith(QLatin1String(".woff2")) || path.endsWith(QLatin1String(".json"))
+        || path.endsWith(QLatin1String(".ts")) || path.endsWith(QLatin1String(".m4s"))
+        || path.endsWith(QLatin1String(".vtt")) || path.endsWith(QLatin1String(".srt"))
+        || path.contains(QLatin1String("/seg-")) || path.contains(QLatin1String("/segment-"))
+        || path.contains(QLatin1String("/chunk-")) || path.contains(QLatin1String("init.mp4"))) {
         return false;
     }
-    return path.contains(QLatin1String(".m3u8"))
-        || path.contains(QLatin1String(".mp4"))
-        || path.contains(QLatin1String(".webm"))
-        || path.contains(QLatin1String(".flv"))
-        || path.contains(QLatin1String(".mkv"));
+    // Check file extension / playlist path cleanly
+    return path.endsWith(QLatin1String(".m3u8"))
+        || path.contains(QLatin1String(".m3u8"))
+        || path.endsWith(QLatin1String(".mp4"))
+        || path.endsWith(QLatin1String(".webm"))
+        || path.endsWith(QLatin1String(".flv"))
+        || path.endsWith(QLatin1String(".mkv"));
+}
+
+QString pickBestStreamUrl(const QStringList& urls) {
+    if (urls.isEmpty()) return QString();
+    // Strongly prefer index/master .m3u8 playlists over stray mp4 preview clips
+    for (int i = urls.size() - 1; i >= 0; --i) {
+        const QString p = QUrl(urls[i]).path().toLower();
+        if (p.contains(QLatin1String(".m3u8")) && (p.contains(QLatin1String("master")) || p.contains(QLatin1String("index")))) {
+            return urls[i];
+        }
+    }
+    for (int i = urls.size() - 1; i >= 0; --i) {
+        if (QUrl(urls[i]).path().toLower().contains(QLatin1String(".m3u8"))) {
+            return urls[i];
+        }
+    }
+    return urls.last();
 }
 
 // Minimal pure-COM handler base (no WRL / __uuidof required — works cleanly with MinGW g++)
@@ -233,7 +257,7 @@ void WebBrowserWindow::ensureWindow() {
     connect(m_urlEdit, &QLineEdit::returnPressed, this, [this]() { navigateTo(m_urlEdit->text()); });
     connect(m_playBtn, &QPushButton::clicked, this, [this]() {
         if (!m_sniffedUrls.isEmpty()) {
-            requestPlayWithCookies(m_sniffedUrls.last());
+            requestPlayWithCookies(pickBestStreamUrl(m_sniffedUrls));
         } else if (!m_currentPageUrl.isEmpty()) {
             requestPlayWithCookies(m_currentPageUrl);
         }
@@ -471,8 +495,8 @@ void WebBrowserWindow::updateSniffedButton() {
     } else {
         m_playBtn->setText(QStringLiteral("播放嗅探流 (%1)").arg(m_sniffedUrls.size()));
         m_playBtn->setEnabled(true);
-        const QUrl u(m_sniffedUrls.last());
-        m_statusLabel->setText(QStringLiteral("已嗅探到 %1 条视频流 · 最新：%2（点击右上「播放嗅探流」携带会话 Cookie 播放）")
+        const QUrl u(pickBestStreamUrl(m_sniffedUrls));
+        m_statusLabel->setText(QStringLiteral("已嗅探到 %1 条视频流 · 推荐：%2（点击右上「播放嗅探流」携带会话 Cookie 播放）")
                                    .arg(m_sniffedUrls.size())
                                    .arg(u.fileName().isEmpty() ? u.host() : u.fileName()));
     }

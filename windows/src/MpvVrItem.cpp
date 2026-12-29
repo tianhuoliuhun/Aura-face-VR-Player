@@ -580,6 +580,8 @@ void MpvVrItem::pollMpvEvents() {
                 emit playbackError(QStringLiteral("播放失败：HTTP 403（站点需要 cookies.txt 或浏览器会话）"));
             } else if (msg.contains(QLatin1String("HTTP error 404"), Qt::CaseInsensitive)) {
                 emit playbackError(QStringLiteral("播放失败：HTTP 404（链接已失效或不存在）"));
+            } else if (msg.contains(QLatin1String("PhantomJS not found"), Qt::CaseInsensitive)) {
+                emit playbackError(QStringLiteral("该视频需要浏览器 JS 解析，请点击右上「控制台 → 传输 → 浏览器打开」播放"));
             }
         } else if (ev->event_id == MPV_EVENT_END_FILE) {
             auto* ef = static_cast<mpv_event_end_file*>(ev->data);

@@ -531,7 +531,15 @@ void TinyAsrEngine::runWorker(QString pathOrUrl, QString preferredLang, bool aut
                     qInfo() << "TinyASR yt-dlp resolved audio URL:" << inputUrl.left(120) << "ref=" << effectiveReferer;
                 }
             } else {
-                qWarning() << "TinyASR yt-dlp failed exit=" << yt.exitCode() << QString::fromUtf8(yt.readAllStandardError()).left(200);
+                const QString ytErr = QString::fromUtf8(yt.readAllStandardError()).left(200);
+                qWarning() << "TinyASR yt-dlp failed exit=" << yt.exitCode() << ytErr;
+                if (ytErr.contains(QLatin1String("PhantomJS"), Qt::CaseInsensitive)) {
+                    setStatus(QStringLiteral("该视频需用「浏览器打开」播放后自动识别音轨"));
+                } else {
+                    setStatus(QStringLiteral("音轨解析失败（可使用「浏览器打开」播放）"));
+                }
+                m_running.store(false);
+                return;
             }
         }
     }

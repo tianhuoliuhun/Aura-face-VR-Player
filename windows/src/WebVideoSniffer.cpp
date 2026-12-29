@@ -287,9 +287,15 @@ void WebVideoSniffer::tryYtDlp(const QString& pageUrl, const QString& fallbackTi
             addCandidate(title, pageUrl, QStringLiteral("YTDL"), seen);
         }
         m_busy = false;
-        m_statusText = m_candidates.isEmpty()
-            ? QStringLiteral("未解析出视频（可点「直接播放」交由 mpv 尝试）")
-            : QStringLiteral("yt-dlp 已识别视频（点击播放）");
+        if (m_candidates.isEmpty()) {
+            if (err.contains(QLatin1String("PhantomJS"), Qt::CaseInsensitive)) {
+                m_statusText = QStringLiteral("该视频需要浏览器 JS 解析，请点击「浏览器打开」播放");
+            } else {
+                m_statusText = QStringLiteral("未解析出视频（可点「浏览器打开」或「直接播放」）");
+            }
+        } else {
+            m_statusText = QStringLiteral("yt-dlp 已识别视频（点击播放）");
+        }
         emit stateChanged();
         emit candidatesChanged();
     });
