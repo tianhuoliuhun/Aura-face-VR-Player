@@ -313,6 +313,10 @@ struct Index {
 
   private async openDefaultPanorama(): Promise<void> {
     await this.releasePlayer();
+    this.currentMediaUri = '';
+    this.currentSubtitle = '';
+    this.currentTranslation = '';
+    try { tinyAsr.stopAudioAsr(); } catch {}
     this.sourceTitle = '3D 环绕默认全景';
     this.projectionMode = 'VR360';
     this.stereoMode = 'MONO';
@@ -497,6 +501,9 @@ struct Index {
         const f = fs.openSync(clean, fs.OpenMode.READ_ONLY);
         this.openFile = f;
         player.url = `fd://${f.fd}`;
+      }
+      if (this.aiSubEnabled) {
+        this.startAsrForCurrent();
       }
       this.showToast(`已打开：${title} (${this.projectionMode} · ${this.stereoMode})`);
     } catch (e) {
@@ -828,20 +835,21 @@ struct Index {
             })
         }
 
-        // Toast Banner
+        // Toast Banner (centered cleanly in Stack)
         if (this.toastText.length > 0) {
           Text(this.toastText)
+            .width('84%')
+            .textAlign(TextAlign.Center)
             .fontSize(12)
             .fontColor('#E8EFF7')
             .padding({ left: 16, right: 16, top: 8, bottom: 8 })
             .backgroundColor('rgba(16, 22, 32, 0.88)')
             .border({ width: 1, color: GLASS_BORDER })
             .borderRadius(10)
-            .position({ y: 92 })
-            .alignSelf(ItemAlign.Center)
+            .position({ x: '8%', y: 92 })
         }
 
-        // Floating Subtitle Overlay
+        // Floating Subtitle Overlay (centered cleanly above bottom controls)
         if (this.hasMedia && this.aiSubEnabled && (this.currentSubtitle.length > 0 || this.currentTranslation.length > 0)) {
           Column({ space: 4 }) {
             if (this.subDisplayMode !== 'translated' && this.currentSubtitle.length > 0) {
@@ -857,10 +865,11 @@ struct Index {
                 .textAlign(TextAlign.Center)
             }
           }
+          .width('88%')
           .padding({ left: 14, right: 14, top: 8, bottom: 8 })
           .backgroundColor('rgba(0,0,0,0.58)')
           .borderRadius(8)
-          .position({ y: '74%' })
+          .position({ x: '6%', y: '70%' })
         }
 
         // Right Glass Inspector Drawer

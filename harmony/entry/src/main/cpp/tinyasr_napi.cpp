@@ -169,8 +169,10 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
     } else if (uri.rfind("fd://", 0) == 0) {
         const int srcFd = std::atoi(uri.c_str() + 5);
         if (srcFd >= 0) {
-            // dup() so OH_AVSource / close(fd) never invalidates AVPlayer's open descriptor
-            fd = dup(srcFd);
+            // Reopen via /proc/self/fd/<fd> for an independent kernel file offset (dup() shares offset with AVPlayer!)
+            const std::string procPath = "/proc/self/fd/" + std::to_string(srcFd);
+            fd = open(procPath.c_str(), O_RDONLY);
+            if (fd < 0) fd = dup(srcFd);
             if (fd >= 0) {
                 const off_t sz = lseek(fd, 0, SEEK_END);
                 lseek(fd, 0, SEEK_SET);
