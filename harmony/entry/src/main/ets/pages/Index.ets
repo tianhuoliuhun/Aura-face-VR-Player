@@ -770,8 +770,9 @@ struct Index {
           .width('86%')
           .constraintSize({ maxWidth: 460 })
           .padding(28)
-          .backgroundColor(GLASS_BG)
-          .border({ width: 1, color: GLASS_BORDER })
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+          .shadow(ShadowStyle.OUTER_FLOATING_SM)
+          .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(22)
         }
 
@@ -798,8 +799,9 @@ struct Index {
               .padding(0)
               .fontSize(20)
               .fontColor('#FFFFFF')
-              .backgroundColor(GLASS_BG)
-              .border({ width: 1, color: GLASS_BORDER })
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => this.pickLocalVideo())
 
             Button('🌐', { type: ButtonType.Circle })
@@ -808,8 +810,9 @@ struct Index {
               .padding(0)
               .fontSize(16)
               .fontColor('#FFFFFF')
-              .backgroundColor(GLASS_BG)
-              .border({ width: 1, color: GLASS_BORDER })
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => this.openBrowser())
 
             Button('⚙', { type: ButtonType.Circle })
@@ -818,8 +821,9 @@ struct Index {
               .padding(0)
               .fontSize(18)
               .fontColor('#FFFFFF')
-              .backgroundColor(GLASS_BG)
-              .border({ width: 1, color: GLASS_BORDER })
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => { this.drawerOpen = !this.drawerOpen; })
           }
           .width('100%')
@@ -839,8 +843,9 @@ struct Index {
             .padding(0)
             .fontSize(18)
             .fontColor(this.isUiLocked ? '#FF6B6B' : ACCENT_COLOR)
-            .backgroundColor('rgba(28, 28, 34, 0.85)')
-            .border({ width: 1, color: GLASS_BORDER })
+            .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+            .shadow(ShadowStyle.OUTER_FLOATING_SM)
+            .border({ width: 0.5, color: GLASS_BORDER })
             .position({ x: 16, y: '44%' })
             .onClick(() => {
               this.isUiLocked = !this.isUiLocked;
@@ -864,8 +869,9 @@ struct Index {
               .fontSize(11)
               .fontWeight(FontWeight.Bold)
               .fontColor('#FFFFFF')
-              .backgroundColor(GLASS_BG)
-              .border({ width: 1, color: GLASS_BORDER })
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => {
                 const steps: number[] = [0.75, 1.0, 1.25, 1.5, 2.0];
                 const next = steps[(steps.indexOf(this.playbackSpeed) + 1) % steps.length];
@@ -880,8 +886,9 @@ struct Index {
               .padding(0)
               .fontSize(14)
               .fontColor('#FFFFFF')
-              .backgroundColor(GLASS_BG)
-              .border({ width: 1, color: GLASS_BORDER })
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => this.togglePlayPause())
 
             Button('30s\n»', { type: ButtonType.Circle })
@@ -890,8 +897,9 @@ struct Index {
               .padding(0)
               .fontSize(10)
               .fontColor('#FFFFFF')
-              .backgroundColor(GLASS_BG)
-              .border({ width: 1, color: GLASS_BORDER })
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => {
                 if (this.avPlayer) {
                   const target = Math.min(this.durationMs > 0 ? this.durationMs : this.positionMs + 30000, this.positionMs + 30000);
@@ -907,8 +915,9 @@ struct Index {
               .padding(0)
               .fontSize(10)
               .fontColor('#FFFFFF')
-              .backgroundColor(GLASS_BG)
-              .border({ width: 1, color: GLASS_BORDER })
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => {
                 if (this.avPlayer) {
                   const target = Math.max(0, this.positionMs - 30000);
@@ -1247,8 +1256,9 @@ struct Index {
           }
           .width(296)
           .padding(16)
-          .backgroundColor(GLASS_BG)
-          .border({ width: 1, color: GLASS_BORDER })
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+          .shadow(ShadowStyle.OUTER_FLOATING_SM)
+          .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(16)
           .position({ x: '100%', y: 88 })
           .translate({ x: -312 })
@@ -1375,8 +1385,9 @@ struct Index {
           }
           .width('94%')
           .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-          .backgroundColor('rgba(36, 38, 46, 0.78)')
-          .border({ width: 1, color: GLASS_BORDER })
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+          .shadow(ShadowStyle.OUTER_FLOATING_SM)
+          .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(24)
           .position({ x: '3%', y: '100%' })
           .translate({ y: -158 })
@@ -1403,8 +1414,9 @@ struct Index {
           .width('84%')
           .constraintSize({ maxWidth: 400 })
           .padding(20)
-          .backgroundColor('rgba(14, 19, 28, 0.94)')
-          .border({ width: 1, color: GLASS_BORDER })
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+          .shadow(ShadowStyle.OUTER_FLOATING_SM)
+          .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(16)
         }
       }
