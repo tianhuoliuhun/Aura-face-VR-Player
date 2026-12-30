@@ -6,6 +6,7 @@
 #include <native_image/native_image.h>
 #include <mutex>
 #include <string>
+#include <vector>
 
 class VrRenderer {
 public:
@@ -23,6 +24,8 @@ public:
     void ResetView();
 
     std::string GetVideoSurfaceId();
+    void SetPanoramaRgba(const uint8_t* rgba, int width, int height);
+    void ClearPanorama();
     void RenderFrame();
 
 private:
@@ -50,6 +53,12 @@ private:
     GLuint m_vao = 0;
     GLuint m_vbo = 0;
     GLuint m_videoTex = 0;
+    GLuint m_panoTex = 0;
+    std::vector<uint8_t> m_pendingPanoRgba;
+    int m_pendingPanoW = 0;
+    int m_pendingPanoH = 0;
+    bool m_panoDirty = false;
+    bool m_hasPano = false;
 
     OH_NativeImage* m_nativeImage = nullptr;
     std::string m_videoSurfaceId;

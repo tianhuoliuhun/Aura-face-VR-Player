@@ -5,4 +5,6 @@ export const setView: (yawDeg: number, pitchDeg: number, fovDeg: number) => void
 export const pan: (deltaYawDeg: number, deltaPitchDeg: number) => void;
 export const resetView: () => void;
 export const getVideoSurfaceId: () => string;
+export const setPanoramaRgba: (rgba: Uint8Array | ArrayBuffer, width: number, height: number) => void;
+export const clearPanorama: () => void;
 export const renderFrame: () => void;

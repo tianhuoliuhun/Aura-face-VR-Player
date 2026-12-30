@@ -30,7 +30,9 @@ in vec2 vUv;
 out vec4 fragColor;
 
 uniform samplerExternalOES uTex;
+uniform sampler2D uPanoTex;
 uniform int uHasFrame;
+uniform int uHasPano;
 uniform int uProjMode;     // 0=2D, 1=VR360, 2=VR180, 3=EAC, 4=Fisheye
 uniform int uStereoMode;   // 0=MONO, 1=SBS, 2=TAB
 uniform int uSwapEyes;     // 0/1
@@ -119,6 +121,8 @@ void main() {
 
     if (uHasFrame == 1) {
         fragColor = texture(uTex, uv);
+    } else if (uHasPano == 1) {
+        fragColor = texture(uPanoTex, vec2(uv.x, 1.0 - uv.y));
     } else {
         // Subtle dark spherical grid before first decoded video frame arrives
         float gx = smoothstep(0.96, 1.0, abs(cos(uv.x * PI * 12.0)));
@@ -233,6 +237,7 @@ void VrRenderer::DestroyEgl() {
         if (m_vbo) { glDeleteBuffers(1, &m_vbo); m_vbo = 0; }
         if (m_vao) { glDeleteVertexArrays(1, &m_vao); m_vao = 0; }
         if (m_videoTex) { glDeleteTextures(1, &m_videoTex); m_videoTex = 0; }
+        if (m_panoTex) { glDeleteTextures(1, &m_panoTex); m_panoTex = 0; }
         if (m_surface != EGL_NO_SURFACE) { eglDestroySurface(m_display, m_surface); m_surface = EGL_NO_SURFACE; }
         if (m_context != EGL_NO_CONTEXT) { eglDestroyContext(m_display, m_context); m_context = EGL_NO_CONTEXT; }
         eglTerminate(m_display);
@@ -290,6 +295,16 @@ bool VrRenderer::InitShaders() {
     glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    glGenTextures(1, &m_panoTex);
+    glBindTexture(GL_TEXTURE_2D, m_panoTex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    if (!m_pendingPanoRgba.empty() && m_pendingPanoW > 0 && m_pendingPanoH > 0) {
+        m_panoDirty = true;
+    }
     return true;
 }
 
@@ -365,6 +380,29 @@ std::string VrRenderer::GetVideoSurfaceId() {
     return m_videoSurfaceId;
 }
 
+void VrRenderer::SetPanoramaRgba(const uint8_t* rgba, int width, int height) {
+    if (!rgba || width <= 0 || height <= 0) return;
+    const size_t bytes = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_pendingPanoRgba.assign(rgba, rgba + bytes);
+    m_pendingPanoW = width;
+    m_pendingPanoH = height;
+    m_panoDirty = true;
+    m_hasPano = true;
+    m_hasVideoFrame = false;
+    DrawLocked();
+}
+
+void VrRenderer::ClearPanorama() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_hasPano = false;
+    m_pendingPanoRgba.clear();
+    m_pendingPanoW = 0;
+    m_pendingPanoH = 0;
+    m_panoDirty = false;
+    DrawLocked();
+}
+
 void VrRenderer::RenderFrame() {
     std::lock_guard<std::mutex> lock(m_mutex);
     DrawLocked();
@@ -380,6 +418,13 @@ void VrRenderer::DrawLocked() {
     if (m_nativeImage && m_hasVideoFrame) {
         OH_NativeImage_UpdateSurfaceImage(m_nativeImage);
     }
+    if (m_panoDirty && m_panoTex && !m_pendingPanoRgba.empty() && m_pendingPanoW > 0 && m_pendingPanoH > 0) {
+        glBindTexture(GL_TEXTURE_2D, m_panoTex);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, m_pendingPanoW, m_pendingPanoH, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, m_pendingPanoRgba.data());
+        m_panoDirty = false;
+    }
 
     const GLsizei w = static_cast<GLsizei>(m_width > 0 ? m_width : 1);
     const GLsizei h = static_cast<GLsizei>(m_height > 0 ? m_height : 1);
@@ -391,7 +436,11 @@ void VrRenderer::DrawLocked() {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_EXTERNAL_OES, m_videoTex);
     glUniform1i(glGetUniformLocation(m_program, "uTex"), 0);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, m_panoTex);
+    glUniform1i(glGetUniformLocation(m_program, "uPanoTex"), 1);
     glUniform1i(glGetUniformLocation(m_program, "uHasFrame"), m_hasVideoFrame ? 1 : 0);
+    glUniform1i(glGetUniformLocation(m_program, "uHasPano"), m_hasPano ? 1 : 0);
     glUniform1i(glGetUniformLocation(m_program, "uProjMode"), m_projMode);
     glUniform1i(glGetUniformLocation(m_program, "uStereoMode"), m_stereoMode);
     glUniform1i(glGetUniformLocation(m_program, "uSwapEyes"), m_swapEyes);

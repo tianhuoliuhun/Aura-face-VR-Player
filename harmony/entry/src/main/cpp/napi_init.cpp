@@ -94,6 +94,39 @@ napi_value GetVideoSurfaceId(napi_env env, napi_callback_info) {
     return out;
 }
 
+napi_value SetPanoramaRgba(napi_env env, napi_callback_info info) {
+    size_t argc = 3;
+    napi_value args[3]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc >= 3) {
+        void* data = nullptr;
+        size_t byteLen = 0;
+        bool isTyped = false;
+        napi_is_typedarray(env, args[0], &isTyped);
+        if (isTyped) {
+            napi_typedarray_type t;
+            size_t len = 0, off = 0;
+            napi_value buf = nullptr;
+            napi_get_typedarray_info(env, args[0], &t, &len, &data, &buf, &off);
+            byteLen = len;
+        } else {
+            napi_get_arraybuffer_info(env, args[0], &data, &byteLen);
+        }
+        int32_t w = 0, h = 0;
+        napi_get_value_int32(env, args[1], &w);
+        napi_get_value_int32(env, args[2], &h);
+        if (data && w > 0 && h > 0 && byteLen >= static_cast<size_t>(w) * static_cast<size_t>(h) * 4) {
+            VrRenderer::Instance().SetPanoramaRgba(static_cast<const uint8_t*>(data), w, h);
+        }
+    }
+    return nullptr;
+}
+
+napi_value ClearPanorama(napi_env, napi_callback_info) {
+    VrRenderer::Instance().ClearPanorama();
+    return nullptr;
+}
+
 napi_value RenderFrame(napi_env, napi_callback_info) {
     VrRenderer::Instance().RenderFrame();
     return nullptr;
@@ -118,6 +151,8 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "pan", nullptr, Pan, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "resetView", nullptr, ResetView, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "getVideoSurfaceId", nullptr, GetVideoSurfaceId, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "setPanoramaRgba", nullptr, SetPanoramaRgba, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "clearPanorama", nullptr, ClearPanorama, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "renderFrame", nullptr, RenderFrame, nullptr, nullptr, nullptr, napi_default, nullptr },
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

@@ -1,6 +1,7 @@
 import { media } from '@kit.MediaKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
+import { image } from '@kit.ImageKit';
 import vrRender from 'libvr_render.so';
 import tinyAsr from 'libtinyasr_napi.so';
 import {
@@ -278,6 +279,71 @@ struct Index {
     }, 3200);
   }
 
+  private async openDefaultPanorama(): Promise<void> {
+    await this.releasePlayer();
+    this.sourceTitle = '3D 环绕默认全景';
+    this.projectionMode = 'VR360';
+    this.stereoMode = 'MONO';
+    this.fov = 95;
+    this.hasMedia = true;
+    this.isPlaying = false;
+    this.syncVrParams();
+    this.wakeChrome();
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const rm = ctx.resourceManager;
+      const files: string[] = ['demo/portrait_primary.webp', 'demo/portrait_warm.webp', 'demo/portrait_golden.webp'];
+      const panelW = 340;
+      const panelH = 340;
+      const panoW = panelW * 3; // 1020
+      const panoH = 510;        // 2:1 equirectangular
+      const panoBuf = new Uint8Array(panoW * panoH * 4);
+
+      // Subtle dark studio gradient background (zenith/nadir fade)
+      for (let y = 0; y < panoH; y++) {
+        const t = Math.abs(y / (panoH - 1) - 0.5) * 2.0;
+        const r = Math.floor(18 + (1 - t) * 22);
+        const g = Math.floor(22 + (1 - t) * 26);
+        const b = Math.floor(32 + (1 - t) * 34);
+        const rowOff = y * panoW * 4;
+        for (let x = 0; x < panoW; x++) {
+          const i = rowOff + x * 4;
+          panoBuf[i] = r;
+          panoBuf[i + 1] = g;
+          panoBuf[i + 2] = b;
+          panoBuf[i + 3] = 255;
+        }
+      }
+
+      const yStart = Math.floor((panoH - panelH) / 2);
+      for (let idx = 0; idx < files.length; idx++) {
+        const raw = await rm.getRawFileContent(files[idx]);
+        const src = image.createImageSource(raw.buffer as ArrayBuffer);
+        const pm = await src.createPixelMap({
+          desiredSize: { width: panelW, height: panelH },
+          desiredPixelFormat: image.PixelMapFormat.RGBA_8888
+        });
+        const panelBuf = new ArrayBuffer(panelW * panelH * 4);
+        await pm.readPixelsToBuffer(panelBuf);
+        const panelU8 = new Uint8Array(panelBuf);
+        const xOff = idx * panelW;
+        for (let y = 0; y < panelH; y++) {
+          const dstRow = ((yStart + y) * panoW + xOff) * 4;
+          const srcRow = y * panelW * 4;
+          panoBuf.set(panelU8.subarray(srcRow, srcRow + panelW * 4), dstRow);
+        }
+        await pm.release();
+        await src.release();
+      }
+
+      vrRender.setPanoramaRgba(panoBuf, panoW, panoH);
+      vrRender.setView(0, 0, this.fov);
+      this.showToast('已加载 3D 环绕全景（拖动环视 / 双指缩放）');
+    } catch (e) {
+      this.showToast(`加载全景图失败：${JSON.stringify(e)}`);
+    }
+  }
+
   private async releasePlayer(): Promise<void> {
     if (this.avPlayer) {
       try {
@@ -307,6 +373,11 @@ struct Index {
     const clean = url.trim();
     if (clean.length === 0) {
       return;
+    }
+    try {
+      vrRender.clearPanorama();
+    } catch {
+      // Ignore
     }
     const title = titleHint && titleHint.trim().length > 0 ? titleHint.trim() : extractTitleFromUrl(clean);
     const detected = autoDetectVrFromName(`${title} ${clean}`);
@@ -546,6 +617,15 @@ struct Index {
                 .borderRadius(10)
                 .onClick(() => this.openBrowser())
             }
+            Button('3D 环绕默认全景演示')
+              .width('100%')
+              .height(36)
+              .fontSize(12)
+              .fontColor(ACCENT_COLOR)
+              .backgroundColor('rgba(92,224,230,0.14)')
+              .border({ width: 1, color: 'rgba(92,224,230,0.35)' })
+              .borderRadius(10)
+              .onClick(() => this.openDefaultPanorama())
 
             if (this.recentItems.length > 0) {
               Column({ space: 6 }) {
