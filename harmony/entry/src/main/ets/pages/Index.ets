@@ -151,7 +151,8 @@ struct Index {
       return;
     }
     try {
-      tinyAsr.startAudioAsr(this.currentMediaUri, this.modelMgr.modelsDir, this.asrPack, true);
+      const asrUri = this.openFile ? `fd://${this.openFile.fd}` : this.currentMediaUri;
+      tinyAsr.startAudioAsr(asrUri, this.modelMgr.modelsDir, this.asrPack, true);
       this.asrStatus = tinyAsr.getAsrStatus();
     } catch {
       this.asrStatus = '启动识别失败';
@@ -584,6 +585,15 @@ struct Index {
             this.syncVrParams();
           })
 
+        // Solid black cinema backdrop when playing 2D video (hides VR GL XComponent behind letterbox bars)
+        if (this.hasMedia && this.projectionMode === '2D') {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor('#000000')
+            .hitTestBehavior(HitTestMode.None)
+        }
+
         // Native 2D direct XComponent Surface (fit-center aspect ratio, 100% hardware YUV color & orientation)
         XComponent({
           id: 'directSurface',
@@ -863,11 +873,12 @@ struct Index {
                 .fontColor('#E8EFF7')
               Blank()
               Button('✕')
-                .width(28)
-                .height(28)
-                .fontSize(12)
-                .fontColor('#C7D2E0')
-                .backgroundColor('rgba(255,255,255,0.08)')
+                .width(32)
+                .height(32)
+                .padding(0)
+                .fontSize(14)
+                .fontColor('#E8EFF7')
+                .backgroundColor('rgba(255,255,255,0.12)')
                 .onClick(() => { this.drawerOpen = false; })
             }.width('100%')
 
@@ -1045,21 +1056,23 @@ struct Index {
               Text(`字幕样式（字号 ${this.subFontSize}）`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 Button('A-')
-                  .width(40)
-                  .height(26)
-                  .fontSize(10)
-                  .fontColor('#DCE4EF')
-                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .width(46)
+                  .height(30)
+                  .padding(0)
+                  .fontSize(12)
+                  .fontColor('#E8EFF7')
+                  .backgroundColor('rgba(255,255,255,0.12)')
                   .onClick(() => {
                     this.subFontSize = Math.max(12, this.subFontSize - 2);
                     this.savePref('subFontSize', this.subFontSize);
                   })
                 Button('A+')
-                  .width(40)
-                  .height(26)
-                  .fontSize(10)
-                  .fontColor('#DCE4EF')
-                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .width(46)
+                  .height(30)
+                  .padding(0)
+                  .fontSize(12)
+                  .fontColor('#E8EFF7')
+                  .backgroundColor('rgba(255,255,255,0.12)')
                   .onClick(() => {
                     this.subFontSize = Math.min(32, this.subFontSize + 2);
                     this.savePref('subFontSize', this.subFontSize);

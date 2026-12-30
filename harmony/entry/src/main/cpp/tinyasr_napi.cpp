@@ -166,6 +166,17 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
     int fd = -1;
     if (uri.rfind("http://", 0) == 0 || uri.rfind("https://", 0) == 0) {
         source = OH_AVSource_CreateWithURI(const_cast<char*>(uri.c_str()));
+    } else if (uri.rfind("fd://", 0) == 0) {
+        const int srcFd = std::atoi(uri.c_str() + 5);
+        if (srcFd >= 0) {
+            // dup() so OH_AVSource / close(fd) never invalidates AVPlayer's open descriptor
+            fd = dup(srcFd);
+            if (fd >= 0) {
+                const off_t sz = lseek(fd, 0, SEEK_END);
+                lseek(fd, 0, SEEK_SET);
+                if (sz > 0) source = OH_AVSource_CreateWithFD(fd, 0, sz);
+            }
+        }
     } else {
         std::string path = uri;
         if (path.rfind("file://", 0) == 0) path = path.substr(7);
