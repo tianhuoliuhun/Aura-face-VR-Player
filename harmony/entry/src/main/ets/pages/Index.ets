@@ -21,7 +21,7 @@ import {
 } from '../model/PlayerModels';
 import { SubtitleTranslator, TranslateEngine } from '../services/SubtitleTranslator';
 import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
-import { SubtitleCue, findCueAt, parseExternalSubtitle } from '../services/ExternalSubtitle';
+import { SubtitleCue, findCueAt, findUpcomingCues, parseExternalSubtitle } from '../services/ExternalSubtitle';
 import { BrowserPageView } from './BrowserPage';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
@@ -62,6 +62,9 @@ struct Index {
   @State subBold: boolean = false;
   @State hideSubPunctuation: boolean = true;
   @State translateEngine: TranslateEngine = 'bilibili';
+  @State openaiEndpoint: string = '';
+  @State openaiModel: string = 'gpt-4o-mini';
+  @State openaiApiKey: string = '';
   @State tinyAsrVersion: number = 0;
   @State asrPack: string = 'zh';
   @State asrStatus: string = '空闲';
@@ -116,10 +119,16 @@ struct Index {
             this.subDisplayMode = dm as SubtitleDisplayMode;
           }
           const eng = p.getSync('translateEngine', 'bilibili') as string;
-          if (eng === 'bilibili' || eng === 'bing' || eng === 'mymemory') {
+          if (eng === 'bilibili' || eng === 'bing' || eng === 'mymemory' || eng === 'openai') {
             this.translateEngine = eng as TranslateEngine;
             this.translator.engine = this.translateEngine;
           }
+          this.openaiEndpoint = p.getSync('openaiEndpoint', '') as string;
+          this.openaiModel = p.getSync('openaiModel', 'gpt-4o-mini') as string;
+          this.openaiApiKey = p.getSync('openaiApiKey', '') as string;
+          this.translator.openaiEndpoint = this.openaiEndpoint;
+          this.translator.openaiModel = this.openaiModel;
+          this.translator.openaiApiKey = this.openaiApiKey;
           this.hideSubPunctuation = p.getSync('hideSubPunctuation', true) as boolean;
           const sc = p.getSync('subTextColor', '#FFFFFF') as string;
           if (sc.startsWith('#')) { this.subTextColor = sc; }
@@ -354,6 +363,10 @@ struct Index {
     }
   }
 
+  private isLandscape(): boolean {
+    return this.stageW > 0 && this.stageH > 0 && this.stageW > this.stageH;
+  }
+
   private syncExtSubFrame(): void {
     if (this.extCues.length === 0) {
       return;
@@ -361,7 +374,18 @@ struct Index {
     const text = findCueAt(this.extCues, this.positionMs);
     if (text !== this.currentSubtitle) {
       this.currentSubtitle = text;
-      this.currentTranslation = '';
+      if (text.length > 0 && this.subDisplayMode !== 'original') {
+        this.translator.translate(text).then((t) => {
+          if (this.currentSubtitle === text && t !== text) {
+            this.currentTranslation = t;
+          }
+        }).catch(() => {});
+        // Prefetch upcoming cues to eliminate translation latency
+        const upcoming = findUpcomingCues(this.extCues, this.positionMs + 500, 3);
+        this.translator.prefetch(upcoming);
+      } else {
+        this.currentTranslation = '';
+      }
     }
   }
 
@@ -1035,7 +1059,7 @@ struct Index {
               .onClick(() => { this.drawerOpen = !this.drawerOpen; })
           }
           .width('100%')
-          .padding({ left: 16, right: 16, top: 42, bottom: 26 })
+          .padding({ left: 16, right: 16, top: this.isLandscape() ? 14 : 42, bottom: this.isLandscape() ? 14 : 26 })
           .linearGradient({
             direction: GradientDirection.Bottom,
             colors: [['rgba(20, 20, 26, 0.85)', 0.0], ['rgba(20, 20, 26, 0.35)', 0.7], ['rgba(20, 20, 26, 0.0)', 1.0]]
@@ -1145,7 +1169,7 @@ struct Index {
                 this.wakeChrome();
               })
           }
-          .position({ x: '100%', y: '42%' })
+          .position({ x: '100%', y: this.isLandscape() ? '20%' : '42%' })
           .translate({ x: -60 })
         }
 
@@ -1380,10 +1404,11 @@ struct Index {
                 .onClick(() => { this.aiSubEnabled = !this.aiSubEnabled; })
               Text('翻译引擎').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
-                ForEach(['bilibili', 'bing', 'mymemory'], (eng: string) => {
-                  Button(eng === 'bilibili' ? 'B站' : (eng === 'bing' ? 'Bing' : 'MyMem'))
+                ForEach(['bilibili', 'bing', 'mymemory', 'openai'], (eng: string) => {
+                  Button(eng === 'bilibili' ? 'B站' : (eng === 'bing' ? 'Bing' : (eng === 'mymemory' ? 'MyMem' : 'API')))
                     .layoutWeight(1)
                     .height(26)
+                    .padding(0)
                     .fontSize(10)
                     .fontColor(this.translateEngine === eng ? '#081016' : '#DCE4EF')
                     .backgroundColor(this.translateEngine === eng ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
@@ -1395,6 +1420,49 @@ struct Index {
                     })
                 })
               }.width('100%')
+              if (this.translateEngine === 'openai') {
+                TextInput({ text: this.openaiEndpoint, placeholder: 'OpenAI 兼容接口（如 https://api.openai.com/v1）' })
+                  .height(30)
+                  .fontSize(10)
+                  .fontColor('#E8EFF7')
+                  .placeholderColor('#708098')
+                  .backgroundColor('#151C28')
+                  .borderRadius(6)
+                  .onChange((v) => {
+                    this.openaiEndpoint = v;
+                    this.translator.openaiEndpoint = v;
+                    this.savePref('openaiEndpoint', v);
+                  })
+                Row({ space: 4 }) {
+                  TextInput({ text: this.openaiModel, placeholder: '模型名' })
+                    .layoutWeight(1)
+                    .height(30)
+                    .fontSize(10)
+                    .fontColor('#E8EFF7')
+                    .placeholderColor('#708098')
+                    .backgroundColor('#151C28')
+                    .borderRadius(6)
+                    .onChange((v) => {
+                      this.openaiModel = v;
+                      this.translator.openaiModel = v;
+                      this.savePref('openaiModel', v);
+                    })
+                  TextInput({ text: this.openaiApiKey, placeholder: 'API Key' })
+                    .layoutWeight(1)
+                    .height(30)
+                    .fontSize(10)
+                    .type(InputType.Password)
+                    .fontColor('#E8EFF7')
+                    .placeholderColor('#708098')
+                    .backgroundColor('#151C28')
+                    .borderRadius(6)
+                    .onChange((v) => {
+                      this.openaiApiKey = v;
+                      this.translator.openaiApiKey = v;
+                      this.savePref('openaiApiKey', v);
+                    })
+                }.width('100%')
+              }
               Text(`字幕样式（字号 ${this.subFontSize}）`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 Button('A-')
@@ -1622,7 +1690,7 @@ struct Index {
               .width('100%')
             }
             .scrollBar(BarState.Auto)
-            .constraintSize({ maxHeight: '52%' })
+            .constraintSize({ maxHeight: this.isLandscape() ? '66%' : '52%' })
           }
           .width(296)
           .padding(16)
@@ -1630,7 +1698,7 @@ struct Index {
           .shadow(ShadowStyle.OUTER_FLOATING_SM)
           .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(16)
-          .position({ x: '100%', y: 88 })
+          .position({ x: '100%', y: this.isLandscape() ? 58 : 88 })
           .translate({ x: -312 })
         }
 
@@ -1760,14 +1828,14 @@ struct Index {
               }
             }.width('100%').alignItems(VerticalAlign.Center)
           }
-          .width('94%')
-          .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+          .width(this.isLandscape() ? '74%' : '94%')
+          .padding({ left: 16, right: 16, top: this.isLandscape() ? 10 : 14, bottom: this.isLandscape() ? 10 : 14 })
           .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
           .shadow(ShadowStyle.OUTER_FLOATING_SM)
           .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(24)
-          .position({ x: '3%', y: '100%' })
-          .translate({ y: -158 })
+          .position({ x: this.isLandscape() ? '13%' : '3%', y: '100%' })
+          .translate({ y: this.isLandscape() ? -124 : -158 })
         }
         if (this.disclaimerOpen) {
           Column({ space: 10 }) {

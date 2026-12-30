@@ -1,6 +1,6 @@
 import { http } from '@kit.NetworkKit';
 
-export type TranslateEngine = 'bilibili' | 'bing' | 'mymemory';
+export type TranslateEngine = 'bilibili' | 'bing' | 'mymemory' | 'openai';
 
 interface BingToken {
   ig: string;
@@ -10,15 +10,44 @@ interface BingToken {
   expireAt: number;
 }
 
+interface ChatMessage {
+  role: string;
+  content: string;
+}
+
+interface ChatRequest {
+  model: string;
+  temperature: number;
+  messages: ChatMessage[];
+}
+
 export class SubtitleTranslator {
   engine: TranslateEngine = 'bilibili';
   targetLang: string = 'zh-CN';
+  openaiEndpoint: string = '';
+  openaiModel: string = 'gpt-4o-mini';
+  openaiApiKey: string = '';
   private cache: Map<string, string> = new Map();
+  private inflight: Map<string, Promise<string>> = new Map();
   private bingToken?: BingToken;
   private bingTokenInflight?: Promise<BingToken | undefined>;
 
   clearCache(): void {
     this.cache.clear();
+  }
+
+  prefetch(texts: string[]): void {
+    const limit = Math.min(texts.length, 4);
+    for (let i = 0; i < limit; i++) {
+      const t = texts[i].trim();
+      if (t.length === 0) {
+        continue;
+      }
+      const key = `${this.engine}:${this.targetLang}:${t}`;
+      if (!this.cache.has(key) && !this.inflight.has(key)) {
+        this.translate(t).catch(() => {});
+      }
+    }
   }
 
   async translate(text: string): Promise<string> {
@@ -31,13 +60,28 @@ export class SubtitleTranslator {
     if (hit !== undefined) {
       return hit;
     }
+    const existing = this.inflight.get(key);
+    if (existing) {
+      return await existing;
+    }
+    const job = this.doTranslate(trimmed, key);
+    this.inflight.set(key, job);
+    try {
+      return await job;
+    } finally {
+      this.inflight.delete(key);
+    }
+  }
 
+  private async doTranslate(trimmed: string, key: string): Promise<string> {
     let result = '';
     try {
       if (this.engine === 'bilibili') {
         result = await this.translateBilibili(trimmed);
       } else if (this.engine === 'bing') {
         result = await this.translateBing(trimmed);
+      } else if (this.engine === 'openai') {
+        result = await this.translateOpenAi(trimmed);
       } else {
         result = await this.translateMyMemory(trimmed);
       }
@@ -45,7 +89,7 @@ export class SubtitleTranslator {
       result = '';
     }
 
-    if (result.length === 0 && this.engine !== 'mymemory') {
+    if (result.length === 0 && this.engine !== 'mymemory' && this.engine !== 'openai') {
       try {
         result = await this.translateMyMemory(trimmed);
       } catch {
@@ -57,6 +101,57 @@ export class SubtitleTranslator {
       this.cache.set(key, result);
     }
     return result;
+  }
+
+  private async translateOpenAi(text: string): Promise<string> {
+    const base = this.openaiEndpoint.trim();
+    const apiKey = this.openaiApiKey.trim();
+    if (base.length === 0 || apiKey.length === 0) {
+      return '';
+    }
+    const endpoint = base.endsWith('/chat/completions')
+      ? base
+      : `${base.replace(/\/+$/, '')}/chat/completions`;
+    const model = this.openaiModel.trim().length > 0 ? this.openaiModel.trim() : 'gpt-4o-mini';
+    const req = http.createHttp();
+    try {
+      const payload: ChatRequest = {
+        model: model,
+        temperature: 0.2,
+        messages: [
+          {
+            role: 'system',
+            content: `Translate the subtitle cleanly into ${this.targetLang}. Output only the translation.`
+          },
+          { role: 'user', content: text }
+        ]
+      };
+      const resp = await req.request(endpoint, {
+        method: http.RequestMethod.POST,
+        header: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`
+        },
+        extraData: JSON.stringify(payload),
+        readTimeout: 12000,
+        connectTimeout: 6000
+      });
+      if (resp.responseCode === 200 && typeof resp.result === 'string') {
+        const obj = JSON.parse(resp.result) as Record<string, Object>;
+        const choices = obj['choices'] as Array<Record<string, Object>> | undefined;
+        if (choices && choices.length > 0) {
+          const msg = choices[0]['message'] as Record<string, Object> | undefined;
+          if (msg && typeof msg['content'] === 'string') {
+            return (msg['content'] as string).trim();
+          }
+        }
+      }
+      return '';
+    } catch {
+      return '';
+    } finally {
+      req.destroy();
+    }
   }
 
   private async translateBilibili(text: string): Promise<string> {

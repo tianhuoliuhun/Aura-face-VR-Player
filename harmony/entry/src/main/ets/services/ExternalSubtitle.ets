@@ -126,3 +126,16 @@ export function findCueAt(cues: SubtitleCue[], posMs: number): string {
   }
   return '';
 }
+
+export function findUpcomingCues(cues: SubtitleCue[], posMs: number, count: number = 3): string[] {
+  const out: string[] = [];
+  if (cues.length === 0 || count <= 0) {
+    return out;
+  }
+  for (let i = 0; i < cues.length && out.length < count; i++) {
+    if (cues[i].startMs >= posMs && cues[i].startMs <= posMs + 25000) {
+      out.push(cues[i].text);
+    }
+  }
+  return out;
+}
