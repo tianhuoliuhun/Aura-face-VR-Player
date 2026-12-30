@@ -1,6 +1,6 @@
 import { media } from '@kit.MediaKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
-import { picker } from '@kit.CoreFileKit';
+import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import vrRender from 'libvr_render.so';
 import tinyAsr from 'libtinyasr_napi.so';
 import {
@@ -31,6 +31,7 @@ struct Index {
   private xComponentController: XComponentController = new XComponentController();
   private surfaceId: string = '';
   private avPlayer?: media.AVPlayer;
+  private openFile?: fs.File;
   private translator: SubtitleTranslator = new SubtitleTranslator();
   private hideTimer: number = -1;
 
@@ -286,6 +287,14 @@ struct Index {
       }
       this.avPlayer = undefined;
     }
+    if (this.openFile) {
+      try {
+        fs.closeSync(this.openFile);
+      } catch {
+        // Ignore close error
+      }
+      this.openFile = undefined;
+    }
   }
 
   private async openMediaUrl(
@@ -377,8 +386,13 @@ struct Index {
       if (Object.keys(headers).length > 0 && clean.startsWith('http')
         && canIUse('SystemCapability.Multimedia.Media.Core')) {
         player.setMediaSource(media.createMediaSourceWithUrl(clean, headers));
-      } else {
+      } else if (clean.startsWith('http://') || clean.startsWith('https://') || clean.startsWith('fd://')) {
         player.url = clean;
+      } else {
+        // HarmonyOS AVPlayer requires fd://<fd> for file:// URIs returned by PhotoViewPicker / DocumentViewPicker
+        const f = fs.openSync(clean, fs.OpenMode.READ_ONLY);
+        this.openFile = f;
+        player.url = `fd://${f.fd}`;
       }
       this.showToast(`已打开：${title} (${this.projectionMode} · ${this.stereoMode})`);
     } catch (e) {
@@ -1002,7 +1016,7 @@ struct Index {
           .backgroundColor(GLASS_BG)
           .border({ width: 1, color: GLASS_BORDER })
           .borderRadius(16)
-          .position({ y: '100%' })
+          .position({ x: '4%', y: '100%' })
           .translate({ y: -116 })
         }
         if (this.disclaimerOpen) {
