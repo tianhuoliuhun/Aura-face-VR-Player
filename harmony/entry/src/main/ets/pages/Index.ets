@@ -55,6 +55,11 @@ struct Index {
   @State fov: number = 90;
   @State aiSubEnabled: boolean = false;
   @State subFontSize: number = 18;
+  @State subTextColor: string = '#FFFFFF';
+  @State subTransColor: string = ACCENT_COLOR;
+  @State subBgAlpha: number = 0.58;
+  @State subTopPct: number = 70;
+  @State subBold: boolean = false;
   @State hideSubPunctuation: boolean = true;
   @State translateEngine: TranslateEngine = 'bilibili';
   @State tinyAsrVersion: number = 0;
@@ -116,6 +121,15 @@ struct Index {
             this.translator.engine = this.translateEngine;
           }
           this.hideSubPunctuation = p.getSync('hideSubPunctuation', true) as boolean;
+          const sc = p.getSync('subTextColor', '#FFFFFF') as string;
+          if (sc.startsWith('#')) { this.subTextColor = sc; }
+          const tc = p.getSync('subTransColor', ACCENT_COLOR) as string;
+          if (tc.startsWith('#')) { this.subTransColor = tc; }
+          const ba = p.getSync('subBgAlpha', 0.58) as number;
+          if (ba >= 0 && ba <= 1) { this.subBgAlpha = ba; }
+          const tp = p.getSync('subTopPct', 70) as number;
+          if (tp >= 40 && tp <= 84) { this.subTopPct = tp; }
+          this.subBold = p.getSync('subBold', false) as boolean;
         }).catch(() => {});
       }
     } catch {
@@ -1155,21 +1169,25 @@ struct Index {
             if (this.subDisplayMode !== 'translated' && this.currentSubtitle.length > 0) {
               Text(this.formatDisplaySubtitle(this.currentSubtitle))
                 .fontSize(this.subFontSize)
-                .fontColor('#FFFFFF')
+                .fontWeight(this.subBold ? FontWeight.Bold : FontWeight.Normal)
+                .fontColor(this.subTextColor)
+                .textShadow(this.subBgAlpha <= 0.1 ? { radius: 4, color: '#CC000000', offsetX: 0, offsetY: 1 } : { radius: 0, color: '#00000000' })
                 .textAlign(TextAlign.Center)
             }
             if (this.subDisplayMode !== 'original' && this.currentTranslation.length > 0) {
               Text(this.formatDisplaySubtitle(this.currentTranslation))
                 .fontSize(Math.max(12, this.subFontSize - 2))
-                .fontColor(ACCENT_COLOR)
+                .fontWeight(this.subBold ? FontWeight.Bold : FontWeight.Normal)
+                .fontColor(this.subTransColor)
+                .textShadow(this.subBgAlpha <= 0.1 ? { radius: 4, color: '#CC000000', offsetX: 0, offsetY: 1 } : { radius: 0, color: '#00000000' })
                 .textAlign(TextAlign.Center)
             }
           }
           .width('88%')
           .padding({ left: 14, right: 14, top: 8, bottom: 8 })
-          .backgroundColor('rgba(0,0,0,0.58)')
+          .backgroundColor(`rgba(0,0,0,${this.subBgAlpha})`)
           .borderRadius(8)
-          .position({ x: '6%', y: '70%' })
+          .position({ x: '6%', y: `${this.subTopPct}%` })
         }
 
         // Right Glass Inspector Drawer
@@ -1414,15 +1432,118 @@ struct Index {
                     this.savePref('subDisplayMode', this.subDisplayMode);
                   })
               }.width('100%')
-              Button(this.hideSubPunctuation ? '隐藏标点：开 ✓' : '隐藏标点：关')
+              Row({ space: 6 }) {
+                Button(this.hideSubPunctuation ? '隐藏标点：开 ✓' : '隐藏标点：关')
+                  .layoutWeight(1)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(11)
+                  .fontColor(this.hideSubPunctuation ? '#081016' : '#DCE4EF')
+                  .backgroundColor(this.hideSubPunctuation ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.hideSubPunctuation = !this.hideSubPunctuation;
+                    this.savePref('hideSubPunctuation', this.hideSubPunctuation);
+                  })
+                Button(this.subBold ? '粗体：开' : '粗体：关')
+                  .width(82)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(11)
+                  .fontColor(this.subBold ? '#2A1E46' : '#DCE4EF')
+                  .backgroundColor(this.subBold ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.subBold = !this.subBold;
+                    this.savePref('subBold', this.subBold);
+                  })
+              }.width('100%')
+              Text('原文字色').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 6 }) {
+                ForEach(['#FFFFFF', '#FFE082', '#80DEEA', '#D0BCFF'], (c: string) => {
+                  Button(this.subTextColor === c ? '✓' : '')
+                    .layoutWeight(1)
+                    .height(24)
+                    .padding(0)
+                    .fontSize(11)
+                    .fontColor('#1A1625')
+                    .backgroundColor(c)
+                    .border({ width: this.subTextColor === c ? 2 : 0.5, color: this.subTextColor === c ? ACCENT_COLOR : 'rgba(255,255,255,0.25)' })
+                    .onClick(() => {
+                      this.subTextColor = c;
+                      this.savePref('subTextColor', c);
+                    })
+                })
+              }.width('100%')
+              Text('译文字色').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 6 }) {
+                ForEach(['#D0BCFF', '#FFE082', '#80DEEA', '#FFFFFF'], (c: string) => {
+                  Button(this.subTransColor === c ? '✓' : '')
+                    .layoutWeight(1)
+                    .height(24)
+                    .padding(0)
+                    .fontSize(11)
+                    .fontColor('#1A1625')
+                    .backgroundColor(c)
+                    .border({ width: this.subTransColor === c ? 2 : 0.5, color: this.subTransColor === c ? '#FFFFFF' : 'rgba(255,255,255,0.25)' })
+                    .onClick(() => {
+                      this.subTransColor = c;
+                      this.savePref('subTransColor', c);
+                    })
+                })
+              }.width('100%')
+              Text('背景透明度').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 4 }) {
+                ForEach([0, 0.35, 0.58, 0.82], (a: number) => {
+                  Button(a === 0 ? '无' : `${Math.round(a * 100)}%`)
+                    .layoutWeight(1)
+                    .height(26)
+                    .padding(0)
+                    .fontSize(10)
+                    .fontColor(Math.abs(this.subBgAlpha - a) < 0.05 ? '#2A1E46' : '#DCE4EF')
+                    .backgroundColor(Math.abs(this.subBgAlpha - a) < 0.05 ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                    .onClick(() => {
+                      this.subBgAlpha = a;
+                      this.savePref('subBgAlpha', a);
+                    })
+                })
+              }.width('100%')
+              Text('垂直位置').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 4 }) {
+                ForEach([80, 70, 60, 50], (pct: number) => {
+                  Button(pct === 80 ? '贴底' : (pct === 70 ? '适中' : (pct === 60 ? '偏高' : '居中')))
+                    .layoutWeight(1)
+                    .height(26)
+                    .padding(0)
+                    .fontSize(10)
+                    .fontColor(this.subTopPct === pct ? '#2A1E46' : '#DCE4EF')
+                    .backgroundColor(this.subTopPct === pct ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                    .onClick(() => {
+                      this.subTopPct = pct;
+                      this.savePref('subTopPct', pct);
+                    })
+                })
+              }.width('100%')
+              Button('恢复默认字幕样式')
                 .width('100%')
-                .height(28)
-                .fontSize(11)
-                .fontColor(this.hideSubPunctuation ? '#081016' : '#DCE4EF')
-                .backgroundColor(this.hideSubPunctuation ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                .height(26)
+                .fontSize(10)
+                .fontColor('#B4C0D0')
+                .backgroundColor('rgba(255,255,255,0.06)')
                 .onClick(() => {
-                  this.hideSubPunctuation = !this.hideSubPunctuation;
-                  this.savePref('hideSubPunctuation', this.hideSubPunctuation);
+                  this.subFontSize = 18;
+                  this.subTextColor = '#FFFFFF';
+                  this.subTransColor = ACCENT_COLOR;
+                  this.subBgAlpha = 0.58;
+                  this.subTopPct = 70;
+                  this.subBold = false;
+                  this.hideSubPunctuation = true;
+                  this.savePref('subFontSize', 18);
+                  this.savePref('subTextColor', '#FFFFFF');
+                  this.savePref('subTransColor', ACCENT_COLOR);
+                  this.savePref('subBgAlpha', 0.58);
+                  this.savePref('subTopPct', 70);
+                  this.savePref('subBold', false);
+                  this.savePref('hideSubPunctuation', true);
+                  this.showToast('已恢复默认字幕样式');
                 })
               Row({ space: 6 }) {
                 Button(this.extSubCueCount > 0 ? `外挂字幕 (${this.extSubCueCount}条)` : '加载外挂字幕 (.srt/.vtt/.ass)')
