@@ -30,7 +30,9 @@ import { preferences } from '@kit.ArkData';
 struct Index {
   private pathStack: NavPathStack = new NavPathStack();
   private xComponentController: XComponentController = new XComponentController();
+  private directXComponentController: XComponentController = new XComponentController();
   private surfaceId: string = '';
+  private directSurfaceId: string = '';
   private avPlayer?: media.AVPlayer;
   private openFile?: fs.File;
   private translator: SubtitleTranslator = new SubtitleTranslator();
@@ -200,6 +202,21 @@ struct Index {
     return 0;
   }
 
+  private getActiveVideoSurfaceId(): string {
+    if (this.projectionMode === '2D' && this.directSurfaceId.length > 0) {
+      return this.directSurfaceId;
+    }
+    try {
+      const vrId = vrRender.getVideoSurfaceId();
+      if (vrId.length > 0) {
+        return vrId;
+      }
+    } catch {
+      // Fallback
+    }
+    return this.directSurfaceId.length > 0 ? this.directSurfaceId : this.surfaceId;
+  }
+
   private syncVrParams(): void {
     try {
       vrRender.setProjectionMode(this.projModeToInt(this.projectionMode));
@@ -207,6 +224,16 @@ struct Index {
       vrRender.setSwapEyes(this.swapEyes);
     } catch {
       // Ignore if native library not loaded in preview
+    }
+    if (this.avPlayer && this.hasMedia) {
+      try {
+        const sid = this.getActiveVideoSurfaceId();
+        if (sid.length > 0) {
+          this.avPlayer.surfaceId = sid;
+        }
+      } catch {
+        // Ignore
+      }
     }
   }
 
@@ -410,15 +437,7 @@ struct Index {
       this.avPlayer = player;
       player.on('stateChange', async (state: string) => {
         if (state === 'initialized') {
-          let targetSurface = '';
-          try {
-            targetSurface = vrRender.getVideoSurfaceId();
-          } catch {
-            targetSurface = '';
-          }
-          if (targetSurface.length === 0) {
-            targetSurface = this.surfaceId;
-          }
+          const targetSurface = this.getActiveVideoSurfaceId();
           if (targetSurface.length > 0) {
             player.surfaceId = targetSurface;
           }
@@ -521,7 +540,7 @@ struct Index {
   build() {
     Navigation(this.pathStack) {
       Stack({ alignContent: Alignment.Center }) {
-        // Keep XComponent visible behind the home card so EGL + OH_NativeImage initialize immediately
+        // VR OpenGL ES 3.0 XComponent Surface (always mounted behind home card so EGL + OH_NativeImage stay ready)
         XComponent({
           id: 'vrSurface',
           type: XComponentType.SURFACE,
@@ -530,10 +549,31 @@ struct Index {
         })
           .width('100%')
           .height('100%')
+          .opacity((!this.hasMedia || this.projectionMode !== '2D') ? 1 : 0)
           .onLoad(() => {
             this.surfaceId = this.xComponentController.getXComponentSurfaceId();
             this.syncVrParams();
           })
+
+        // Native 2D direct XComponent Surface (zero shader overhead, 100% hardware YUV color & orientation)
+        XComponent({
+          id: 'directSurface',
+          type: XComponentType.SURFACE,
+          controller: this.directXComponentController
+        })
+          .width('100%')
+          .height('100%')
+          .opacity((this.hasMedia && this.projectionMode === '2D') ? 1 : 0)
+          .hitTestBehavior(HitTestMode.None)
+          .onLoad(() => {
+            this.directSurfaceId = this.directXComponentController.getXComponentSurfaceId();
+          })
+
+        // Transparent Gesture Overlay (Pan + Pinch for VR, tap to wake chrome)
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor('#00000000')
           .gesture(
             GestureGroup(GestureMode.Parallel,
               PanGesture()

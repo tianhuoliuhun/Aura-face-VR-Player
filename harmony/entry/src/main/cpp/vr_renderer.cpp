@@ -119,7 +119,7 @@ void main() {
     }
 
     if (uHasFrame == 1) {
-        vec2 vuv = (uTexMatrix * vec4(uv.x, uv.y, 0.0, 1.0)).xy;
+        vec2 vuv = vec2(uv.x, 1.0 - uv.y);
         gl_FragColor = texture2D(uTex, vuv);
     } else if (uHasPano == 1) {
         gl_FragColor = texture2D(uPanoTex, vec2(uv.x, 1.0 - uv.y));
@@ -421,13 +421,16 @@ void VrRenderer::DrawLocked() {
     }
     float texMatrix[16] = {
         1, 0, 0, 0,
-        0, -1, 0, 0,
+        0, 1, 0, 0,
         0, 0, 1, 0,
-        0, 1, 0, 1
+        0, 0, 0, 1
     };
     if (m_nativeImage && m_hasVideoFrame) {
-        OH_NativeImage_UpdateSurfaceImage(m_nativeImage);
-        OH_NativeImage_GetTransformMatrix(m_nativeImage, texMatrix);
+        const int32_t rc = OH_NativeImage_UpdateSurfaceImage(m_nativeImage);
+        if (rc != 0) {
+            OH_LOG_ERROR(LOG_APP, "OH_NativeImage_UpdateSurfaceImage rc=%{public}d", rc);
+        }
+        OH_NativeImage_GetTransformMatrixV2(m_nativeImage, texMatrix);
     }
     if (m_panoDirty && m_panoTex && !m_pendingPanoRgba.empty() && m_pendingPanoW > 0 && m_pendingPanoH > 0) {
         glBindTexture(GL_TEXTURE_2D, m_panoTex);
