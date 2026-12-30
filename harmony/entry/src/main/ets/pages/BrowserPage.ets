@@ -13,6 +13,7 @@ export struct BrowserPageView {
   @State pageTitle: string = '';
   @State sniffedUrls: string[] = [];
   @State isResolving: boolean = false;
+  @State pickerOpen: boolean = false;
   private lastMainPageUrl: string = '';
   private probeTimer: number = -1;
 
@@ -224,29 +225,29 @@ export struct BrowserPageView {
     }
   }
 
-  private async playLatestWithCookies(): Promise<void> {
-    if (this.isResolving || !this.canPlayNow()) {
-      return;
-    }
-    this.isResolving = true;
-    const pageUrl = this.currentPageUrl.length > 0 ? this.currentPageUrl : this.urlText;
-    let cookie = '';
+  private formatCandidateBadge(url: string): string {
+    const lower = url.toLowerCase().split('?')[0];
+    if (lower.includes('.m3u8')) { return 'HLS'; }
+    if (lower.endsWith('.mp4')) { return 'MP4'; }
+    if (lower.endsWith('.webm')) { return 'WEBM'; }
+    if (lower.endsWith('.flv')) { return 'FLV'; }
+    return 'STREAM';
+  }
+
+  private formatCandidateLabel(url: string): string {
+    const noQuery = url.split('?')[0];
+    const parts = noQuery.split('/');
+    const tail = parts[parts.length - 1] || noQuery;
     try {
-      cookie = webview.WebCookieManager.fetchCookieSync(pageUrl).replace(/[\r\n]+/g, '').trim();
+      const host = url.replace(/^https?:\/\//i, '').split('/')[0];
+      return `${tail}  ·  ${host}`;
     } catch {
-      cookie = '';
+      return tail;
     }
-    let streamUrl = '';
-    if (this.isBilibiliVideoPage(pageUrl)) {
-      streamUrl = await this.resolveBilibiliMp4(pageUrl, cookie);
-    }
-    if (streamUrl.length === 0 && this.sniffedUrls.length > 0) {
-      streamUrl = this.pickBestUrl();
-    }
-    this.isResolving = false;
-    if (streamUrl.length === 0) {
-      return;
-    }
+  }
+
+  private dispatchStreamUrl(streamUrl: string, pageUrl: string, cookie: string): void {
+    this.pickerOpen = false;
     this.silencePage();
     const payload: PlaybackPayload = {
       url: streamUrl,
@@ -259,9 +260,41 @@ export struct BrowserPageView {
     this.pathStack.pop();
   }
 
+  private async playLatestWithCookies(chosenUrl?: string): Promise<void> {
+    if (this.isResolving || !this.canPlayNow()) {
+      return;
+    }
+    const pageUrl = this.currentPageUrl.length > 0 ? this.currentPageUrl : this.urlText;
+    // Open multi-candidate picker sheet when multiple streams were sniffed and none was chosen yet
+    if (!chosenUrl && !this.isBilibiliVideoPage(pageUrl) && this.sniffedUrls.length > 1) {
+      this.pickerOpen = true;
+      return;
+    }
+    this.isResolving = true;
+    let cookie = '';
+    try {
+      cookie = webview.WebCookieManager.fetchCookieSync(pageUrl).replace(/[\r\n]+/g, '').trim();
+    } catch {
+      cookie = '';
+    }
+    let streamUrl = chosenUrl ? chosenUrl : '';
+    if (streamUrl.length === 0 && this.isBilibiliVideoPage(pageUrl)) {
+      streamUrl = await this.resolveBilibiliMp4(pageUrl, cookie);
+    }
+    if (streamUrl.length === 0 && this.sniffedUrls.length > 0) {
+      streamUrl = this.pickBestUrl();
+    }
+    this.isResolving = false;
+    if (streamUrl.length === 0) {
+      return;
+    }
+    this.dispatchStreamUrl(streamUrl, pageUrl, cookie);
+  }
+
   build() {
     NavDestination() {
-      Column() {
+      Stack({ alignContent: Alignment.Bottom }) {
+        Column() {
         Row({ space: 6 }) {
           Button({ type: ButtonType.Circle }) {
             SymbolGlyph($r('sys.symbol.arrow_left'))
@@ -369,10 +402,77 @@ export struct BrowserPageView {
               this.recordSniffed(event.url);
             }
           })
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor(BG_DARK)
+
+        if (this.pickerOpen && this.sniffedUrls.length > 1) {
+          Column({ space: 10 }) {
+            Row() {
+              Text(`选择播放线路（${this.sniffedUrls.length}）`)
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#F5F2FF')
+                .layoutWeight(1)
+              Button('自动优选')
+                .height(28)
+                .fontSize(11)
+                .fontColor('#2A1E46')
+                .backgroundColor(ACCENT_COLOR)
+                .margin({ right: 6 })
+                .onClick(() => { this.playLatestWithCookies(this.pickBestUrl()); })
+              Button({ type: ButtonType.Circle }) {
+                SymbolGlyph($r('sys.symbol.xmark'))
+                  .fontSize(14)
+                  .fontColor(['#E8EFF7'])
+              }
+                .width(28)
+                .height(28)
+                .padding(0)
+                .backgroundColor('rgba(255,255,255,0.12)')
+                .onClick(() => { this.pickerOpen = false; })
+            }.width('100%')
+
+            Scroll() {
+              Column({ space: 6 }) {
+                ForEach(this.sniffedUrls, (item: string, idx: number) => {
+                  Row({ space: 8 }) {
+                    Text(this.formatCandidateBadge(item))
+                      .fontSize(10)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor('#2A1E46')
+                      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                      .backgroundColor(ACCENT_COLOR)
+                      .borderRadius(4)
+                    Text(`#${idx + 1}  ${this.formatCandidateLabel(item)}`)
+                      .fontSize(12)
+                      .fontColor('#E8EFF7')
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .layoutWeight(1)
+                  }
+                  .width('100%')
+                  .padding({ left: 10, right: 10, top: 10, bottom: 10 })
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .borderRadius(10)
+                  .onClick(() => { this.playLatestWithCookies(item); })
+                })
+              }.width('100%')
+            }
+            .constraintSize({ maxHeight: 260 })
+          }
+          .width('94%')
+          .padding(14)
+          .margin({ bottom: 16 })
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+          .shadow(ShadowStyle.OUTER_FLOATING_SM)
+          .border({ width: 0.5, color: 'rgba(255,255,255,0.18)' })
+          .borderRadius(16)
+        }
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(BG_DARK)
     }
     .hideTitleBar(true)
   }

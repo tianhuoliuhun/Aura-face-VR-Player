@@ -21,9 +21,11 @@ import {
 } from '../model/PlayerModels';
 import { SubtitleTranslator, TranslateEngine } from '../services/SubtitleTranslator';
 import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
+import { SubtitleCue, findCueAt, parseExternalSubtitle } from '../services/ExternalSubtitle';
 import { BrowserPageView } from './BrowserPage';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
+import { sensor } from '@kit.SensorServiceKit';
 
 @Entry
 @Component
@@ -71,6 +73,12 @@ struct Index {
   @State subDisplayMode: SubtitleDisplayMode = 'bilingual';
   @State currentSubtitle: string = '';
   @State currentTranslation: string = '';
+  @State extSubName: string = '';
+  @State extSubCueCount: number = 0;
+  private extCues: SubtitleCue[] = [];
+  @State gyroEnabled: boolean = false;
+  private lastGyroTs: number = 0;
+  private gyroActive: boolean = false;
 
   @State chromeVisible: boolean = true;
   @State isUiLocked: boolean = false;
@@ -237,8 +245,110 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.stopGyro();
     this.clearHideTimer();
     this.releasePlayer();
+  }
+
+  private startGyro(): void {
+    if (this.gyroActive) {
+      return;
+    }
+    this.lastGyroTs = 0;
+    try {
+      sensor.on(sensor.SensorId.GYROSCOPE, (data: sensor.GyroscopeResponse) => {
+        if (!this.gyroEnabled || this.projectionMode === '2D') {
+          return;
+        }
+        const now = data.timestamp > 0 ? data.timestamp : Date.now() * 1e6;
+        if (this.lastGyroTs > 0) {
+          const dt = (now - this.lastGyroTs) / 1e9;
+          if (dt > 0 && dt < 0.25) {
+            const radToDeg = 57.2957795;
+            const dYaw = data.y * dt * radToDeg;
+            const dPitch = data.x * dt * radToDeg;
+            if (Math.abs(dYaw) > 0.02 || Math.abs(dPitch) > 0.02) {
+              try {
+                vrRender.pan(dYaw, dPitch);
+              } catch {
+                // Ignore
+              }
+            }
+          }
+        }
+        this.lastGyroTs = now;
+      }, { interval: 20000000 });
+      this.gyroActive = true;
+    } catch {
+      this.gyroEnabled = false;
+      this.showToast('当前设备不支持陀螺仪或权限未授予');
+    }
+  }
+
+  private stopGyro(): void {
+    if (!this.gyroActive) {
+      return;
+    }
+    try {
+      sensor.off(sensor.SensorId.GYROSCOPE);
+    } catch {
+      // Ignore
+    }
+    this.gyroActive = false;
+    this.lastGyroTs = 0;
+  }
+
+  private toggleGyro(): void {
+    this.gyroEnabled = !this.gyroEnabled;
+    if (this.gyroEnabled && this.projectionMode !== '2D') {
+      this.startGyro();
+      this.showToast('已开启陀螺仪视角联动');
+    } else {
+      this.stopGyro();
+      this.showToast('已关闭陀螺仪视角联动');
+    }
+  }
+
+  private async pickExternalSubtitle(): Promise<void> {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const docPicker = new picker.DocumentViewPicker(ctx);
+      const opts = new picker.DocumentSelectOptions();
+      opts.maxSelectNumber = 1;
+      opts.fileSuffixFilters = ['.srt', '.vtt', '.ass', '.ssa'];
+      const uris = await docPicker.select(opts);
+      if (uris.length === 0) {
+        return;
+      }
+      const uri = uris[0];
+      const f = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+      const content = fs.readTextSync(f.path || uri);
+      fs.closeSync(f);
+      const name = extractTitleFromUrl(uri);
+      const cues = parseExternalSubtitle(content, name);
+      if (cues.length === 0) {
+        this.showToast('未解析到有效字幕条目');
+        return;
+      }
+      this.extCues = cues;
+      this.extSubName = name;
+      this.extSubCueCount = cues.length;
+      this.aiSubEnabled = true;
+      this.showToast(`已加载外挂字幕：${cues.length} 条`);
+    } catch {
+      this.showToast('读取外挂字幕失败');
+    }
+  }
+
+  private syncExtSubFrame(): void {
+    if (this.extCues.length === 0) {
+      return;
+    }
+    const text = findCueAt(this.extCues, this.positionMs);
+    if (text !== this.currentSubtitle) {
+      this.currentSubtitle = text;
+      this.currentTranslation = '';
+    }
   }
 
   private lastPanX: number = 0;
@@ -283,6 +393,11 @@ struct Index {
       vrRender.setSwapEyes(this.swapEyes);
     } catch {
       // Ignore if native library not loaded in preview
+    }
+    if (this.gyroEnabled && this.projectionMode !== '2D') {
+      this.startGyro();
+    } else if (this.projectionMode === '2D') {
+      this.stopGyro();
     }
     if (this.avPlayer && this.hasMedia) {
       try {
@@ -545,7 +660,9 @@ struct Index {
       player.on('timeUpdate', (time: number) => {
         this.positionMs = time;
         this.saveResumePosition(false);
-        if (this.aiSubEnabled) {
+        if (this.extCues.length > 0 && this.aiSubEnabled) {
+          this.syncExtSubFrame();
+        } else if (this.aiSubEnabled) {
           this.syncAsrFrame();
         }
       });
@@ -1033,7 +1150,7 @@ struct Index {
         }
 
         // Floating Subtitle Overlay (centered cleanly above bottom controls)
-        if (this.hasMedia && this.aiSubEnabled && (this.currentSubtitle.length > 0 || this.currentTranslation.length > 0)) {
+        if (this.hasMedia && (this.aiSubEnabled || this.extCues.length > 0) && (this.currentSubtitle.length > 0 || this.currentTranslation.length > 0)) {
           Column({ space: 4 }) {
             if (this.subDisplayMode !== 'translated' && this.currentSubtitle.length > 0) {
               Text(this.formatDisplaySubtitle(this.currentSubtitle))
@@ -1142,20 +1259,30 @@ struct Index {
                 }.width('100%')
               }
               if (this.projectionMode !== '2D') {
-                Button('回正视角 (FOV ' + Math.round(this.fov) + '°)')
-                  .width('100%')
-                  .height(30)
-                  .fontSize(11)
-                  .fontColor('#DCE4EF')
-                  .backgroundColor('rgba(255,255,255,0.08)')
-                  .onClick(() => {
-                    this.fov = 90;
-                    try {
-                      vrRender.resetView();
-                    } catch {
-                      // Ignore
-                    }
-                  })
+                Row({ space: 6 }) {
+                  Button('回正视角 (FOV ' + Math.round(this.fov) + '°)')
+                    .layoutWeight(1)
+                    .height(30)
+                    .fontSize(11)
+                    .fontColor('#DCE4EF')
+                    .backgroundColor('rgba(255,255,255,0.08)')
+                    .onClick(() => {
+                      this.fov = 90;
+                      try {
+                        vrRender.resetView();
+                      } catch {
+                        // Ignore
+                      }
+                    })
+                  Button(this.gyroEnabled ? '陀螺仪：开' : '陀螺仪：关')
+                    .width(92)
+                    .height(30)
+                    .padding(0)
+                    .fontSize(11)
+                    .fontColor(this.gyroEnabled ? '#2A1E46' : '#DCE4EF')
+                    .backgroundColor(this.gyroEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                    .onClick(() => { this.toggleGyro(); })
+                }.width('100%')
               }
               Text('倍速').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
@@ -1297,6 +1424,31 @@ struct Index {
                   this.hideSubPunctuation = !this.hideSubPunctuation;
                   this.savePref('hideSubPunctuation', this.hideSubPunctuation);
                 })
+              Row({ space: 6 }) {
+                Button(this.extSubCueCount > 0 ? `外挂字幕 (${this.extSubCueCount}条)` : '加载外挂字幕 (.srt/.vtt/.ass)')
+                  .layoutWeight(1)
+                  .height(28)
+                  .fontSize(11)
+                  .fontColor(this.extSubCueCount > 0 ? '#2A1E46' : '#DCE4EF')
+                  .backgroundColor(this.extSubCueCount > 0 ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => { this.pickExternalSubtitle(); })
+                if (this.extSubCueCount > 0) {
+                  Button('清除')
+                    .width(54)
+                    .height(28)
+                    .padding(0)
+                    .fontSize(11)
+                    .fontColor('#DCE4EF')
+                    .backgroundColor('rgba(255,255,255,0.10)')
+                    .onClick(() => {
+                      this.extCues = [];
+                      this.extSubCueCount = 0;
+                      this.extSubName = '';
+                      this.currentSubtitle = '';
+                      this.currentTranslation = '';
+                    })
+                }
+              }.width('100%')
             } else if (this.activeTab === 'enhance') {
               Text('画质修复（BasicVSRMobile / ncnn 预留）').fontSize(12).fontColor('#DCE4EF').alignSelf(ItemAlign.Start)
               Text('复用安卓端 basicvsr_mobile_v1 NCNN 模型，后续通过 HarmonyOS NAPI 接入。')
