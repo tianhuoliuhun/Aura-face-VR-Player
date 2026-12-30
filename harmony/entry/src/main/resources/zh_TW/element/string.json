@@ -1,0 +1,17 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
+    { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
+    { "name": "EntryAbility_label", "value": "Aura Lens" },
+    { "name": "open_local_video", "value": "開啟本機影片" },
+    { "name": "open_file_manager", "value": "檔案瀏覽" },
+    { "name": "builtin_browser", "value": "內建瀏覽器" },
+    { "name": "recent_media", "value": "最近播放" },
+    { "name": "disclaimer_title", "value": "免責聲明與開源授權" },
+    { "name": "disclaimer_ack", "value": "我已知曉" },
+    { "name": "tab_projection", "value": "投影" },
+    { "name": "tab_subtitle", "value": "字幕" },
+    { "name": "tab_enhance", "value": "畫質" },
+    { "name": "tab_transport", "value": "傳輸" }
+  ]
+}

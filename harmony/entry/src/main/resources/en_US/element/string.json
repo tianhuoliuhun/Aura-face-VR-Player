@@ -1,0 +1,17 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
+    { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
+    { "name": "EntryAbility_label", "value": "Aura Lens" },
+    { "name": "open_local_video", "value": "Open Video" },
+    { "name": "open_file_manager", "value": "Browse Files" },
+    { "name": "builtin_browser", "value": "Web Browser" },
+    { "name": "recent_media", "value": "Recent" },
+    { "name": "disclaimer_title", "value": "Disclaimer & Licenses" },
+    { "name": "disclaimer_ack", "value": "Got It" },
+    { "name": "tab_projection", "value": "VR" },
+    { "name": "tab_subtitle", "value": "Subs" },
+    { "name": "tab_enhance", "value": "Enhance" },
+    { "name": "tab_transport", "value": "Stream" }
+  ]
+}

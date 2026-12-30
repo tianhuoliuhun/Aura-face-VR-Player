@@ -2,6 +2,16 @@
   "string": [
     { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
     { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
-    { "name": "EntryAbility_label", "value": "Aura Lens" }
+    { "name": "EntryAbility_label", "value": "Aura Lens" },
+    { "name": "open_local_video", "value": "打开本地视频" },
+    { "name": "open_file_manager", "value": "文件浏览" },
+    { "name": "builtin_browser", "value": "内置浏览器" },
+    { "name": "recent_media", "value": "最近播放" },
+    { "name": "disclaimer_title", "value": "免责声明与开源许可" },
+    { "name": "disclaimer_ack", "value": "我已知晓" },
+    { "name": "tab_projection", "value": "投影" },
+    { "name": "tab_subtitle", "value": "字幕" },
+    { "name": "tab_enhance", "value": "画质" },
+    { "name": "tab_transport", "value": "传输" }
   ]
 }

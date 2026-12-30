@@ -1,0 +1,17 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
+    { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
+    { "name": "EntryAbility_label", "value": "Aura Lens" },
+    { "name": "open_local_video", "value": "동영상 열기" },
+    { "name": "open_file_manager", "value": "파일 탐색" },
+    { "name": "builtin_browser", "value": "내장 브라우저" },
+    { "name": "recent_media", "value": "최근 재생" },
+    { "name": "disclaimer_title", "value": "면책 조항 및 라이선스" },
+    { "name": "disclaimer_ack", "value": "확인" },
+    { "name": "tab_projection", "value": "투영" },
+    { "name": "tab_subtitle", "value": "자막" },
+    { "name": "tab_enhance", "value": "화질" },
+    { "name": "tab_transport", "value": "전송" }
+  ]
+}

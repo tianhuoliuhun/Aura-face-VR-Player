@@ -1,0 +1,17 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
+    { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
+    { "name": "EntryAbility_label", "value": "Aura Lens" },
+    { "name": "open_local_video", "value": "動画を開く" },
+    { "name": "open_file_manager", "value": "ファイル選択" },
+    { "name": "builtin_browser", "value": "内蔵ブラウザ" },
+    { "name": "recent_media", "value": "最近の再生" },
+    { "name": "disclaimer_title", "value": "免責事項とライセンス" },
+    { "name": "disclaimer_ack", "value": "確認" },
+    { "name": "tab_projection", "value": "投影" },
+    { "name": "tab_subtitle", "value": "字幕" },
+    { "name": "tab_enhance", "value": "画質" },
+    { "name": "tab_transport", "value": "通信" }
+  ]
+}

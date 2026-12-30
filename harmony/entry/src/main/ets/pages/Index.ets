@@ -1,5 +1,6 @@
 import { media } from '@kit.MediaKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { picker } from '@kit.CoreFileKit';
 import vrRender from 'libvr_render.so';
 import tinyAsr from 'libtinyasr_napi.so';
 import {
@@ -400,6 +401,22 @@ struct Index {
     }
   }
 
+  private async pickDocumentVideo(): Promise<void> {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const docPicker = new picker.DocumentViewPicker(ctx);
+      const opts = new picker.DocumentSelectOptions();
+      opts.maxSelectNumber = 1;
+      opts.fileSuffixFilters = ['.mp4', '.mkv', '.webm', '.mov', '.flv', '.avi', '.m3u8'];
+      const uris = await docPicker.select(opts);
+      if (uris.length > 0) {
+        await this.openMediaUrl(uris[0]);
+      }
+    } catch {
+      this.showToast('未选择视频文件');
+    }
+  }
+
   private togglePlayPause(): void {
     if (!this.avPlayer) {
       return;
@@ -489,19 +506,27 @@ struct Index {
               .fontSize(13)
               .fontColor('#B4C0D0')
 
-            Row({ space: 12 }) {
-              Button('打开本地视频')
+            Row({ space: 8 }) {
+              Button($r('app.string.open_local_video'))
                 .height(40)
-                .fontSize(13)
+                .fontSize(12)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#081016')
                 .backgroundColor(ACCENT_COLOR)
                 .borderRadius(10)
                 .onClick(() => this.pickLocalVideo())
 
-              Button('内置浏览器')
+              Button($r('app.string.open_file_manager'))
                 .height(40)
-                .fontSize(13)
+                .fontSize(12)
+                .fontColor('#E8EFF7')
+                .backgroundColor('rgba(255,255,255,0.10)')
+                .borderRadius(10)
+                .onClick(() => this.pickDocumentVideo())
+
+              Button($r('app.string.builtin_browser'))
+                .height(40)
+                .fontSize(12)
                 .fontColor('#E8EFF7')
                 .backgroundColor('rgba(255,255,255,0.10)')
                 .borderRadius(10)
@@ -878,13 +903,22 @@ struct Index {
                   .backgroundColor('rgba(255,255,255,0.10)')
                   .onClick(() => this.openBrowser())
               }.width('100%')
-              Button('打开本地视频')
-                .width('100%')
-                .height(34)
-                .fontSize(12)
-                .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.08)')
-                .onClick(() => this.pickLocalVideo())
+              Row({ space: 6 }) {
+                Button($r('app.string.open_local_video'))
+                  .layoutWeight(1)
+                  .height(34)
+                  .fontSize(11)
+                  .fontColor('#E8EFF7')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => this.pickLocalVideo())
+                Button($r('app.string.open_file_manager'))
+                  .layoutWeight(1)
+                  .height(34)
+                  .fontSize(11)
+                  .fontColor('#E8EFF7')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => this.pickDocumentVideo())
+              }.width('100%')
             }
           }
           .width(296)
