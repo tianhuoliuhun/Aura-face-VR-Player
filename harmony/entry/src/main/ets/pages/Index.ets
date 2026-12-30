@@ -167,9 +167,9 @@ struct Index {
       const sub = tinyAsr.getCurrentSubtitle();
       if (sub !== this.currentSubtitle) {
         this.currentSubtitle = sub;
-        if (sub.length > 0) {
+        if (sub.length > 0 && this.asrPack !== 'zh') {
           this.translator.translate(sub).then((t) => {
-            if (this.currentSubtitle === sub) {
+            if (this.currentSubtitle === sub && t !== sub) {
               this.currentTranslation = t;
             }
           });

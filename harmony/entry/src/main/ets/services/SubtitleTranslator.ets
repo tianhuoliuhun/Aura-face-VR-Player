@@ -191,7 +191,18 @@ export class SubtitleTranslator {
         const obj = JSON.parse(resp.result) as Record<string, Object>;
         const rd = obj['responseData'] as Record<string, Object> | undefined;
         const translated = rd ? rd['translatedText'] : '';
-        return typeof translated === 'string' ? translated.trim() : '';
+        if (typeof translated !== 'string') {
+          return '';
+        }
+        const cleaned = translated.trim();
+        const upper = cleaned.toUpperCase();
+        // Filter MyMemory error strings returned as HTTP 200 text
+        if (upper.includes('PLEASE SELECT TWO DISTINCT LANGUAGES')
+          || upper.includes('MYMEMORY WARNING')
+          || upper.includes('QUERY LENGTH LIMIT')) {
+          return '';
+        }
+        return cleaned;
       }
       return '';
     } catch {

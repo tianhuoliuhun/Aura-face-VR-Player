@@ -91,57 +91,153 @@ void StopWorkerLocked() {
     g_asrRunning.store(false);
 }
 
-// Simple JSON text extractor for tinyasr commit/partial events (no external JSON dependency)
-void AppendCuesFromEventsJson(const char* json, double fallbackSec) {
-    if (!json || json[0] == '\0') return;
-    std::string s(json);
-    size_t pos = 0;
-    std::string sentence;
+// Natural sentence-splitting accumulator matching Android v3.2.2 & Windows TinyAsrEngine
+struct SentenceAccumulator {
+    std::string buf;
     double cueStart = -1.0;
     double cueEnd = -1.0;
 
-    auto flush = [&]() {
-        if (!sentence.empty() && cueStart >= 0.0) {
+    static size_t Utf8CharCount(const std::string& s) {
+        size_t cnt = 0;
+        for (unsigned char c : s) {
+            if ((c & 0xC0) != 0x80) ++cnt;
+        }
+        return cnt;
+    }
+
+    static bool EndsWithAny(const std::string& s, const char* const* list, size_t count) {
+        for (size_t i = 0; i < count; ++i) {
+            const size_t n = std::strlen(list[i]);
+            if (s.size() >= n && s.compare(s.size() - n, n, list[i]) == 0) return true;
+        }
+        return false;
+    }
+
+    static bool IsHardEnd(const std::string& s) {
+        static const char* const kHard[] = { "。", "？", "！", "?", "!", "；", ";" };
+        return EndsWithAny(s, kHard, sizeof(kHard) / sizeof(kHard[0]));
+    }
+
+    static bool IsSoftBreak(const std::string& s) {
+        static const char* const kSoft[] = { "，", ",", "、", "：", ":" };
+        return EndsWithAny(s, kSoft, sizeof(kSoft) / sizeof(kSoft[0]));
+    }
+
+    static std::string TrimLeadingPunct(const std::string& s) {
+        static const char* const kLead[] = { " ", "　", "\t", "，", ",", "。", "、", "：", ":", "；", ";" };
+        size_t off = 0;
+        while (off < s.size()) {
+            bool matched = false;
+            for (const char* p : kLead) {
+                const size_t n = std::strlen(p);
+                if (s.compare(off, n, p) == 0) { off += n; matched = true; break; }
+            }
+            if (!matched) break;
+        }
+        return s.substr(off);
+    }
+
+    void Flush() {
+        std::string text = TrimLeadingPunct(buf);
+        if (!text.empty() && cueStart >= 0.0) {
             std::lock_guard<std::mutex> lock(g_subMtx);
             g_cues.push_back(CueItem{
                 static_cast<int64_t>(cueStart * 1000.0),
-                static_cast<int64_t>(std::max(cueEnd, cueStart + 1.2) * 1000.0),
-                sentence
+                static_cast<int64_t>(std::max(cueEnd, cueStart + 0.9) * 1000.0),
+                text
             });
         }
-        sentence.clear();
+        buf.clear();
         cueStart = -1.0;
         cueEnd = -1.0;
-    };
-
-    // Extract {"text":"...","start":...,"end":...} tokens inside "commit" events
-    if (s.find("\"commit\"") == std::string::npos) return;
-    while ((pos = s.find("\"text\":\"", pos)) != std::string::npos) {
-        pos += 8;
-        size_t endQ = s.find('"', pos);
-        if (endQ == std::string::npos) break;
-        std::string tok = s.substr(pos, endQ - pos);
-        pos = endQ + 1;
-
-        double st = fallbackSec;
-        double en = fallbackSec + 0.5;
-        size_t stPos = s.find("\"start\":", pos);
-        if (stPos != std::string::npos && stPos < pos + 40) {
-            st = std::strtod(s.c_str() + stPos + 8, nullptr);
-        }
-        size_t enPos = s.find("\"end\":", pos);
-        if (enPos != std::string::npos && enPos < pos + 64) {
-            en = std::strtod(s.c_str() + enPos + 6, nullptr);
-        }
-
-        if (cueStart < 0.0) cueStart = st;
-        if (!sentence.empty() && st - cueEnd > 0.65) flush();
-        if (cueStart < 0.0) cueStart = st;
-        sentence += tok;
-        cueEnd = en;
-        if (sentence.size() >= 48) flush();
     }
-    flush();
+
+    void PushToken(const std::string& tok, double st, double en) {
+        if (tok.empty()) return;
+        if (!buf.empty() && st - cueEnd > 0.55) {
+            Flush();
+        }
+        if (cueStart < 0.0) cueStart = st;
+        buf += tok;
+        cueEnd = std::max(cueEnd, en);
+
+        const size_t chars = Utf8CharCount(buf);
+        const double dur = cueEnd - cueStart;
+        if (IsHardEnd(buf)) {
+            Flush();
+        } else if (IsSoftBreak(buf) && chars >= 8) {
+            Flush();
+        } else if (chars >= 20 || dur >= 4.5) {
+            // Prefer splitting cleanly at the last comma/space if present
+            static const char* const kSplits[] = { "，", ",", "、", " " };
+            size_t bestPos = std::string::npos;
+            size_t bestLen = 0;
+            for (const char* sp : kSplits) {
+                const size_t n = std::strlen(sp);
+                const size_t p = buf.rfind(sp);
+                if (p != std::string::npos && p >= buf.size() / 3 && (bestPos == std::string::npos || p > bestPos)) {
+                    bestPos = p;
+                    bestLen = n;
+                }
+            }
+            if (bestPos != std::string::npos) {
+                const std::string tail = buf.substr(bestPos + bestLen);
+                buf = buf.substr(0, bestPos);
+                const double splitEnd = cueEnd;
+                Flush();
+                const std::string cleanTail = TrimLeadingPunct(tail);
+                if (!cleanTail.empty()) {
+                    buf = cleanTail;
+                    cueStart = st;
+                    cueEnd = splitEnd;
+                }
+            } else {
+                Flush();
+            }
+        }
+    }
+};
+
+SentenceAccumulator g_acc;
+
+void AppendCuesFromEventsJson(const char* json, double fallbackSec, bool flushTail) {
+    if (json && json[0] != '\0') {
+        std::string s(json);
+        size_t evPos = 0;
+        // Only consume "commit" events (never mix "partial" tokens into committed subtitle cues)
+        while ((evPos = s.find("\"type\":\"commit\"", evPos)) != std::string::npos) {
+            size_t wordsPos = s.find("\"words\":[", evPos);
+            if (wordsPos == std::string::npos) break;
+            size_t wordsEnd = s.find(']', wordsPos);
+            if (wordsEnd == std::string::npos) break;
+            size_t pos = wordsPos;
+            while (pos < wordsEnd) {
+                pos = s.find("\"text\":\"", pos);
+                if (pos == std::string::npos || pos >= wordsEnd) break;
+                pos += 8;
+                size_t endQ = s.find('"', pos);
+                if (endQ == std::string::npos || endQ >= wordsEnd) break;
+                std::string tok = s.substr(pos, endQ - pos);
+                pos = endQ + 1;
+
+                double st = fallbackSec;
+                double en = fallbackSec + 0.3;
+                size_t stPos = s.find("\"start\":", pos);
+                if (stPos != std::string::npos && stPos < wordsEnd && stPos < pos + 40) {
+                    st = std::strtod(s.c_str() + stPos + 8, nullptr);
+                }
+                size_t enPos = s.find("\"end\":", pos);
+                if (enPos != std::string::npos && enPos < wordsEnd && enPos < pos + 64) {
+                    en = std::strtod(s.c_str() + enPos + 6, nullptr);
+                }
+                g_acc.PushToken(tok, st, en);
+            }
+            evPos = wordsEnd + 1;
+        }
+    }
+    if (flushTail) {
+        g_acc.Flush();
+    }
 }
 
 void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string preferredLang,
@@ -450,6 +546,7 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
         std::lock_guard<std::mutex> lock(g_subMtx);
         g_activeLang = chosenLang;
     }
+    g_acc = SentenceAccumulator{};
     SetStatus("正在实时识别（" + chosenLang + "）…");
 
     size_t processedSamples = 0;
@@ -467,7 +564,7 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
         }
         if (!chunk.empty()) {
             const char* ev = tinyasr_session_push(sess, chunk.data(), chunk.size());
-            AppendCuesFromEventsJson(ev, static_cast<double>(processedSamples) / kTargetRate);
+            AppendCuesFromEventsJson(ev, static_cast<double>(processedSamples) / kTargetRate, false);
             processedSamples += chunk.size();
         } else if (ctx.done.load()) {
             break;
@@ -478,7 +575,7 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
 
     if (!isStale()) {
         const char* ev = tinyasr_session_finish(sess);
-        AppendCuesFromEventsJson(ev, static_cast<double>(processedSamples) / kTargetRate);
+        AppendCuesFromEventsJson(ev, static_cast<double>(processedSamples) / kTargetRate, true);
         SetStatus("识别完成（" + chosenLang + "）");
     } else {
         SetStatus("已停止");
