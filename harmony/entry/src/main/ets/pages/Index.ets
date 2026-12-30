@@ -125,7 +125,7 @@ struct Index {
     if (!this.modelMgr || this.dlBusy) {
       return;
     }
-    if (this.modelMgr.isPackReady(pack.id)) {
+    if (this.modelMgr.isPackReady(pack.id) && this.modelMgr.isVadReady()) {
       this.asrPack = pack.id;
       if (this.hasMedia && this.aiSubEnabled && this.currentMediaUri.length > 0) {
         this.startAsrForCurrent();

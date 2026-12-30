@@ -50,8 +50,18 @@ export class TinyAsrModelManager {
   }
 
   isVadReady(): boolean {
+    const vadPath = `${this.modelsDir}/silero_vad.onnx`;
     try {
-      return fs.accessSync(`${this.modelsDir}/silero_vad.onnx`);
+      const st = fs.statSync(vadPath);
+      if (st.size < 1000000) {
+        return false;
+      }
+      // Validate ONNX protobuf magic byte (0x08) to reject corrupted/redirect downloads
+      const f = fs.openSync(vadPath, fs.OpenMode.READ_ONLY);
+      const buf = new ArrayBuffer(1);
+      fs.readSync(f.fd, buf);
+      fs.closeSync(f);
+      return new Uint8Array(buf)[0] === 0x08;
     } catch {
       return false;
     }
@@ -97,6 +107,11 @@ export class TinyAsrModelManager {
       }
     }
 
+    if (this.isPackReady(pack.id)) {
+      onProgress(100, `${pack.label} 已就绪`);
+      return true;
+    }
+
     const gzPath = `${this.modelsDir}/${pack.gzName}`;
     const dstPath = `${this.modelsDir}/${pack.id}.tzf`;
     onProgress(20, `正在下载 ${pack.label} 语言包…`);
@@ -139,17 +154,27 @@ export class TinyAsrModelManager {
     const req = http.createHttp();
     let file: fs.File | undefined;
     try {
-      file = fs.openSync(destPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      const tmpPath = `${destPath}.tmp`;
+      file = fs.openSync(tmpPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       let written = 0;
       let total = 0;
+      let httpStatus = 200;
       req.on('headersReceive', (headers: Object) => {
         const map = headers as Record<string, string>;
         const cl = map['content-length'] || map['Content-Length'];
         if (cl) {
           total = parseInt(cl, 10) || 0;
         }
+        const st = map[':status'] || map['status'];
+        if (st) {
+          httpStatus = parseInt(st, 10) || 200;
+        }
       });
       req.on('dataReceive', (chunk: ArrayBuffer) => {
+        // Ignore intermediate 3xx redirect bodies (prevents corrupting binary model headers)
+        if (httpStatus >= 300 && httpStatus < 400) {
+          return;
+        }
         if (file && chunk.byteLength > 0) {
           fs.writeSync(file.fd, chunk);
           written += chunk.byteLength;
@@ -164,7 +189,27 @@ export class TinyAsrModelManager {
         readTimeout: 60000,
         header: { 'User-Agent': 'AuraLens-HarmonyOS/0.1' }
       });
-      return code >= 200 && code < 300 && written > 1024;
+      fs.closeSync(file);
+      file = undefined;
+      if (code >= 200 && code < 300 && written > 1024) {
+        if (destPath.endsWith('.onnx')) {
+          const check = fs.openSync(tmpPath, fs.OpenMode.READ_ONLY);
+          const magic = new ArrayBuffer(1);
+          fs.readSync(check.fd, magic);
+          fs.closeSync(check);
+          if (new Uint8Array(magic)[0] !== 0x08) {
+            try { fs.unlinkSync(tmpPath); } catch {}
+            return false;
+          }
+        }
+        try { fs.renameSync(tmpPath, destPath); } catch {
+          try { fs.unlinkSync(destPath); } catch {}
+          fs.renameSync(tmpPath, destPath);
+        }
+        return true;
+      }
+      try { fs.unlinkSync(tmpPath); } catch {}
+      return false;
     } catch {
       return false;
     } finally {
