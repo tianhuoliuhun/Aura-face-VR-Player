@@ -70,6 +70,7 @@ struct Index {
   @State currentTranslation: string = '';
 
   @State chromeVisible: boolean = true;
+  @State isUiLocked: boolean = false;
   @State drawerOpen: boolean = false;
   @State activeTab: InspectorTab = 'projection';
   @State streamInput: string = '';
@@ -745,49 +746,76 @@ struct Index {
           .borderRadius(22)
         }
 
-        // Floating Top Bar
-        if (this.chromeVisible || !this.hasMedia) {
+        // Top Gradient Scrim & Action Bar (matching Android VRPlayerControlBars.kt)
+        if ((this.chromeVisible && !this.isUiLocked) || !this.hasMedia) {
           Row({ space: 6 }) {
             Image($r('app.media.app_icon'))
-              .width(22)
-              .height(22)
-              .borderRadius(11)
+              .width(24)
+              .height(24)
+              .borderRadius(12)
             Text('Aura Lens')
-              .fontSize(13)
+              .fontSize(14)
               .fontWeight(FontWeight.Bold)
               .fontColor(ACCENT_COLOR)
             if (this.hasMedia) {
               Text(`${this.sourceTitle} · ${this.projectionMode}`)
-                .fontSize(10)
-                .fontColor('#DCE4EF')
+                .fontSize(11)
+                .fontColor('#E8EFF7')
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1)
-                .padding({ left: 6, right: 6, top: 4, bottom: 4 })
-                .backgroundColor('rgba(255,255,255,0.09)')
-                .borderRadius(6)
+                .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                .backgroundColor('rgba(255,255,255,0.10)')
+                .borderRadius(12)
             } else {
               Blank()
             }
             Button('免责')
-              .height(28)
-              .padding({ left: 8, right: 8 })
+              .height(30)
+              .padding({ left: 10, right: 10 })
               .fontSize(11)
-              .fontColor('#B4C0D0')
-              .backgroundColor('rgba(255,255,255,0.08)')
+              .fontColor('#DCE4EF')
+              .backgroundColor('rgba(255,255,255,0.12)')
+              .borderRadius(15)
               .onClick(() => { this.disclaimerOpen = true; })
             Button('浏览器')
-              .height(28)
-              .padding({ left: 8, right: 8 })
+              .height(30)
+              .padding({ left: 10, right: 10 })
               .fontSize(11)
               .fontColor('#E8EFF7')
-              .backgroundColor('rgba(255,255,255,0.10)')
+              .backgroundColor('rgba(255,255,255,0.14)')
+              .borderRadius(15)
               .onClick(() => this.openBrowser())
           }
           .width('100%')
-          .padding({ left: 12, right: 12, top: 38, bottom: 10 })
-          .backgroundColor('rgba(8, 11, 16, 0.70)')
+          .padding({ left: 14, right: 14, top: 40, bottom: 26 })
+          .linearGradient({
+            direction: GradientDirection.Bottom,
+            colors: [['rgba(20, 22, 30, 0.90)', 0.0], ['rgba(20, 22, 30, 0.50)', 0.65], ['rgba(20, 22, 30, 0.0)', 1.0]]
+          })
           .position({ x: 0, y: 0 })
+        }
+
+        // Center-Left Circular UI Lock Button (matching Android ui_lock_button)
+        if (this.hasMedia && this.chromeVisible) {
+          Button(this.isUiLocked ? '🔒' : '🔓', { type: ButtonType.Circle })
+            .width(46)
+            .height(46)
+            .fontSize(18)
+            .fontColor(this.isUiLocked ? '#FF5252' : ACCENT_COLOR)
+            .backgroundColor(GLASS_BG)
+            .border({ width: 1, color: GLASS_BORDER })
+            .position({ x: 14, y: '46%' })
+            .onClick(() => {
+              this.isUiLocked = !this.isUiLocked;
+              if (this.isUiLocked) {
+                this.drawerOpen = false;
+                this.showToast('已锁定控制界面');
+              } else {
+                this.showToast('已解锁控制界面');
+              }
+              this.wakeChrome();
+            })
         }
 
         // Toast Banner
@@ -1106,11 +1134,12 @@ struct Index {
           .translate({ x: -312 })
         }
 
-        // Floating Bottom Playback Dock
-        if (this.chromeVisible || !this.hasMedia) {
-          Column({ space: 6 }) {
+        // Bottom Gradient Scrim & 2-Row Transport Controls (matching Android PlayerControlBar.kt)
+        if ((this.chromeVisible && !this.isUiLocked) && this.hasMedia) {
+          Column({ space: 10 }) {
+            // Row 1: Progress Bar
             Row({ space: 8 }) {
-              Text(formatTimeMs(this.positionMs)).fontSize(10).fontColor('#9AA7BA')
+              Text(formatTimeMs(this.positionMs)).fontSize(11).fontColor('#C7D2E0')
               Slider({
                 value: this.durationMs > 0 ? Math.min(this.positionMs, this.durationMs) : 0,
                 min: 0,
@@ -1118,73 +1147,117 @@ struct Index {
               })
                 .layoutWeight(1)
                 .selectedColor(ACCENT_COLOR)
+                .trackColor('rgba(255,255,255,0.22)')
                 .onChange((v, mode) => {
                   if (mode === SliderChangeMode.End && this.avPlayer) {
                     this.avPlayer.seek(Math.floor(v));
                   }
                 })
-              Text(formatTimeMs(this.durationMs)).fontSize(10).fontColor('#9AA7BA')
+              Text(formatTimeMs(this.durationMs)).fontSize(11).fontColor('#C7D2E0')
             }.width('100%')
 
-            Row({ space: 5 }) {
-              Button(this.isPlaying ? '暂停' : '播放')
-                .height(32)
-                .padding({ left: 10, right: 10 })
-                .fontSize(11)
+            // Row 2: Center Primary Play/Pause (50vp circle) flanked by Reset View & Open
+            Row({ space: 28 }) {
+              Button('↺', { type: ButtonType.Circle })
+                .width(40)
+                .height(40)
+                .fontSize(18)
+                .fontColor('#E8EFF7')
+                .backgroundColor('rgba(255,255,255,0.12)')
+                .onClick(() => {
+                  this.fov = 90;
+                  try { vrRender.resetView(); } catch {}
+                  this.showToast('视角已回正');
+                  this.wakeChrome();
+                })
+
+              Button(this.isPlaying ? '❚❚' : '▶', { type: ButtonType.Circle })
+                .width(50)
+                .height(50)
+                .fontSize(18)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#081016')
                 .backgroundColor(ACCENT_COLOR)
                 .onClick(() => this.togglePlayPause())
 
-              Button('打开')
-                .height(32)
-                .padding({ left: 10, right: 10 })
-                .fontSize(11)
+              Button('＋', { type: ButtonType.Circle })
+                .width(40)
+                .height(40)
+                .fontSize(20)
                 .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.10)')
+                .backgroundColor('rgba(255,255,255,0.12)')
                 .onClick(() => this.pickLocalVideo())
+            }.justifyContent(FlexAlign.Center).width('100%')
 
-              Blank()
-
+            // Row 3: 5 Evenly Distributed Feature Pills
+            Row({ space: 6 }) {
               Button(this.projectionMode)
-                .height(32)
-                .padding({ left: 9, right: 9 })
+                .layoutWeight(1)
+                .height(34)
                 .fontSize(11)
                 .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.10)')
+                .backgroundColor('rgba(255,255,255,0.12)')
+                .borderRadius(17)
                 .onClick(() => {
                   this.activeTab = 'projection';
                   this.drawerOpen = !this.drawerOpen;
                 })
 
-              Button(this.aiSubEnabled ? '字幕✓' : 'AI字幕')
-                .height(32)
-                .padding({ left: 9, right: 9 })
+              Button(this.aiSubEnabled ? '字幕✓' : '字幕')
+                .layoutWeight(1)
+                .height(34)
                 .fontSize(11)
                 .fontColor(this.aiSubEnabled ? '#081016' : '#E8EFF7')
-                .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.10)')
+                .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
+                .borderRadius(17)
                 .onClick(() => {
                   this.activeTab = 'subtitle';
                   this.drawerOpen = true;
                 })
 
-              Button('控制台')
-                .height(32)
-                .padding({ left: 9, right: 9 })
+              Button(`${this.playbackSpeed}x`)
+                .layoutWeight(1)
+                .height(34)
                 .fontSize(11)
                 .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.10)')
+                .backgroundColor('rgba(255,255,255,0.12)')
+                .borderRadius(17)
+                .onClick(() => {
+                  const steps: number[] = [0.75, 1.0, 1.25, 1.5, 2.0];
+                  const idx = steps.indexOf(this.playbackSpeed);
+                  const next = steps[(idx + 1) % steps.length];
+                  this.applyPlaybackSpeed(next);
+                  this.showToast(`倍速 ${next}x`);
+                  this.wakeChrome();
+                })
+
+              Button('浏览')
+                .layoutWeight(1)
+                .height(34)
+                .fontSize(11)
+                .fontColor('#E8EFF7')
+                .backgroundColor('rgba(255,255,255,0.12)')
+                .borderRadius(17)
+                .onClick(() => this.openBrowser())
+
+              Button('设置')
+                .layoutWeight(1)
+                .height(34)
+                .fontSize(11)
+                .fontColor(this.drawerOpen ? '#081016' : '#E8EFF7')
+                .backgroundColor(this.drawerOpen ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
+                .borderRadius(17)
                 .onClick(() => { this.drawerOpen = !this.drawerOpen; })
             }.width('100%')
           }
-          .width('92%')
-          .constraintSize({ maxWidth: 820 })
-          .padding({ left: 12, right: 12, top: 8, bottom: 10 })
-          .backgroundColor(GLASS_BG)
-          .border({ width: 1, color: GLASS_BORDER })
-          .borderRadius(16)
-          .position({ x: '4%', y: '100%' })
-          .translate({ y: -138 })
+          .width('100%')
+          .padding({ left: 14, right: 14, top: 28, bottom: 48 })
+          .linearGradient({
+            direction: GradientDirection.Top,
+            colors: [['rgba(12, 16, 24, 0.94)', 0.0], ['rgba(12, 16, 24, 0.72)', 0.65], ['rgba(12, 16, 24, 0.0)', 1.0]]
+          })
+          .position({ x: 0, y: '100%' })
+          .translate({ y: -196 })
         }
         if (this.disclaimerOpen) {
           Column({ space: 10 }) {
