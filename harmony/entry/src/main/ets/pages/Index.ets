@@ -521,7 +521,7 @@ struct Index {
   build() {
     Navigation(this.pathStack) {
       Stack({ alignContent: Alignment.Center }) {
-        // Main Video / VR OpenGL ES 3.0 XComponent Surface (libvr_render.so)
+        // Keep XComponent visible behind the home card so EGL + OH_NativeImage initialize immediately
         XComponent({
           id: 'vrSurface',
           type: XComponentType.SURFACE,
@@ -530,7 +530,6 @@ struct Index {
         })
           .width('100%')
           .height('100%')
-          .visibility(this.hasMedia ? Visibility.Visible : Visibility.Hidden)
           .onLoad(() => {
             this.surfaceId = this.xComponentController.getXComponentSurfaceId();
             this.syncVrParams();
@@ -549,7 +548,7 @@ struct Index {
                     this.lastPanX = event.offsetX;
                     this.lastPanY = event.offsetY;
                     try {
-                      vrRender.pan(dx * 0.25, -dy * 0.25);
+                      vrRender.pan(dx * 0.25, dy * 0.25);
                     } catch {
                       // Ignore
                     }

@@ -330,6 +330,9 @@ void VrRenderer::OnFrameAvailable(void* context) {
     auto* self = static_cast<VrRenderer*>(context);
     if (!self) return;
     std::lock_guard<std::mutex> lock(self->m_mutex);
+    if (!self->m_hasVideoFrame) {
+        OH_LOG_INFO(LOG_APP, "First video frame arrived via OH_NativeImage!");
+    }
     self->m_hasVideoFrame = true;
     self->DrawLocked();
 }
@@ -453,4 +456,7 @@ void VrRenderer::DrawLocked() {
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glBindVertexArray(0);
     eglSwapBuffers(m_display, m_surface);
+    // Release EGL context from calling thread so OH_NativeImage's OnFrameAvailable thread
+    // and UI gesture calls can cleanly makeCurrent without EGL_BAD_ACCESS
+    eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
 }
