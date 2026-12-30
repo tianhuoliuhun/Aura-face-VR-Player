@@ -597,13 +597,18 @@ struct Index {
             this.directSurfaceId = this.directXComponentController.getXComponentSurfaceId();
           })
 
-        // Transparent Gesture Overlay (Pan + Pinch for VR, tap to wake chrome)
+        // Transparent Gesture Overlay (Pan + Pinch + Tap always wake chrome reliably)
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor('#00000000')
+          .backgroundColor('#01000000')
+          .hitTestBehavior(HitTestMode.Block)
           .gesture(
             GestureGroup(GestureMode.Parallel,
+              TapGesture({ count: 1 })
+                .onAction(() => {
+                  this.wakeChrome();
+                }),
               PanGesture()
                 .onActionStart(() => {
                   this.lastPanX = 0;
@@ -658,41 +663,49 @@ struct Index {
               .fontSize(13)
               .fontColor('#B4C0D0')
 
-            Row({ space: 8 }) {
-              Button($r('app.string.open_local_video'))
-                .height(40)
-                .fontSize(12)
-                .fontWeight(FontWeight.Bold)
-                .fontColor('#081016')
-                .backgroundColor(ACCENT_COLOR)
-                .borderRadius(10)
-                .onClick(() => this.pickLocalVideo())
+            Column({ space: 8 }) {
+              Row({ space: 8 }) {
+                Button($r('app.string.open_local_video'))
+                  .layoutWeight(1)
+                  .height(40)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor('#081016')
+                  .backgroundColor(ACCENT_COLOR)
+                  .borderRadius(10)
+                  .onClick(() => this.pickLocalVideo())
 
-              Button($r('app.string.open_file_manager'))
-                .height(40)
-                .fontSize(12)
-                .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.10)')
-                .borderRadius(10)
-                .onClick(() => this.pickDocumentVideo())
+                Button($r('app.string.open_file_manager'))
+                  .layoutWeight(1)
+                  .height(40)
+                  .fontSize(12)
+                  .fontColor('#E8EFF7')
+                  .backgroundColor('rgba(255,255,255,0.10)')
+                  .borderRadius(10)
+                  .onClick(() => this.pickDocumentVideo())
+              }.width('100%')
 
-              Button($r('app.string.builtin_browser'))
-                .height(40)
-                .fontSize(12)
-                .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.10)')
-                .borderRadius(10)
-                .onClick(() => this.openBrowser())
-            }
-            Button('3D 环绕默认全景演示')
-              .width('100%')
-              .height(36)
-              .fontSize(12)
-              .fontColor(ACCENT_COLOR)
-              .backgroundColor('rgba(92,224,230,0.14)')
-              .border({ width: 1, color: 'rgba(92,224,230,0.35)' })
-              .borderRadius(10)
-              .onClick(() => this.openDefaultPanorama())
+              Row({ space: 8 }) {
+                Button($r('app.string.builtin_browser'))
+                  .layoutWeight(1)
+                  .height(38)
+                  .fontSize(12)
+                  .fontColor('#E8EFF7')
+                  .backgroundColor('rgba(255,255,255,0.10)')
+                  .borderRadius(10)
+                  .onClick(() => this.openBrowser())
+
+                Button('3D 环绕演示')
+                  .layoutWeight(1)
+                  .height(38)
+                  .fontSize(12)
+                  .fontColor(ACCENT_COLOR)
+                  .backgroundColor('rgba(92,224,230,0.14)')
+                  .border({ width: 1, color: 'rgba(92,224,230,0.35)' })
+                  .borderRadius(10)
+                  .onClick(() => this.openDefaultPanorama())
+              }.width('100%')
+            }.width('100%')
 
             if (this.recentItems.length > 0) {
               Column({ space: 6 }) {
@@ -734,7 +747,7 @@ struct Index {
 
         // Floating Top Bar
         if (this.chromeVisible || !this.hasMedia) {
-          Row({ space: 8 }) {
+          Row({ space: 6 }) {
             Image($r('app.media.app_icon'))
               .width(22)
               .height(22)
@@ -745,12 +758,12 @@ struct Index {
               .fontColor(ACCENT_COLOR)
             if (this.hasMedia) {
               Text(`${this.sourceTitle} · ${this.projectionMode}`)
-                .fontSize(11)
+                .fontSize(10)
                 .fontColor('#DCE4EF')
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1)
-                .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                .padding({ left: 6, right: 6, top: 4, bottom: 4 })
                 .backgroundColor('rgba(255,255,255,0.09)')
                 .borderRadius(6)
             } else {
@@ -758,19 +771,21 @@ struct Index {
             }
             Button('免责')
               .height(28)
+              .padding({ left: 8, right: 8 })
               .fontSize(11)
               .fontColor('#B4C0D0')
               .backgroundColor('rgba(255,255,255,0.08)')
               .onClick(() => { this.disclaimerOpen = true; })
             Button('浏览器')
               .height(28)
+              .padding({ left: 8, right: 8 })
               .fontSize(11)
               .fontColor('#E8EFF7')
               .backgroundColor('rgba(255,255,255,0.10)')
               .onClick(() => this.openBrowser())
           }
           .width('100%')
-          .padding({ left: 16, right: 16, top: 38, bottom: 10 })
+          .padding({ left: 12, right: 12, top: 38, bottom: 10 })
           .backgroundColor('rgba(8, 11, 16, 0.70)')
           .position({ x: 0, y: 0 })
         }
@@ -1111,10 +1126,11 @@ struct Index {
               Text(formatTimeMs(this.durationMs)).fontSize(10).fontColor('#9AA7BA')
             }.width('100%')
 
-            Row({ space: 8 }) {
+            Row({ space: 5 }) {
               Button(this.isPlaying ? '暂停' : '播放')
                 .height(32)
-                .fontSize(12)
+                .padding({ left: 10, right: 10 })
+                .fontSize(11)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#081016')
                 .backgroundColor(ACCENT_COLOR)
@@ -1122,7 +1138,8 @@ struct Index {
 
               Button('打开')
                 .height(32)
-                .fontSize(12)
+                .padding({ left: 10, right: 10 })
+                .fontSize(11)
                 .fontColor('#E8EFF7')
                 .backgroundColor('rgba(255,255,255,0.10)')
                 .onClick(() => this.pickLocalVideo())
@@ -1131,6 +1148,7 @@ struct Index {
 
               Button(this.projectionMode)
                 .height(32)
+                .padding({ left: 9, right: 9 })
                 .fontSize(11)
                 .fontColor('#E8EFF7')
                 .backgroundColor('rgba(255,255,255,0.10)')
@@ -1139,8 +1157,9 @@ struct Index {
                   this.drawerOpen = !this.drawerOpen;
                 })
 
-              Button(this.aiSubEnabled ? 'AI字幕 ✓' : 'AI字幕')
+              Button(this.aiSubEnabled ? '字幕✓' : 'AI字幕')
                 .height(32)
+                .padding({ left: 9, right: 9 })
                 .fontSize(11)
                 .fontColor(this.aiSubEnabled ? '#081016' : '#E8EFF7')
                 .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.10)')
@@ -1151,6 +1170,7 @@ struct Index {
 
               Button('控制台')
                 .height(32)
+                .padding({ left: 9, right: 9 })
                 .fontSize(11)
                 .fontColor('#E8EFF7')
                 .backgroundColor('rgba(255,255,255,0.10)')
@@ -1159,12 +1179,12 @@ struct Index {
           }
           .width('92%')
           .constraintSize({ maxWidth: 820 })
-          .padding({ left: 16, right: 16, top: 10, bottom: 12 })
+          .padding({ left: 12, right: 12, top: 8, bottom: 10 })
           .backgroundColor(GLASS_BG)
           .border({ width: 1, color: GLASS_BORDER })
           .borderRadius(16)
           .position({ x: '4%', y: '100%' })
-          .translate({ y: -116 })
+          .translate({ y: -138 })
         }
         if (this.disclaimerOpen) {
           Column({ space: 10 }) {
