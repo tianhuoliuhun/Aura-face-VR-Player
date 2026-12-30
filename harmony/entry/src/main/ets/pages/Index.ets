@@ -53,6 +53,7 @@ struct Index {
   @State fov: number = 90;
   @State aiSubEnabled: boolean = false;
   @State subFontSize: number = 18;
+  @State hideSubPunctuation: boolean = true;
   @State translateEngine: TranslateEngine = 'bilibili';
   @State tinyAsrVersion: number = 0;
   @State asrPack: string = 'zh';
@@ -104,6 +105,7 @@ struct Index {
             this.translateEngine = eng as TranslateEngine;
             this.translator.engine = this.translateEngine;
           }
+          this.hideSubPunctuation = p.getSync('hideSubPunctuation', true) as boolean;
         }).catch(() => {});
       }
     } catch {
@@ -119,6 +121,16 @@ struct Index {
     } catch {
       // Ignore
     }
+  }
+
+  private formatDisplaySubtitle(raw: string): string {
+    if (!this.hideSubPunctuation || raw.length === 0) {
+      return raw;
+    }
+    return raw
+      .replace(/[。？！?!，,、：:；;……—–·~“”"‘’'「」『』（）()【】\[\]《》<>]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   private async handlePackClick(pack: AsrPackInfo): Promise<void> {
@@ -853,13 +865,13 @@ struct Index {
         if (this.hasMedia && this.aiSubEnabled && (this.currentSubtitle.length > 0 || this.currentTranslation.length > 0)) {
           Column({ space: 4 }) {
             if (this.subDisplayMode !== 'translated' && this.currentSubtitle.length > 0) {
-              Text(this.currentSubtitle)
+              Text(this.formatDisplaySubtitle(this.currentSubtitle))
                 .fontSize(this.subFontSize)
                 .fontColor('#FFFFFF')
                 .textAlign(TextAlign.Center)
             }
             if (this.subDisplayMode !== 'original' && this.currentTranslation.length > 0) {
-              Text(this.currentTranslation)
+              Text(this.formatDisplaySubtitle(this.currentTranslation))
                 .fontSize(Math.max(12, this.subFontSize - 2))
                 .fontColor(ACCENT_COLOR)
                 .textAlign(TextAlign.Center)
@@ -1088,8 +1100,9 @@ struct Index {
                   })
                 Button(this.subDisplayMode === 'bilingual' ? '双语' : (this.subDisplayMode === 'translated' ? '仅译' : '仅原'))
                   .layoutWeight(1)
-                  .height(26)
-                  .fontSize(10)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(11)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
                   .onClick(() => {
@@ -1098,6 +1111,16 @@ struct Index {
                     this.savePref('subDisplayMode', this.subDisplayMode);
                   })
               }.width('100%')
+              Button(this.hideSubPunctuation ? '隐藏标点：开 ✓' : '隐藏标点：关')
+                .width('100%')
+                .height(28)
+                .fontSize(11)
+                .fontColor(this.hideSubPunctuation ? '#081016' : '#DCE4EF')
+                .backgroundColor(this.hideSubPunctuation ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                .onClick(() => {
+                  this.hideSubPunctuation = !this.hideSubPunctuation;
+                  this.savePref('hideSubPunctuation', this.hideSubPunctuation);
+                })
             } else if (this.activeTab === 'enhance') {
               Text('画质修复（BasicVSRMobile / ncnn 预留）').fontSize(12).fontColor('#DCE4EF').alignSelf(ItemAlign.Start)
               Text('复用安卓端 basicvsr_mobile_v1 NCNN 模型，后续通过 HarmonyOS NAPI 接入。')

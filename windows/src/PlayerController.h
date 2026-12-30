@@ -32,6 +32,7 @@ class PlayerController : public QObject {
     Q_PROPERTY(QString subTextColor READ subTextColor WRITE setSubTextColor NOTIFY subtitleStyleChanged)
     Q_PROPERTY(QString subTransColor READ subTransColor WRITE setSubTransColor NOTIFY subtitleStyleChanged)
     Q_PROPERTY(bool subBold READ subBold WRITE setSubBold NOTIFY subtitleStyleChanged)
+    Q_PROPERTY(bool subHidePunctuation READ subHidePunctuation WRITE setSubHidePunctuation NOTIFY subtitleStyleChanged)
     Q_PROPERTY(QString statusToast READ statusToast NOTIFY statusToastChanged)
     Q_PROPERTY(QVariantList recentItems READ recentItems NOTIFY recentItemsChanged)
 
@@ -60,6 +61,7 @@ public:
     QString subTextColor() const { return m_subTextColor; }
     QString subTransColor() const { return m_subTransColor; }
     bool subBold() const { return m_subBold; }
+    bool subHidePunctuation() const { return m_subHidePunctuation; }
     QString statusToast() const { return m_statusToast; }
     QVariantList recentItems() const { return m_recentItems; }
 
@@ -80,6 +82,7 @@ public:
     void setSubTextColor(const QString& c);
     void setSubTransColor(const QString& c);
     void setSubBold(bool v);
+    void setSubHidePunctuation(bool v);
 
     Q_INVOKABLE void openLocalFile(const QUrl& url);
     Q_INVOKABLE void openStreamOrLink(const QString& rawInput);
@@ -130,6 +133,7 @@ private:
     QString m_subTextColor = QStringLiteral("#F6FAFF");
     QString m_subTransColor = QStringLiteral("#5CE1E6");
     bool m_subBold = true;
+    bool m_subHidePunctuation = true;
     QString m_statusToast;
     QVariantList m_recentItems;
 };

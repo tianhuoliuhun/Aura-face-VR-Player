@@ -555,6 +555,12 @@ GlassPanel {
                     }
                     Item { Layout.fillWidth: true }
                     CheckBox {
+                        text: "隐藏标点"
+                        checked: playerCtrl.subHidePunctuation
+                        onToggled: playerCtrl.subHidePunctuation = checked
+                        palette.windowText: "#D4DCE8"
+                    }
+                    CheckBox {
                         text: "粗体"
                         checked: playerCtrl.subBold
                         onToggled: playerCtrl.subBold = checked

@@ -482,6 +482,10 @@ ApplicationWindow {
         // Live Bilingual AI Subtitle Overlay
         Rectangle {
             id: subOverlay
+            function formatSubText(raw) {
+                if (!playerCtrl.subHidePunctuation || !raw) return raw
+                return raw.replace(/[。？！?!，,、：:；;……—–·~“”"‘’'「」『』（）()【】\[\]《》<>]+/g, " ").replace(/\s+/g, " ").trim()
+            }
             readonly property bool showOrig: tinyAsr.currentSubtitle.length > 0 && translator.displayMode !== "translated"
             readonly property bool showTrans: translator.enabled && translator.currentTranslation.length > 0
                                               && translator.displayMode !== "original"
@@ -505,7 +509,7 @@ ApplicationWindow {
                     visible: subOverlay.showOrig
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(subOverlay.parent.width - 152, implicitWidth)
-                    text: tinyAsr.currentSubtitle
+                    text: subOverlay.formatSubText(tinyAsr.currentSubtitle)
                     color: playerCtrl.subTextColor
                     font.pixelSize: playerCtrl.subFontSize
                     font.bold: playerCtrl.subBold
@@ -518,7 +522,7 @@ ApplicationWindow {
                     visible: subOverlay.showTrans
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(subOverlay.parent.width - 152, implicitWidth)
-                    text: translator.currentTranslation
+                    text: subOverlay.formatSubText(translator.currentTranslation)
                     color: playerCtrl.subTransColor
                     font.pixelSize: Math.max(12, playerCtrl.subFontSize - 2)
                     font.bold: playerCtrl.subBold

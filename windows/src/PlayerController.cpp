@@ -142,6 +142,13 @@ void PlayerController::setSubBold(bool v) {
     emit subtitleStyleChanged();
 }
 
+void PlayerController::setSubHidePunctuation(bool v) {
+    if (m_subHidePunctuation == v) return;
+    m_subHidePunctuation = v;
+    saveSubtitleStyle();
+    emit subtitleStyleChanged();
+}
+
 void PlayerController::loadSubtitleStyle() {
     QSettings s = makeSettings();
     m_subFontSize = std::clamp(s.value(QStringLiteral("sub/fontSize"), 20).toInt(), 14, 38);
@@ -150,6 +157,7 @@ void PlayerController::loadSubtitleStyle() {
     m_subTextColor = s.value(QStringLiteral("sub/textColor"), QStringLiteral("#F6FAFF")).toString();
     m_subTransColor = s.value(QStringLiteral("sub/transColor"), QStringLiteral("#5CE1E6")).toString();
     m_subBold = s.value(QStringLiteral("sub/bold"), true).toBool();
+    m_subHidePunctuation = s.value(QStringLiteral("sub/hidePunctuation"), true).toBool();
 }
 
 void PlayerController::saveSubtitleStyle() {
@@ -160,6 +168,7 @@ void PlayerController::saveSubtitleStyle() {
     s.setValue(QStringLiteral("sub/textColor"), m_subTextColor);
     s.setValue(QStringLiteral("sub/transColor"), m_subTransColor);
     s.setValue(QStringLiteral("sub/bold"), m_subBold);
+    s.setValue(QStringLiteral("sub/hidePunctuation"), m_subHidePunctuation);
 }
 
 void PlayerController::openLocalFile(const QUrl& url) {
