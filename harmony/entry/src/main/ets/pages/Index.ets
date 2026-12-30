@@ -220,7 +220,7 @@ struct Index {
   }
 
   private getActiveVideoSurfaceId(): string {
-    if (this.projectionMode === '2D' && this.directSurfaceId.length > 0) {
+    if (this.projectionMode === '2D') {
       return this.directSurfaceId;
     }
     try {
@@ -231,7 +231,7 @@ struct Index {
     } catch {
       // Fallback
     }
-    return this.directSurfaceId.length > 0 ? this.directSurfaceId : this.surfaceId;
+    return this.surfaceId;
   }
 
   private syncVrParams(): void {
@@ -604,28 +604,34 @@ struct Index {
             this.syncVrParams();
           })
 
-        // Solid black cinema backdrop when playing 2D video (hides VR GL XComponent behind letterbox bars)
+        // Solid black cinema backdrop & native 2D direct XComponent Surface
+        // Conditionally mounted because HarmonyOS XComponent hardware overlay ignores ArkUI opacity(0).
         if (this.hasMedia && this.projectionMode === '2D') {
           Column()
             .width('100%')
             .height('100%')
             .backgroundColor('#000000')
             .hitTestBehavior(HitTestMode.None)
-        }
 
-        // Native 2D direct XComponent Surface (fit-center aspect ratio, 100% hardware YUV color & orientation)
-        XComponent({
-          id: 'directSurface',
-          type: XComponentType.SURFACE,
-          controller: this.directXComponentController
-        })
-          .width(this.calcDirectWidth())
-          .height(this.calcDirectHeight())
-          .opacity((this.hasMedia && this.projectionMode === '2D') ? 1 : 0)
-          .hitTestBehavior(HitTestMode.None)
-          .onLoad(() => {
-            this.directSurfaceId = this.directXComponentController.getXComponentSurfaceId();
+          XComponent({
+            id: 'directSurface',
+            type: XComponentType.SURFACE,
+            controller: this.directXComponentController
           })
+            .width(this.calcDirectWidth())
+            .height(this.calcDirectHeight())
+            .hitTestBehavior(HitTestMode.None)
+            .onLoad(() => {
+              this.directSurfaceId = this.directXComponentController.getXComponentSurfaceId();
+              if (this.avPlayer && this.hasMedia && this.projectionMode === '2D' && this.directSurfaceId.length > 0) {
+                try {
+                  this.avPlayer.surfaceId = this.directSurfaceId;
+                } catch {
+                  // Ignore
+                }
+              }
+            })
+        }
 
         // Transparent Gesture Overlay (Pan + Pinch + Tap always wake chrome reliably)
         Column()
@@ -861,7 +867,7 @@ struct Index {
 
         // Right-Side Floating Quick Balls (1:1 Android: speed / play / +30s / -30s)
         if (this.hasMedia && this.chromeVisible && !this.isUiLocked && !this.drawerOpen) {
-          Column({ space: 10 }) {
+          Column({ space: 8 }) {
             Button(`${this.playbackSpeed}X`, { type: ButtonType.Circle })
               .width(44)
               .height(44)
@@ -891,12 +897,15 @@ struct Index {
               .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => this.togglePlayPause())
 
-            Button('30s\n»', { type: ButtonType.Circle })
+            Button({ type: ButtonType.Circle }) {
+              Column({ space: 0 }) {
+                Text('»').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                Text('30s').fontSize(9).fontColor('#E8E4F3')
+              }.alignItems(HorizontalAlign.Center)
+            }
               .width(44)
               .height(44)
               .padding(0)
-              .fontSize(10)
-              .fontColor('#FFFFFF')
               .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
               .shadow(ShadowStyle.OUTER_FLOATING_SM)
               .border({ width: 0.5, color: GLASS_BORDER })
@@ -909,12 +918,15 @@ struct Index {
                 this.wakeChrome();
               })
 
-            Button('«\n30s', { type: ButtonType.Circle })
+            Button({ type: ButtonType.Circle }) {
+              Column({ space: 0 }) {
+                Text('«').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                Text('30s').fontSize(9).fontColor('#E8E4F3')
+              }.alignItems(HorizontalAlign.Center)
+            }
               .width(44)
               .height(44)
               .padding(0)
-              .fontSize(10)
-              .fontColor('#FFFFFF')
               .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
               .shadow(ShadowStyle.OUTER_FLOATING_SM)
               .border({ width: 0.5, color: GLASS_BORDER })
@@ -927,7 +939,7 @@ struct Index {
                 this.wakeChrome();
               })
           }
-          .position({ x: '100%', y: '28%' })
+          .position({ x: '100%', y: '42%' })
           .translate({ x: -60 })
         }
 
