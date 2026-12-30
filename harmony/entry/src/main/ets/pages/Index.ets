@@ -66,6 +66,8 @@ struct Index {
   @State currentMediaUri: string = '';
   private modelMgr?: TinyAsrModelManager;
   private prefs?: preferences.Preferences;
+  private lastSavedPosSec: number = -1;
+  private resumeSeekDone: boolean = false;
   @State subDisplayMode: SubtitleDisplayMode = 'bilingual';
   @State currentSubtitle: string = '';
   @State currentTranslation: string = '';
@@ -120,6 +122,46 @@ struct Index {
       this.prefs.flush().catch(() => {});
     } catch {
       // Ignore
+    }
+  }
+
+  private resumeKeyForUri(uri: string): string {
+    let h = 2166136261;
+    for (let i = 0; i < uri.length; i++) {
+      h ^= uri.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return `resume_${h.toString(16)}`;
+  }
+
+  private saveResumePosition(force: boolean = false): void {
+    if (!this.prefs || this.currentMediaUri.length === 0 || this.durationMs <= 0) {
+      return;
+    }
+    if (this.positionMs >= this.durationMs - 5000) {
+      this.savePref(this.resumeKeyForUri(this.currentMediaUri), 0);
+      this.lastSavedPosSec = -1;
+      return;
+    }
+    if (this.positionMs < 3000) {
+      return;
+    }
+    const sec = Math.floor(this.positionMs / 1000);
+    if (!force && Math.abs(sec - this.lastSavedPosSec) < 5) {
+      return;
+    }
+    this.lastSavedPosSec = sec;
+    this.savePref(this.resumeKeyForUri(this.currentMediaUri), this.positionMs);
+  }
+
+  private getSavedResumePosition(uri: string): number {
+    if (!this.prefs || uri.length === 0) {
+      return 0;
+    }
+    try {
+      return Number(this.prefs.getSync(this.resumeKeyForUri(uri), 0));
+    } catch {
+      return 0;
     }
   }
 
@@ -393,6 +435,7 @@ struct Index {
   }
 
   private async releasePlayer(): Promise<void> {
+    this.saveResumePosition(true);
     if (this.avPlayer) {
       try {
         await this.avPlayer.release();
@@ -438,6 +481,8 @@ struct Index {
     this.positionMs = 0;
     this.durationMs = 0;
     this.videoAspect = 0;
+    this.lastSavedPosSec = -1;
+    this.resumeSeekDone = false;
     this.wakeChrome();
 
     const filtered = this.recentItems.filter((item) => item.url !== clean);
@@ -470,16 +515,36 @@ struct Index {
             this.videoAspect = player.width / player.height;
           }
           player.setVolume(this.volume);
+          if (!this.resumeSeekDone) {
+            this.resumeSeekDone = true;
+            const saved = this.getSavedResumePosition(clean);
+            if (saved > 3000 && (this.durationMs <= 0 || saved < this.durationMs - 5000)) {
+              try {
+                player.seek(saved);
+                this.positionMs = saved;
+                this.showToast(`已恢复上次进度 ${formatTimeMs(saved)}`);
+              } catch {
+                // Ignore seek failure
+              }
+            }
+          }
           await player.play();
           this.isPlaying = true;
         } else if (state === 'playing') {
           this.isPlaying = true;
-        } else if (state === 'paused' || state === 'stopped' || state === 'completed') {
+        } else if (state === 'paused' || state === 'stopped') {
           this.isPlaying = false;
+          this.saveResumePosition(true);
+        } else if (state === 'completed') {
+          this.isPlaying = false;
+          if (this.currentMediaUri.length > 0) {
+            this.savePref(this.resumeKeyForUri(this.currentMediaUri), 0);
+          }
         }
       });
       player.on('timeUpdate', (time: number) => {
         this.positionMs = time;
+        this.saveResumePosition(false);
         if (this.aiSubEnabled) {
           this.syncAsrFrame();
         }
@@ -799,34 +864,40 @@ struct Index {
             .alignItems(HorizontalAlign.Start)
             .layoutWeight(1)
 
-            Button('＋', { type: ButtonType.Circle })
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.plus'))
+                .fontSize(20)
+                .fontColor(['#FFFFFF'])
+            }
               .width(40)
               .height(40)
               .padding(0)
-              .fontSize(20)
-              .fontColor('#FFFFFF')
               .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
               .shadow(ShadowStyle.OUTER_FLOATING_SM)
               .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => this.pickLocalVideo())
 
-            Button('🌐', { type: ButtonType.Circle })
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.compass'))
+                .fontSize(20)
+                .fontColor(['#FFFFFF'])
+            }
               .width(40)
               .height(40)
               .padding(0)
-              .fontSize(16)
-              .fontColor('#FFFFFF')
               .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
               .shadow(ShadowStyle.OUTER_FLOATING_SM)
               .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => this.openBrowser())
 
-            Button('⚙', { type: ButtonType.Circle })
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.gearshape'))
+                .fontSize(20)
+                .fontColor(['#FFFFFF'])
+            }
               .width(40)
               .height(40)
               .padding(0)
-              .fontSize(18)
-              .fontColor('#FFFFFF')
               .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
               .shadow(ShadowStyle.OUTER_FLOATING_SM)
               .border({ width: 0.5, color: GLASS_BORDER })
@@ -843,12 +914,14 @@ struct Index {
 
         // Center-Left Circular UI Lock Button (1:1 Android)
         if (this.hasMedia && this.chromeVisible) {
-          Button(this.isUiLocked ? '🔒' : '🔓', { type: ButtonType.Circle })
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph(this.isUiLocked ? $r('sys.symbol.lock_fill') : $r('sys.symbol.lock_open_fill'))
+              .fontSize(20)
+              .fontColor([this.isUiLocked ? '#FF6B6B' : ACCENT_COLOR])
+          }
             .width(46)
             .height(46)
             .padding(0)
-            .fontSize(18)
-            .fontColor(this.isUiLocked ? '#FF6B6B' : ACCENT_COLOR)
             .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
             .shadow(ShadowStyle.OUTER_FLOATING_SM)
             .border({ width: 0.5, color: GLASS_BORDER })
@@ -886,12 +959,14 @@ struct Index {
                 this.wakeChrome();
               })
 
-            Button(this.isPlaying ? '❚❚' : '▶', { type: ButtonType.Circle })
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
+                .fontSize(18)
+                .fontColor(['#FFFFFF'])
+            }
               .width(44)
               .height(44)
               .padding(0)
-              .fontSize(14)
-              .fontColor('#FFFFFF')
               .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
               .shadow(ShadowStyle.OUTER_FLOATING_SM)
               .border({ width: 0.5, color: GLASS_BORDER })
@@ -989,12 +1064,14 @@ struct Index {
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#E8EFF7')
               Blank()
-              Button('✕')
+              Button({ type: ButtonType.Circle }) {
+                SymbolGlyph($r('sys.symbol.xmark'))
+                  .fontSize(15)
+                  .fontColor(['#E8EFF7'])
+              }
                 .width(32)
                 .height(32)
                 .padding(0)
-                .fontSize(14)
-                .fontColor('#E8EFF7')
                 .backgroundColor('rgba(255,255,255,0.12)')
                 .onClick(() => { this.drawerOpen = false; })
             }.width('100%')
@@ -1005,6 +1082,9 @@ struct Index {
               this.TabPill('画质', 'enhance')
               this.TabPill('传输', 'transport')
             }.width('100%')
+
+            Scroll() {
+              Column({ space: 10 }) {
 
             if (this.activeTab === 'projection') {
               Text('投影模式').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
@@ -1265,6 +1345,11 @@ struct Index {
                   .onClick(() => this.pickDocumentVideo())
               }.width('100%')
             }
+              }
+              .width('100%')
+            }
+            .scrollBar(BarState.Auto)
+            .constraintSize({ maxHeight: '52%' })
           }
           .width(296)
           .padding(16)
@@ -1313,12 +1398,14 @@ struct Index {
             Row() {
               // Left group
               Row({ space: 6 }) {
-                Button('↺', { type: ButtonType.Circle })
+                Button({ type: ButtonType.Circle }) {
+                  SymbolGlyph($r('sys.symbol.arrow_counterclockwise'))
+                    .fontSize(17)
+                    .fontColor(['#FFFFFF'])
+                }
                   .width(36)
                   .height(36)
                   .padding(0)
-                  .fontSize(15)
-                  .fontColor('#FFFFFF')
                   .backgroundColor('rgba(255,255,255,0.12)')
                   .onClick(() => {
                     this.fov = 90;
@@ -1327,12 +1414,14 @@ struct Index {
                     this.wakeChrome();
                   })
 
-                Button('🔒', { type: ButtonType.Circle })
+                Button({ type: ButtonType.Circle }) {
+                  SymbolGlyph($r('sys.symbol.lock_fill'))
+                    .fontSize(16)
+                    .fontColor(['#FFFFFF'])
+                }
                   .width(36)
                   .height(36)
                   .padding(0)
-                  .fontSize(14)
-                  .fontColor('#FFFFFF')
                   .backgroundColor('rgba(255,255,255,0.12)')
                   .onClick(() => {
                     this.isUiLocked = true;
@@ -1344,13 +1433,14 @@ struct Index {
               Blank()
 
               // Center lavender primary circular play/pause button
-              Button(this.isPlaying ? '❚❚' : '▶', { type: ButtonType.Circle })
+              Button({ type: ButtonType.Circle }) {
+                SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
+                  .fontSize(22)
+                  .fontColor(['#2A1E46'])
+              }
                 .width(50)
                 .height(50)
                 .padding(0)
-                .fontSize(18)
-                .fontWeight(FontWeight.Bold)
-                .fontColor('#2A1E46')
                 .backgroundColor(ACCENT_COLOR)
                 .onClick(() => this.togglePlayPause())
 
@@ -1384,12 +1474,14 @@ struct Index {
                     this.drawerOpen = true;
                   })
 
-                Button('⚙', { type: ButtonType.Circle })
+                Button({ type: ButtonType.Circle }) {
+                  SymbolGlyph($r('sys.symbol.gearshape'))
+                    .fontSize(17)
+                    .fontColor([this.drawerOpen ? '#2A1E46' : '#FFFFFF'])
+                }
                   .width(36)
                   .height(36)
                   .padding(0)
-                  .fontSize(15)
-                  .fontColor(this.drawerOpen ? '#2A1E46' : '#FFFFFF')
                   .backgroundColor(this.drawerOpen ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
                   .onClick(() => { this.drawerOpen = !this.drawerOpen; })
               }

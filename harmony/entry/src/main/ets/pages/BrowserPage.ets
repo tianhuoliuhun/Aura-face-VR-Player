@@ -263,12 +263,14 @@ export struct BrowserPageView {
     NavDestination() {
       Column() {
         Row({ space: 6 }) {
-          Button('←')
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.arrow_left'))
+              .fontSize(18)
+              .fontColor(['#E8EFF7'])
+          }
             .width(34)
             .height(34)
             .padding(0)
-            .fontSize(17)
-            .fontColor('#E8EFF7')
             .backgroundColor('rgba(255,255,255,0.10)')
             .onClick(() => {
               if (this.controller.accessBackward()) {
@@ -278,12 +280,14 @@ export struct BrowserPageView {
               }
             })
 
-          Button('↻')
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+              .fontSize(17)
+              .fontColor(['#E8EFF7'])
+          }
             .width(34)
             .height(34)
             .padding(0)
-            .fontSize(16)
-            .fontColor('#E8EFF7')
             .backgroundColor('rgba(255,255,255,0.10)')
             .onClick(() => this.controller.refresh())
 
@@ -312,12 +316,14 @@ export struct BrowserPageView {
             .enabled(this.canPlayNow() && !this.isResolving)
             .onClick(() => { this.playLatestWithCookies(); })
 
-          Button('✕')
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.xmark'))
+              .fontSize(15)
+              .fontColor(['#E8EFF7'])
+          }
             .width(34)
             .height(34)
             .padding(0)
-            .fontSize(14)
-            .fontColor('#E8EFF7')
             .backgroundColor('rgba(255,255,255,0.10)')
             .onClick(() => this.pathStack.pop())
         }
