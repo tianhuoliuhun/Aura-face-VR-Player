@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
 #include <mutex>
@@ -223,25 +224,6 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
 
     OH_AVDemuxer_SelectTrackByID(demuxer, static_cast<uint32_t>(audioTrack));
 
-    // Load TinyASR model for requested pack
-    SetStatus("正在加载 TinyASR 模型…");
-    char err[512] = {0};
-    tinyasr_models* model = tinyasr_load_file(tzfPath.c_str(), vadPath.c_str(), err, sizeof(err));
-    if (!model) {
-        OH_AVDemuxer_Destroy(demuxer);
-        OH_AVSource_Destroy(source);
-        if (fd >= 0) close(fd);
-        SetStatus(std::string("模型加载失败：") + err);
-        g_asrRunning.store(false);
-        return;
-    }
-    tinyasr_set_threads(model, 2);
-    std::string chosenLang = preferredLang;
-    if (tinyasr_lang_count(model) > 0) {
-        const char* first = tinyasr_lang(model, 0);
-        if (first && first[0]) chosenLang = first;
-    }
-
     struct DecoderCtx {
         OH_AVDemuxer* demuxer = nullptr;
         uint32_t track = 0;
@@ -260,7 +242,6 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
 
     OH_AVCodec* codec = OH_AudioCodec_CreateByMime(mime.c_str(), false);
     if (!codec) {
-        tinyasr_free(model);
         OH_AVDemuxer_Destroy(demuxer);
         OH_AVSource_Destroy(source);
         if (fd >= 0) close(fd);
@@ -339,6 +320,105 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
     OH_AVFormat_Destroy(decFmt);
     OH_AudioCodec_Prepare(codec);
     OH_AudioCodec_Start(codec);
+
+    // Optional tinylid 8s probe auto language routing across all downloaded .tzf packs
+    std::string activePack = preferredLang;
+    std::string chosenLang = preferredLang;
+    const std::string lidPath = modelsDir + "/tinylid.bin";
+    std::vector<std::string> packs;
+    if (DIR* dir = opendir(modelsDir.c_str())) {
+        while (struct dirent* ent = readdir(dir)) {
+            std::string name(ent->d_name);
+            if (name.size() > 4 && name.substr(name.size() - 4) == ".tzf") {
+                packs.push_back(name.substr(0, name.size() - 4));
+            }
+        }
+        closedir(dir);
+    }
+
+    if (autoRoute && packs.size() >= 2 && access(lidPath.c_str(), R_OK) == 0) {
+        SetStatus("tinylid 自动识别语种中…");
+        const size_t wantSamples = static_cast<size_t>(kTargetRate) * 8;
+        while (!isStale()) {
+            size_t avail = 0;
+            { std::lock_guard<std::mutex> lock(ctx.pcmMtx); avail = ctx.pcm16k.size(); }
+            if (avail >= wantSamples || ctx.done.load()) break;
+            usleep(30000);
+        }
+        std::vector<float> probe;
+        {
+            std::lock_guard<std::mutex> lock(ctx.pcmMtx);
+            const size_t take = std::min(ctx.pcm16k.size(), wantSamples);
+            probe.assign(ctx.pcm16k.begin(), ctx.pcm16k.begin() + static_cast<ptrdiff_t>(take));
+        }
+        std::vector<uint8_t> lidBytes, vadBytes;
+        if (!isStale() && probe.size() >= static_cast<size_t>(kTargetRate) && ReadFileBytes(lidPath, lidBytes)) {
+            std::string candidates;
+            for (const auto& p : packs) {
+                size_t s = 0;
+                while (s < p.size()) {
+                    size_t dash = p.find('-', s);
+                    std::string tok = (dash == std::string::npos) ? p.substr(s) : p.substr(s, dash - s);
+                    if (!tok.empty()) {
+                        if (!candidates.empty()) candidates += ',';
+                        candidates += tok;
+                    }
+                    if (dash == std::string::npos) break;
+                    s = dash + 1;
+                }
+            }
+            if (TinylidModel* lid = tinylid_load(lidBytes.data(), lidBytes.size())) {
+                if (ReadFileBytes(vadPath, vadBytes)) {
+                    tinylid_set_vad(lid, vadBytes.data(), vadBytes.size());
+                }
+                tinylid_set_threads(lid, 2);
+                char langOut[32] = {0};
+                float prob = 0.0f;
+                const int32_t rc = tinylid_detect(lid, probe.data(), probe.size(),
+                                                  candidates.c_str(), langOut, sizeof(langOut), &prob);
+                if (rc == 1 && prob >= 0.45f && langOut[0] != '\0') {
+                    std::string detected(langOut);
+                    for (const auto& p : packs) {
+                        if (p == detected || p.find(detected + "-") == 0 || p.find("-" + detected) != std::string::npos) {
+                            activePack = p;
+                            chosenLang = detected;
+                            OH_LOG_INFO(LOG_APP, "tinylid auto-routed pack=%{public}s lang=%{public}s prob=%{public}.3f",
+                                        activePack.c_str(), chosenLang.c_str(), prob);
+                            break;
+                        }
+                    }
+                }
+                tinylid_free(lid);
+            }
+        }
+    }
+
+    const std::string chosenTzf = modelsDir + "/" + activePack + ".tzf";
+    SetStatus("正在加载 TinyASR 模型（" + activePack + "）…");
+    char err[512] = {0};
+    tinyasr_models* model = tinyasr_load_file(chosenTzf.c_str(), vadPath.c_str(), err, sizeof(err));
+    if (!model) {
+        OH_AudioCodec_Stop(codec);
+        OH_AudioCodec_Destroy(codec);
+        OH_AVDemuxer_Destroy(demuxer);
+        OH_AVSource_Destroy(source);
+        if (fd >= 0) close(fd);
+        SetStatus(std::string("模型加载失败：") + err);
+        g_asrRunning.store(false);
+        return;
+    }
+    tinyasr_set_threads(model, 2);
+    if (tinyasr_lang_count(model) > 0) {
+        bool matched = false;
+        for (uint32_t i = 0; i < tinyasr_lang_count(model); ++i) {
+            const char* c = tinyasr_lang(model, i);
+            if (c && chosenLang == c) { matched = true; break; }
+        }
+        if (!matched) {
+            const char* first = tinyasr_lang(model, 0);
+            if (first && first[0]) chosenLang = first;
+        }
+    }
 
     tinyasr_session* sess = tinyasr_session_new(model, chosenLang.c_str(), nullptr, 1, 0, err, sizeof(err));
     if (!sess) {

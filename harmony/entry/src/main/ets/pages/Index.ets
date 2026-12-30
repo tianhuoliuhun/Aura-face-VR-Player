@@ -17,10 +17,11 @@ import {
   extractTitleFromUrl,
   formatTimeMs
 } from '../model/PlayerModels';
-import { SubtitleTranslator } from '../services/SubtitleTranslator';
+import { SubtitleTranslator, TranslateEngine } from '../services/SubtitleTranslator';
 import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
 import { BrowserPageView } from './BrowserPage';
 import { common } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
 
 @Entry
 @Component
@@ -43,6 +44,8 @@ struct Index {
   @State swapEyes: boolean = false;
   @State fov: number = 90;
   @State aiSubEnabled: boolean = false;
+  @State subFontSize: number = 18;
+  @State translateEngine: TranslateEngine = 'bilibili';
   @State tinyAsrVersion: number = 0;
   @State asrPack: string = 'zh';
   @State asrStatus: string = '空闲';
@@ -53,6 +56,7 @@ struct Index {
   @State readyPacksKey: number = 0;
   @State currentMediaUri: string = '';
   private modelMgr?: TinyAsrModelManager;
+  private prefs?: preferences.Preferences;
   @State subDisplayMode: SubtitleDisplayMode = 'bilingual';
   @State currentSubtitle: string = '';
   @State currentTranslation: string = '';
@@ -77,8 +81,34 @@ struct Index {
       if (ctx && ctx.filesDir) {
         this.modelMgr = new TinyAsrModelManager(ctx.filesDir);
       }
+      if (ctx) {
+        preferences.getPreferences(ctx, 'aura_lens_prefs').then((p) => {
+          this.prefs = p;
+          const fs = p.getSync('subFontSize', 18) as number;
+          if (fs >= 12 && fs <= 32) { this.subFontSize = fs; }
+          const dm = p.getSync('subDisplayMode', 'bilingual') as string;
+          if (dm === 'bilingual' || dm === 'translated' || dm === 'original') {
+            this.subDisplayMode = dm as SubtitleDisplayMode;
+          }
+          const eng = p.getSync('translateEngine', 'bilibili') as string;
+          if (eng === 'bilibili' || eng === 'bing' || eng === 'mymemory') {
+            this.translateEngine = eng as TranslateEngine;
+            this.translator.engine = this.translateEngine;
+          }
+        }).catch(() => {});
+      }
     } catch {
       // Ignore in previewer
+    }
+  }
+
+  private savePref(key: string, val: preferences.ValueType): void {
+    if (!this.prefs) { return; }
+    try {
+      this.prefs.putSync(key, val);
+      this.prefs.flush().catch(() => {});
+    } catch {
+      // Ignore
     }
   }
 
@@ -577,13 +607,13 @@ struct Index {
           Column({ space: 4 }) {
             if (this.subDisplayMode !== 'translated' && this.currentSubtitle.length > 0) {
               Text(this.currentSubtitle)
-                .fontSize(18)
+                .fontSize(this.subFontSize)
                 .fontColor('#FFFFFF')
                 .textAlign(TextAlign.Center)
             }
             if (this.subDisplayMode !== 'original' && this.currentTranslation.length > 0) {
               Text(this.currentTranslation)
-                .fontSize(16)
+                .fontSize(Math.max(12, this.subFontSize - 2))
                 .fontColor(ACCENT_COLOR)
                 .textAlign(TextAlign.Center)
             }
@@ -766,6 +796,57 @@ struct Index {
                 .fontColor(this.aiSubEnabled ? '#081016' : '#DCE4EF')
                 .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                 .onClick(() => { this.aiSubEnabled = !this.aiSubEnabled; })
+              Text('翻译引擎').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 4 }) {
+                ForEach(['bilibili', 'bing', 'mymemory'], (eng: string) => {
+                  Button(eng === 'bilibili' ? 'B站' : (eng === 'bing' ? 'Bing' : 'MyMem'))
+                    .layoutWeight(1)
+                    .height(26)
+                    .fontSize(10)
+                    .fontColor(this.translateEngine === eng ? '#081016' : '#DCE4EF')
+                    .backgroundColor(this.translateEngine === eng ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                    .onClick(() => {
+                      this.translateEngine = eng as TranslateEngine;
+                      this.translator.engine = this.translateEngine;
+                      this.translator.clearCache();
+                      this.savePref('translateEngine', eng);
+                    })
+                })
+              }.width('100%')
+              Text(`字幕样式（字号 ${this.subFontSize}）`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 4 }) {
+                Button('A-')
+                  .width(40)
+                  .height(26)
+                  .fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.subFontSize = Math.max(12, this.subFontSize - 2);
+                    this.savePref('subFontSize', this.subFontSize);
+                  })
+                Button('A+')
+                  .width(40)
+                  .height(26)
+                  .fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.subFontSize = Math.min(32, this.subFontSize + 2);
+                    this.savePref('subFontSize', this.subFontSize);
+                  })
+                Button(this.subDisplayMode === 'bilingual' ? '双语' : (this.subDisplayMode === 'translated' ? '仅译' : '仅原'))
+                  .layoutWeight(1)
+                  .height(26)
+                  .fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.subDisplayMode = this.subDisplayMode === 'bilingual'
+                      ? 'translated' : (this.subDisplayMode === 'translated' ? 'original' : 'bilingual');
+                    this.savePref('subDisplayMode', this.subDisplayMode);
+                  })
+              }.width('100%')
             } else if (this.activeTab === 'enhance') {
               Text('画质修复（BasicVSRMobile / ncnn 预留）').fontSize(12).fontColor('#DCE4EF').alignSelf(ItemAlign.Start)
               Text('复用安卓端 basicvsr_mobile_v1 NCNN 模型，后续通过 HarmonyOS NAPI 接入。')
