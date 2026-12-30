@@ -12,25 +12,24 @@
 
 namespace {
 
-constexpr const char* kVertSrc = R"(#version 300 es
-layout(location = 0) in vec2 aPos;
-out vec2 vUv;
+constexpr const char* kVertSrc = R"(attribute vec2 aPos;
+varying vec2 vUv;
 void main() {
     vUv = aPos * 0.5 + 0.5;
     gl_Position = vec4(aPos, 0.0, 1.0);
 }
 )";
 
-// Same VR projection math as Android & Windows MpvVrItem (GLSL ES 3.00)
-constexpr const char* kFragSrc = R"(#version 300 es
-#extension GL_OES_EGL_image_external_essl3 : require
+// Official HarmonyOS OH_NativeImage shader: ESSL 1.00 + GL_OES_EGL_image_external
+// ensures hardware YUV->RGB conversion on Kirin/Maleoon GPUs (avoids green/magenta tint).
+constexpr const char* kFragSrc = R"(#extension GL_OES_EGL_image_external : require
 precision highp float;
 
-in vec2 vUv;
-out vec4 fragColor;
+varying vec2 vUv;
 
 uniform samplerExternalOES uTex;
 uniform sampler2D uPanoTex;
+uniform mat4 uTexMatrix;
 uniform int uHasFrame;
 uniform int uHasPano;
 uniform int uProjMode;     // 0=2D, 1=VR360, 2=VR180, 3=EAC, 4=Fisheye
@@ -98,7 +97,7 @@ void main() {
             uv = dirToEquirect(d);
         } else if (uProjMode == 2) {
             if (d.z > 0.0) {
-                fragColor = vec4(0.02, 0.03, 0.05, 1.0);
+                gl_FragColor = vec4(0.02, 0.03, 0.05, 1.0);
                 return;
             }
             float lon = atan(d.x, -d.z);
@@ -110,7 +109,7 @@ void main() {
             float theta = acos(clamp(-d.z, -1.0, 1.0));
             float r = theta / (PI * 0.5) * 0.5;
             if (r > 0.5) {
-                fragColor = vec4(0.02, 0.03, 0.05, 1.0);
+                gl_FragColor = vec4(0.02, 0.03, 0.05, 1.0);
                 return;
             }
             float phi = atan(d.y, d.x);
@@ -120,15 +119,16 @@ void main() {
     }
 
     if (uHasFrame == 1) {
-        fragColor = texture(uTex, uv);
+        vec2 vuv = (uTexMatrix * vec4(uv.x, uv.y, 0.0, 1.0)).xy;
+        gl_FragColor = texture2D(uTex, vuv);
     } else if (uHasPano == 1) {
-        fragColor = texture(uPanoTex, vec2(uv.x, 1.0 - uv.y));
+        gl_FragColor = texture2D(uPanoTex, vec2(uv.x, 1.0 - uv.y));
     } else {
         // Subtle dark spherical grid before first decoded video frame arrives
         float gx = smoothstep(0.96, 1.0, abs(cos(uv.x * PI * 12.0)));
         float gy = smoothstep(0.96, 1.0, abs(cos(uv.y * PI * 6.0)));
         float g = max(gx, gy) * 0.16;
-        fragColor = vec4(0.03 + g * 0.25, 0.04 + g * 0.85, 0.07 + g * 0.90, 1.0);
+        gl_FragColor = vec4(0.03 + g * 0.25, 0.04 + g * 0.85, 0.07 + g * 0.90, 1.0);
     }
 }
 )";
@@ -268,6 +268,7 @@ bool VrRenderer::InitShaders() {
     m_program = glCreateProgram();
     glAttachShader(m_program, vs);
     glAttachShader(m_program, fs);
+    glBindAttribLocation(m_program, 0, "aPos");
     glLinkProgram(m_program);
     glDeleteShader(vs);
     glDeleteShader(fs);
@@ -418,8 +419,15 @@ void VrRenderer::DrawLocked() {
     if (!eglMakeCurrent(m_display, m_surface, m_surface, m_context)) {
         return;
     }
+    float texMatrix[16] = {
+        1, 0, 0, 0,
+        0, -1, 0, 0,
+        0, 0, 1, 0,
+        0, 1, 0, 1
+    };
     if (m_nativeImage && m_hasVideoFrame) {
         OH_NativeImage_UpdateSurfaceImage(m_nativeImage);
+        OH_NativeImage_GetTransformMatrix(m_nativeImage, texMatrix);
     }
     if (m_panoDirty && m_panoTex && !m_pendingPanoRgba.empty() && m_pendingPanoW > 0 && m_pendingPanoH > 0) {
         glBindTexture(GL_TEXTURE_2D, m_panoTex);
@@ -442,6 +450,7 @@ void VrRenderer::DrawLocked() {
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, m_panoTex);
     glUniform1i(glGetUniformLocation(m_program, "uPanoTex"), 1);
+    glUniformMatrix4fv(glGetUniformLocation(m_program, "uTexMatrix"), 1, GL_FALSE, texMatrix);
     glUniform1i(glGetUniformLocation(m_program, "uHasFrame"), m_hasVideoFrame ? 1 : 0);
     glUniform1i(glGetUniformLocation(m_program, "uHasPano"), m_hasPano ? 1 : 0);
     glUniform1i(glGetUniformLocation(m_program, "uProjMode"), m_projMode);
