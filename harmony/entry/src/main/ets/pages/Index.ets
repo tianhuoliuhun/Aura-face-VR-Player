@@ -43,6 +43,9 @@ struct Index {
   @State isPlaying: boolean = false;
   @State positionMs: number = 0;
   @State durationMs: number = 0;
+  @State videoAspect: number = 0;
+  @State stageW: number = 0;
+  @State stageH: number = 0;
   @State volume: number = 0.85;
   @State projectionMode: ProjectionMode = '2D';
   @State stereoMode: StereoMode = 'MONO';
@@ -416,6 +419,7 @@ struct Index {
     this.hasMedia = true;
     this.positionMs = 0;
     this.durationMs = 0;
+    this.videoAspect = 0;
     this.wakeChrome();
 
     const filtered = this.recentItems.filter((item) => item.url !== clean);
@@ -444,6 +448,9 @@ struct Index {
           await player.prepare();
         } else if (state === 'prepared') {
           this.durationMs = player.duration > 0 ? player.duration : 0;
+          if (player.width > 0 && player.height > 0) {
+            this.videoAspect = player.width / player.height;
+          }
           player.setVolume(this.volume);
           await player.play();
           this.isPlaying = true;
@@ -457,6 +464,11 @@ struct Index {
         this.positionMs = time;
         if (this.aiSubEnabled) {
           this.syncAsrFrame();
+        }
+      });
+      player.on('videoSizeChange', (width: number, height: number) => {
+        if (width > 0 && height > 0) {
+          this.videoAspect = width / height;
         }
       });
       player.on('error', (err) => {
@@ -537,6 +549,22 @@ struct Index {
     this.wakeChrome();
   }
 
+  private calcDirectWidth(): Length {
+    if (this.videoAspect <= 0 || this.stageW <= 0 || this.stageH <= 0) {
+      return '100%';
+    }
+    const stageAspect = this.stageW / this.stageH;
+    return stageAspect > this.videoAspect ? this.stageH * this.videoAspect : '100%';
+  }
+
+  private calcDirectHeight(): Length {
+    if (this.videoAspect <= 0 || this.stageW <= 0 || this.stageH <= 0) {
+      return '100%';
+    }
+    const stageAspect = this.stageW / this.stageH;
+    return stageAspect > this.videoAspect ? '100%' : this.stageW / this.videoAspect;
+  }
+
   build() {
     Navigation(this.pathStack) {
       Stack({ alignContent: Alignment.Center }) {
@@ -555,14 +583,14 @@ struct Index {
             this.syncVrParams();
           })
 
-        // Native 2D direct XComponent Surface (zero shader overhead, 100% hardware YUV color & orientation)
+        // Native 2D direct XComponent Surface (fit-center aspect ratio, 100% hardware YUV color & orientation)
         XComponent({
           id: 'directSurface',
           type: XComponentType.SURFACE,
           controller: this.directXComponentController
         })
-          .width('100%')
-          .height('100%')
+          .width(this.calcDirectWidth())
+          .height(this.calcDirectHeight())
           .opacity((this.hasMedia && this.projectionMode === '2D') ? 1 : 0)
           .hitTestBehavior(HitTestMode.None)
           .onLoad(() => {
@@ -1168,6 +1196,10 @@ struct Index {
       .width('100%')
       .height('100%')
       .backgroundColor(BG_DARK)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        this.stageW = Number(newArea.width);
+        this.stageH = Number(newArea.height);
+      })
     }
     .navDestination(this.PageMap)
     .mode(NavigationMode.Stack)
