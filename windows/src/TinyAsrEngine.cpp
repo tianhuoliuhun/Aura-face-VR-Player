@@ -406,11 +406,25 @@ void TinyAsrEngine::appendMergedCuesFromJson(const QByteArray& json, const QStri
     double cueEnd = -1.0;
     std::vector<SubtitleCueItem> added;
 
+    auto trimLeadingPunct = [](QString s) -> QString {
+        int i = 0;
+        while (i < s.size()) {
+            const QChar c = s[i];
+            if (c.isSpace() || c == u'，' || c == u',' || c == u'。' || c == u'、'
+                || c == u'：' || c == u':' || c == u'；' || c == u';') {
+                ++i;
+            } else {
+                break;
+            }
+        }
+        return s.mid(i).trimmed();
+    };
+
     auto flush = [&]() {
-        const QString s = buf.trimmed();
+        const QString s = trimLeadingPunct(buf);
         if (!s.isEmpty() && cueStart >= 0.0) {
             const qint64 sMs = static_cast<qint64>(cueStart * 1000.0);
-            const qint64 eMs = static_cast<qint64>(std::max(cueEnd, cueStart + 0.8) * 1000.0);
+            const qint64 eMs = static_cast<qint64>(std::max(cueEnd, cueStart + 0.9) * 1000.0);
             added.push_back(SubtitleCueItem{sMs, eMs, s});
         }
         buf.clear();
@@ -426,7 +440,7 @@ void TinyAsrEngine::appendMergedCuesFromJson(const QByteArray& json, const QStri
         const double st = std::max(0.0, obj.value(QStringLiteral("start")).toDouble(cueEnd >= 0.0 ? cueEnd : 0.0));
         const double en = std::max(st + 0.1, obj.value(QStringLiteral("end")).toDouble(st + 0.3));
 
-        if (cueEnd >= 0.0 && st - cueEnd > 0.60) flush();
+        if (cueEnd >= 0.0 && st - cueEnd > 0.55) flush();
         if (cueStart < 0.0) cueStart = st;
         if (!buf.isEmpty() && !cjk && !isSentenceEnd(t[0]) && !isSoftBreak(t[0]) && t[0] != u'.') {
             buf.append(QLatin1Char(' '));
@@ -437,9 +451,34 @@ void TinyAsrEngine::appendMergedCuesFromJson(const QByteArray& json, const QStri
         const QChar last = t[t.size() - 1];
         const double dur = cueEnd - cueStart;
         const bool hardEnd = isSentenceEnd(last);
-        const bool softEnd = (buf.size() >= 16 || dur >= 4.0) && isSoftBreak(last);
-        const bool tooLong = buf.size() >= 26 || dur >= 5.5;
-        if (hardEnd || softEnd || tooLong) flush();
+        const bool softEnd = isSoftBreak(last) && buf.size() >= 8;
+        const bool tooLong = buf.size() >= 20 || dur >= 4.5;
+        if (hardEnd || softEnd) {
+            flush();
+        } else if (tooLong) {
+            // Prefer splitting cleanly at the last comma/space instead of cutting mid-word
+            int splitIdx = -1;
+            for (int i = buf.size() - 1; i >= buf.size() / 3; --i) {
+                const QChar c = buf[i];
+                if (c == u'，' || c == u',' || c == u'、' || c == u' ') {
+                    splitIdx = i;
+                    break;
+                }
+            }
+            if (splitIdx >= 0) {
+                const QString tail = trimLeadingPunct(buf.mid(splitIdx + 1));
+                buf = buf.left(splitIdx);
+                const double splitEnd = cueEnd;
+                flush();
+                if (!tail.isEmpty()) {
+                    buf = tail;
+                    cueStart = st;
+                    cueEnd = splitEnd;
+                }
+            } else {
+                flush();
+            }
+        }
     }
     flush();
 
