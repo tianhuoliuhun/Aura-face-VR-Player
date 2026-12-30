@@ -77,12 +77,26 @@ export class TinyAsrModelManager {
 
   async downloadPack(pack: AsrPackInfo, onProgress: (pct: number, text: string) => void): Promise<boolean> {
     if (!this.isVadReady()) {
-      onProgress(5, '正在下载 silero_vad.onnx…');
-      const vadOk = await this.downloadWithFallback('silero_vad.onnx', `${this.modelsDir}/silero_vad.onnx`, (p) => {
-        onProgress(Math.floor(p * 0.15), `silero_vad.onnx ${p}%`);
+      const vadGz = `${this.modelsDir}/silero_vad.onnx.gz`;
+      const vadDst = `${this.modelsDir}/silero_vad.onnx`;
+      onProgress(5, '正在下载 silero_vad.onnx.gz…');
+      const vadOk = await this.downloadWithFallback('silero_vad.onnx.gz', vadGz, (p) => {
+        onProgress(Math.floor(p * 0.15), `silero_vad ${p}%`);
       });
       if (!vadOk) {
-        onProgress(0, 'silero_vad.onnx 下载失败');
+        onProgress(0, 'silero_vad.onnx.gz 下载失败');
+        return false;
+      }
+      onProgress(15, '正在解压 silero_vad.onnx…');
+      let unzVad = false;
+      try {
+        unzVad = tinyAsr.gunzipFile(vadGz, vadDst);
+      } catch {
+        unzVad = false;
+      }
+      try { fs.unlinkSync(vadGz); } catch {}
+      if (!unzVad || !this.isVadReady()) {
+        onProgress(0, 'silero_vad.onnx 解压或校验失败');
         return false;
       }
     }
