@@ -775,66 +775,73 @@ struct Index {
           .borderRadius(22)
         }
 
-        // Top Gradient Scrim & Action Bar (matching Android VRPlayerControlBars.kt)
+        // Top Bar (1:1 Android: left title + subtitle, right 3 circular frosted icon buttons)
         if ((this.chromeVisible && !this.isUiLocked) || !this.hasMedia) {
-          Row({ space: 6 }) {
-            Image($r('app.media.app_icon'))
-              .width(24)
-              .height(24)
-              .borderRadius(12)
-            Text('Aura Lens')
-              .fontSize(14)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(ACCENT_COLOR)
-            if (this.hasMedia) {
-              Text(`${this.sourceTitle} · ${this.projectionMode}`)
+          Row({ space: 10 }) {
+            Column({ space: 2 }) {
+              Text('Aura Lens')
+                .fontSize(17)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#F5F2FF')
+              Text(this.hasMedia ? `${this.sourceTitle} · ${this.projectionMode}` : '演示媒体 · VR / 2D 播放器')
                 .fontSize(11)
-                .fontColor('#E8EFF7')
+                .fontColor('rgba(255,255,255,0.78)')
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .layoutWeight(1)
-                .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-                .backgroundColor('rgba(255,255,255,0.10)')
-                .borderRadius(12)
-            } else {
-              Blank()
             }
-            Button('免责')
-              .height(30)
-              .padding({ left: 10, right: 10 })
-              .fontSize(11)
-              .fontColor('#DCE4EF')
-              .backgroundColor('rgba(255,255,255,0.12)')
-              .borderRadius(15)
-              .onClick(() => { this.disclaimerOpen = true; })
-            Button('浏览器')
-              .height(30)
-              .padding({ left: 10, right: 10 })
-              .fontSize(11)
-              .fontColor('#E8EFF7')
-              .backgroundColor('rgba(255,255,255,0.14)')
-              .borderRadius(15)
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Button('＋', { type: ButtonType.Circle })
+              .width(40)
+              .height(40)
+              .padding(0)
+              .fontSize(20)
+              .fontColor('#FFFFFF')
+              .backgroundColor(GLASS_BG)
+              .border({ width: 1, color: GLASS_BORDER })
+              .onClick(() => this.pickLocalVideo())
+
+            Button('🌐', { type: ButtonType.Circle })
+              .width(40)
+              .height(40)
+              .padding(0)
+              .fontSize(16)
+              .fontColor('#FFFFFF')
+              .backgroundColor(GLASS_BG)
+              .border({ width: 1, color: GLASS_BORDER })
               .onClick(() => this.openBrowser())
+
+            Button('⚙', { type: ButtonType.Circle })
+              .width(40)
+              .height(40)
+              .padding(0)
+              .fontSize(18)
+              .fontColor('#FFFFFF')
+              .backgroundColor(GLASS_BG)
+              .border({ width: 1, color: GLASS_BORDER })
+              .onClick(() => { this.drawerOpen = !this.drawerOpen; })
           }
           .width('100%')
-          .padding({ left: 14, right: 14, top: 40, bottom: 26 })
+          .padding({ left: 16, right: 16, top: 42, bottom: 26 })
           .linearGradient({
             direction: GradientDirection.Bottom,
-            colors: [['rgba(20, 22, 30, 0.90)', 0.0], ['rgba(20, 22, 30, 0.50)', 0.65], ['rgba(20, 22, 30, 0.0)', 1.0]]
+            colors: [['rgba(20, 20, 26, 0.85)', 0.0], ['rgba(20, 20, 26, 0.35)', 0.7], ['rgba(20, 20, 26, 0.0)', 1.0]]
           })
           .position({ x: 0, y: 0 })
         }
 
-        // Center-Left Circular UI Lock Button (matching Android ui_lock_button)
+        // Center-Left Circular UI Lock Button (1:1 Android)
         if (this.hasMedia && this.chromeVisible) {
           Button(this.isUiLocked ? '🔒' : '🔓', { type: ButtonType.Circle })
             .width(46)
             .height(46)
+            .padding(0)
             .fontSize(18)
-            .fontColor(this.isUiLocked ? '#FF5252' : ACCENT_COLOR)
-            .backgroundColor(GLASS_BG)
+            .fontColor(this.isUiLocked ? '#FF6B6B' : ACCENT_COLOR)
+            .backgroundColor('rgba(28, 28, 34, 0.85)')
             .border({ width: 1, color: GLASS_BORDER })
-            .position({ x: 14, y: '46%' })
+            .position({ x: 16, y: '44%' })
             .onClick(() => {
               this.isUiLocked = !this.isUiLocked;
               if (this.isUiLocked) {
@@ -845,6 +852,74 @@ struct Index {
               }
               this.wakeChrome();
             })
+        }
+
+        // Right-Side Floating Quick Balls (1:1 Android: speed / play / +30s / -30s)
+        if (this.hasMedia && this.chromeVisible && !this.isUiLocked && !this.drawerOpen) {
+          Column({ space: 10 }) {
+            Button(`${this.playbackSpeed}X`, { type: ButtonType.Circle })
+              .width(44)
+              .height(44)
+              .padding(0)
+              .fontSize(11)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#FFFFFF')
+              .backgroundColor(GLASS_BG)
+              .border({ width: 1, color: GLASS_BORDER })
+              .onClick(() => {
+                const steps: number[] = [0.75, 1.0, 1.25, 1.5, 2.0];
+                const next = steps[(steps.indexOf(this.playbackSpeed) + 1) % steps.length];
+                this.applyPlaybackSpeed(next);
+                this.showToast(`倍速 ${next}x`);
+                this.wakeChrome();
+              })
+
+            Button(this.isPlaying ? '❚❚' : '▶', { type: ButtonType.Circle })
+              .width(44)
+              .height(44)
+              .padding(0)
+              .fontSize(14)
+              .fontColor('#FFFFFF')
+              .backgroundColor(GLASS_BG)
+              .border({ width: 1, color: GLASS_BORDER })
+              .onClick(() => this.togglePlayPause())
+
+            Button('30s\n»', { type: ButtonType.Circle })
+              .width(44)
+              .height(44)
+              .padding(0)
+              .fontSize(10)
+              .fontColor('#FFFFFF')
+              .backgroundColor(GLASS_BG)
+              .border({ width: 1, color: GLASS_BORDER })
+              .onClick(() => {
+                if (this.avPlayer) {
+                  const target = Math.min(this.durationMs > 0 ? this.durationMs : this.positionMs + 30000, this.positionMs + 30000);
+                  this.avPlayer.seek(target);
+                  this.showToast('快进 30s');
+                }
+                this.wakeChrome();
+              })
+
+            Button('«\n30s', { type: ButtonType.Circle })
+              .width(44)
+              .height(44)
+              .padding(0)
+              .fontSize(10)
+              .fontColor('#FFFFFF')
+              .backgroundColor(GLASS_BG)
+              .border({ width: 1, color: GLASS_BORDER })
+              .onClick(() => {
+                if (this.avPlayer) {
+                  const target = Math.max(0, this.positionMs - 30000);
+                  this.avPlayer.seek(target);
+                  this.showToast('快退 30s');
+                }
+                this.wakeChrome();
+              })
+          }
+          .position({ x: '100%', y: '28%' })
+          .translate({ x: -60 })
         }
 
         // Toast Banner (centered cleanly in Stack)
@@ -1179,130 +1254,132 @@ struct Index {
           .translate({ x: -312 })
         }
 
-        // Bottom Gradient Scrim & 2-Row Transport Controls (matching Android PlayerControlBar.kt)
+        // Bottom Rounded Frosted Glass Control Dock (1:1 Android PlayerControlBar)
         if ((this.chromeVisible && !this.isUiLocked) && this.hasMedia) {
           Column({ space: 10 }) {
-            // Row 1: Progress Bar
-            Row({ space: 8 }) {
-              Text(formatTimeMs(this.positionMs)).fontSize(11).fontColor('#C7D2E0')
-              Slider({
-                value: this.durationMs > 0 ? Math.min(this.positionMs, this.durationMs) : 0,
-                min: 0,
-                max: this.durationMs > 0 ? this.durationMs : 1
-              })
-                .layoutWeight(1)
-                .selectedColor(ACCENT_COLOR)
-                .trackColor('rgba(255,255,255,0.22)')
-                .onChange((v, mode) => {
-                  if (mode === SliderChangeMode.End && this.avPlayer) {
-                    this.avPlayer.seek(Math.floor(v));
-                  }
+            if (this.currentMediaUri.length === 0) {
+              Row() {
+                Text('★ 全景图像已静态渲染 · 手指拖拽查看')
+                  .fontSize(11)
+                  .fontColor('#FFE082')
+                  .layoutWeight(1)
+                Text('支持双指缩放')
+                  .fontSize(10)
+                  .fontColor('rgba(255,255,255,0.68)')
+              }.width('100%')
+            } else {
+              Row({ space: 8 }) {
+                Text(formatTimeMs(this.positionMs)).fontSize(10).fontColor('#D4D0E2')
+                Slider({
+                  value: this.durationMs > 0 ? Math.min(this.positionMs, this.durationMs) : 0,
+                  min: 0,
+                  max: this.durationMs > 0 ? this.durationMs : 1
                 })
-              Text(formatTimeMs(this.durationMs)).fontSize(11).fontColor('#C7D2E0')
-            }.width('100%')
+                  .layoutWeight(1)
+                  .selectedColor(ACCENT_COLOR)
+                  .trackColor('rgba(255,255,255,0.24)')
+                  .onChange((v, mode) => {
+                    if (mode === SliderChangeMode.End && this.avPlayer) {
+                      this.avPlayer.seek(Math.floor(v));
+                    }
+                  })
+                Text(formatTimeMs(this.durationMs)).fontSize(10).fontColor('#D4D0E2')
+              }.width('100%')
+            }
 
-            // Row 2: Center Primary Play/Pause (50vp circle) flanked by Reset View & Open
-            Row({ space: 28 }) {
-              Button('↺', { type: ButtonType.Circle })
-                .width(40)
-                .height(40)
-                .fontSize(18)
-                .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.12)')
-                .onClick(() => {
-                  this.fov = 90;
-                  try { vrRender.resetView(); } catch {}
-                  this.showToast('视角已回正');
-                  this.wakeChrome();
-                })
+            // Single 3-group Android control bar row
+            Row() {
+              // Left group
+              Row({ space: 6 }) {
+                Button('↺', { type: ButtonType.Circle })
+                  .width(36)
+                  .height(36)
+                  .padding(0)
+                  .fontSize(15)
+                  .fontColor('#FFFFFF')
+                  .backgroundColor('rgba(255,255,255,0.12)')
+                  .onClick(() => {
+                    this.fov = 90;
+                    try { vrRender.resetView(); } catch {}
+                    this.showToast('视角已回正');
+                    this.wakeChrome();
+                  })
 
+                Button('🔒', { type: ButtonType.Circle })
+                  .width(36)
+                  .height(36)
+                  .padding(0)
+                  .fontSize(14)
+                  .fontColor('#FFFFFF')
+                  .backgroundColor('rgba(255,255,255,0.12)')
+                  .onClick(() => {
+                    this.isUiLocked = true;
+                    this.drawerOpen = false;
+                    this.showToast('已锁定控制界面');
+                  })
+              }
+
+              Blank()
+
+              // Center lavender primary circular play/pause button
               Button(this.isPlaying ? '❚❚' : '▶', { type: ButtonType.Circle })
                 .width(50)
                 .height(50)
+                .padding(0)
                 .fontSize(18)
                 .fontWeight(FontWeight.Bold)
-                .fontColor('#081016')
+                .fontColor('#2A1E46')
                 .backgroundColor(ACCENT_COLOR)
                 .onClick(() => this.togglePlayPause())
 
-              Button('＋', { type: ButtonType.Circle })
-                .width(40)
-                .height(40)
-                .fontSize(20)
-                .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.12)')
-                .onClick(() => this.pickLocalVideo())
-            }.justifyContent(FlexAlign.Center).width('100%')
+              Blank()
 
-            // Row 3: 5 Evenly Distributed Feature Pills
-            Row({ space: 6 }) {
-              Button(this.projectionMode)
-                .layoutWeight(1)
-                .height(34)
-                .fontSize(11)
-                .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.12)')
-                .borderRadius(17)
-                .onClick(() => {
-                  this.activeTab = 'projection';
-                  this.drawerOpen = !this.drawerOpen;
-                })
+              // Right group
+              Row({ space: 6 }) {
+                Button(this.projectionMode === '2D' ? '2D' : 'VR', { type: ButtonType.Circle })
+                  .width(36)
+                  .height(36)
+                  .padding(0)
+                  .fontSize(10)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.projectionMode !== '2D' ? '#2A1E46' : '#FFFFFF')
+                  .backgroundColor(this.projectionMode !== '2D' ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
+                  .onClick(() => {
+                    this.activeTab = 'projection';
+                    this.drawerOpen = !this.drawerOpen;
+                  })
 
-              Button(this.aiSubEnabled ? '字幕✓' : '字幕')
-                .layoutWeight(1)
-                .height(34)
-                .fontSize(11)
-                .fontColor(this.aiSubEnabled ? '#081016' : '#E8EFF7')
-                .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
-                .borderRadius(17)
-                .onClick(() => {
-                  this.activeTab = 'subtitle';
-                  this.drawerOpen = true;
-                })
+                Button('CC', { type: ButtonType.Circle })
+                  .width(36)
+                  .height(36)
+                  .padding(0)
+                  .fontSize(10)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.aiSubEnabled ? '#2A1E46' : '#FFFFFF')
+                  .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
+                  .onClick(() => {
+                    this.activeTab = 'subtitle';
+                    this.drawerOpen = true;
+                  })
 
-              Button(`${this.playbackSpeed}x`)
-                .layoutWeight(1)
-                .height(34)
-                .fontSize(11)
-                .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.12)')
-                .borderRadius(17)
-                .onClick(() => {
-                  const steps: number[] = [0.75, 1.0, 1.25, 1.5, 2.0];
-                  const idx = steps.indexOf(this.playbackSpeed);
-                  const next = steps[(idx + 1) % steps.length];
-                  this.applyPlaybackSpeed(next);
-                  this.showToast(`倍速 ${next}x`);
-                  this.wakeChrome();
-                })
-
-              Button('浏览')
-                .layoutWeight(1)
-                .height(34)
-                .fontSize(11)
-                .fontColor('#E8EFF7')
-                .backgroundColor('rgba(255,255,255,0.12)')
-                .borderRadius(17)
-                .onClick(() => this.openBrowser())
-
-              Button('设置')
-                .layoutWeight(1)
-                .height(34)
-                .fontSize(11)
-                .fontColor(this.drawerOpen ? '#081016' : '#E8EFF7')
-                .backgroundColor(this.drawerOpen ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
-                .borderRadius(17)
-                .onClick(() => { this.drawerOpen = !this.drawerOpen; })
-            }.width('100%')
+                Button('⚙', { type: ButtonType.Circle })
+                  .width(36)
+                  .height(36)
+                  .padding(0)
+                  .fontSize(15)
+                  .fontColor(this.drawerOpen ? '#2A1E46' : '#FFFFFF')
+                  .backgroundColor(this.drawerOpen ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
+                  .onClick(() => { this.drawerOpen = !this.drawerOpen; })
+              }
+            }.width('100%').alignItems(VerticalAlign.Center)
           }
-          .width('100%')
-          .padding({ left: 14, right: 14, top: 28, bottom: 48 })
-          .linearGradient({
-            direction: GradientDirection.Top,
-            colors: [['rgba(12, 16, 24, 0.94)', 0.0], ['rgba(12, 16, 24, 0.72)', 0.65], ['rgba(12, 16, 24, 0.0)', 1.0]]
-          })
-          .position({ x: 0, y: '100%' })
-          .translate({ y: -196 })
+          .width('94%')
+          .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+          .backgroundColor('rgba(36, 38, 46, 0.78)')
+          .border({ width: 1, color: GLASS_BORDER })
+          .borderRadius(24)
+          .position({ x: '3%', y: '100%' })
+          .translate({ y: -158 })
         }
         if (this.disclaimerOpen) {
           Column({ space: 10 }) {
