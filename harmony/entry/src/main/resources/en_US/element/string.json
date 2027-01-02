@@ -1,17 +1,448 @@
 {
   "string": [
-    { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
-    { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
-    { "name": "EntryAbility_label", "value": "Aura Lens" },
-    { "name": "open_local_video", "value": "Open Video" },
-    { "name": "open_file_manager", "value": "Browse Files" },
-    { "name": "builtin_browser", "value": "Web Browser" },
-    { "name": "recent_media", "value": "Recent" },
-    { "name": "disclaimer_title", "value": "Disclaimer & Licenses" },
-    { "name": "disclaimer_ack", "value": "Got It" },
-    { "name": "tab_projection", "value": "VR" },
-    { "name": "tab_subtitle", "value": "Subs" },
-    { "name": "tab_enhance", "value": "Enhance" },
-    { "name": "tab_transport", "value": "Stream" }
+    {
+      "name": "module_desc",
+      "value": "Aura Lens VR Player Entry Module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Aura Lens Main Player"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Aura Lens"
+    },
+    {
+      "name": "open_local_video",
+      "value": "Open Video"
+    },
+    {
+      "name": "open_file_manager",
+      "value": "Browse Files"
+    },
+    {
+      "name": "builtin_browser",
+      "value": "Web Browser"
+    },
+    {
+      "name": "recent_media",
+      "value": "Recent"
+    },
+    {
+      "name": "disclaimer_title",
+      "value": "Disclaimer & Licenses"
+    },
+    {
+      "name": "disclaimer_ack",
+      "value": "Got It"
+    },
+    {
+      "name": "tab_projection",
+      "value": "VR"
+    },
+    {
+      "name": "tab_subtitle",
+      "value": "Subs"
+    },
+    {
+      "name": "tab_enhance",
+      "value": "Beauty"
+    },
+    {
+      "name": "tab_transport",
+      "value": "Media"
+    },
+    {
+      "name": "home_subtitle",
+      "value": "Local Immersive VR / 2D Media Player"
+    },
+    {
+      "name": "privacy_and_license",
+      "value": "Privacy & Licenses"
+    },
+    {
+      "name": "demo_surround",
+      "value": "3D Gallery"
+    },
+    {
+      "name": "top_demo_subtitle",
+      "value": "Demo · VR / 2D Player"
+    },
+    {
+      "name": "drawer_title",
+      "value": "Controls"
+    },
+    {
+      "name": "balls_on",
+      "value": "Balls: ON"
+    },
+    {
+      "name": "balls_off",
+      "value": "Balls: OFF"
+    },
+    {
+      "name": "balls_master_on",
+      "value": "Floating Balls: ON ✓"
+    },
+    {
+      "name": "balls_master_off",
+      "value": "Floating Balls: OFF"
+    },
+    {
+      "name": "reset_positions",
+      "value": "Reset Pos"
+    },
+    {
+      "name": "pano_hint",
+      "value": "★ 360° Gallery · Drag to look around"
+    },
+    {
+      "name": "pinch_hint",
+      "value": "Pinch to zoom"
+    },
+    {
+      "name": "projection_mode",
+      "value": "Projection Mode"
+    },
+    {
+      "name": "jp_vr_presets",
+      "value": "JP VR Presets"
+    },
+    {
+      "name": "stereo_format",
+      "value": "Stereo Format"
+    },
+    {
+      "name": "stereo_mono",
+      "value": "2D Mono"
+    },
+    {
+      "name": "stereo_sbs",
+      "value": "SBS 3D"
+    },
+    {
+      "name": "stereo_tab",
+      "value": "TAB 3D"
+    },
+    {
+      "name": "left_eye",
+      "value": "Left Eye"
+    },
+    {
+      "name": "right_eye",
+      "value": "Right Eye"
+    },
+    {
+      "name": "fisheye_fov_label",
+      "value": "Fisheye FOV"
+    },
+    {
+      "name": "mirror_split_label",
+      "value": "Mirror / Audio Swap / VR Split"
+    },
+    {
+      "name": "mirror_h_on",
+      "value": "Mirror: ON ✓"
+    },
+    {
+      "name": "mirror_h_off",
+      "value": "Mirror: OFF"
+    },
+    {
+      "name": "audio_mirror_on",
+      "value": "Audio Swap: ON ✓"
+    },
+    {
+      "name": "audio_mirror_off",
+      "value": "Audio Swap: OFF"
+    },
+    {
+      "name": "split_vr_on",
+      "value": "VR Split: ON"
+    },
+    {
+      "name": "split_vr_off",
+      "value": "VR Split: OFF"
+    },
+    {
+      "name": "ipd_offset_label",
+      "value": "IPD Offset"
+    },
+    {
+      "name": "distortion_on",
+      "value": "Lens Distortion (Cardboard): ON ✓"
+    },
+    {
+      "name": "distortion_off",
+      "value": "Lens Distortion (Cardboard): OFF"
+    },
+    {
+      "name": "fov_label",
+      "value": "FOV"
+    },
+    {
+      "name": "reset_view",
+      "value": "Recenter"
+    },
+    {
+      "name": "gyro_on",
+      "value": "Gyro: ON"
+    },
+    {
+      "name": "gyro_off",
+      "value": "Gyro: OFF"
+    },
+    {
+      "name": "gyro_invert_on",
+      "value": "Invert: ON"
+    },
+    {
+      "name": "gyro_invert_off",
+      "value": "Invert: OFF"
+    },
+    {
+      "name": "playback_speed",
+      "value": "Speed"
+    },
+    {
+      "name": "ball_clock",
+      "value": "Clock"
+    },
+    {
+      "name": "ball_watch",
+      "value": "Watch"
+    },
+    {
+      "name": "ball_marker",
+      "value": "Mark"
+    },
+    {
+      "name": "ball_speed",
+      "value": "Speed"
+    },
+    {
+      "name": "ball_play",
+      "value": "Play"
+    },
+    {
+      "name": "ball_fwd",
+      "value": "Fwd"
+    },
+    {
+      "name": "ball_bwd",
+      "value": "Back"
+    },
+    {
+      "name": "ball_vol",
+      "value": "Vol"
+    },
+    {
+      "name": "vol_mute",
+      "value": "Mute"
+    },
+    {
+      "name": "auto_asr_on",
+      "value": "Auto ASR: ON ✓"
+    },
+    {
+      "name": "auto_asr_off",
+      "value": "Auto ASR: OFF"
+    },
+    {
+      "name": "auto_lang_on",
+      "value": "Auto Lang: ON ✓"
+    },
+    {
+      "name": "auto_lang_off",
+      "value": "Auto Lang: OFF"
+    },
+    {
+      "name": "asr_start",
+      "value": "Start ASR"
+    },
+    {
+      "name": "asr_stop",
+      "value": "Stop"
+    },
+    {
+      "name": "asr_layer_off",
+      "value": "Hide Subtitles"
+    },
+    {
+      "name": "asr_layer_on",
+      "value": "Show Subtitles"
+    },
+    {
+      "name": "translate_engine",
+      "value": "Translate Engine"
+    },
+    {
+      "name": "sub_mode_bilingual",
+      "value": "Bilingual"
+    },
+    {
+      "name": "sub_mode_translated",
+      "value": "Trans Only"
+    },
+    {
+      "name": "sub_mode_original",
+      "value": "Orig Only"
+    },
+    {
+      "name": "hide_punct_on",
+      "value": "Hide Punct: ON ✓"
+    },
+    {
+      "name": "hide_punct_off",
+      "value": "Hide Punct: OFF"
+    },
+    {
+      "name": "bold_on",
+      "value": "Bold: ON"
+    },
+    {
+      "name": "bold_off",
+      "value": "Bold: OFF"
+    },
+    {
+      "name": "sub_orig_color",
+      "value": "Original Color"
+    },
+    {
+      "name": "sub_trans_color",
+      "value": "Translation Color"
+    },
+    {
+      "name": "sub_bg_alpha",
+      "value": "Background Opacity"
+    },
+    {
+      "name": "sub_bg_none",
+      "value": "Off"
+    },
+    {
+      "name": "sub_pos_label",
+      "value": "Vertical Position"
+    },
+    {
+      "name": "sub_pos_bottom",
+      "value": "Low"
+    },
+    {
+      "name": "sub_pos_mid",
+      "value": "Normal"
+    },
+    {
+      "name": "sub_pos_high",
+      "value": "High"
+    },
+    {
+      "name": "sub_pos_center",
+      "value": "Center"
+    },
+    {
+      "name": "sub_reset_style",
+      "value": "Reset Subtitle Style"
+    },
+    {
+      "name": "load_ext_sub",
+      "value": "Load Subtitle (.srt/.vtt/.ass)"
+    },
+    {
+      "name": "clear_btn",
+      "value": "Clear"
+    },
+    {
+      "name": "beauty_header",
+      "value": "Real-Time Beauty (GPU · 2D / VR)"
+    },
+    {
+      "name": "beauty_orig",
+      "value": "Off"
+    },
+    {
+      "name": "beauty_natural",
+      "value": "Natural"
+    },
+    {
+      "name": "beauty_clear",
+      "value": "Clear"
+    },
+    {
+      "name": "beauty_cream",
+      "value": "Cream"
+    },
+    {
+      "name": "beauty_smooth",
+      "value": "Smooth"
+    },
+    {
+      "name": "beauty_whiten",
+      "value": "Whiten"
+    },
+    {
+      "name": "beauty_rosy",
+      "value": "Rosy"
+    },
+    {
+      "name": "beauty_sharpen",
+      "value": "Sharpen"
+    },
+    {
+      "name": "beauty_note",
+      "value": "Applies live to 2D video (GPU shader), VR video & 3D gallery."
+    },
+    {
+      "name": "local_media_privacy",
+      "value": "Local Media & Privacy"
+    },
+    {
+      "name": "clear_cache",
+      "value": "Clear Cache & History"
+    },
+    {
+      "name": "glass_level_label",
+      "value": "Glass Blur Level (Native BlurStyle)"
+    },
+    {
+      "name": "glass_sys",
+      "value": "System"
+    },
+    {
+      "name": "glass_thin",
+      "value": "Thin"
+    },
+    {
+      "name": "glass_reg",
+      "value": "Regular"
+    },
+    {
+      "name": "glass_thick",
+      "value": "Thick"
+    },
+    {
+      "name": "glass_off",
+      "value": "Off"
+    },
+    {
+      "name": "privacy_modal_title_accepted",
+      "value": "Privacy Policy, Disclaimer & Licenses"
+    },
+    {
+      "name": "privacy_modal_title_first",
+      "value": "Privacy Guide & Disclaimer"
+    },
+    {
+      "name": "privacy_modal_body",
+      "value": "Aura Lens is a local media player and does not provide, store, or host any media content.\n\n• Permissions: INTERNET is used only for on-demand ASR model downloads and optional online translation. GYROSCOPE is used for optional VR head tracking. Local files use the system picker with no broad storage permission.\n• Privacy: No personal data or analytics are collected. Settings, progress, and optional API keys stay locally on your device and can be cleared in Controls → Media → Clear Cache.\n• Open-Source Licenses: TinyASR (GPL-3.0-or-later); silero-vad (MIT).\n• Version: Aura Lens v0.1.0 (com.liuhun.vrfacegoodplayer)"
+    },
+    {
+      "name": "privacy_disagree_exit",
+      "value": "Disagree & Exit"
+    },
+    {
+      "name": "privacy_agree_continue",
+      "value": "Agree & Continue"
+    }
   ]
 }

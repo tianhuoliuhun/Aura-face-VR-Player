@@ -28,6 +28,7 @@ import { common } from '@kit.AbilityKit';
 import { window, display } from '@kit.ArkUI';
 import { preferences } from '@kit.ArkData';
 import { sensor } from '@kit.SensorServiceKit';
+import { resourceManager } from '@kit.LocalizationKit';
 
 @Entry
 @Component
@@ -88,6 +89,7 @@ struct Index {
   @State currentMediaUri: string = '';
   private modelMgr?: TinyAsrModelManager;
   private prefs?: preferences.Preferences;
+  private resMgr?: resourceManager.ResourceManager;
   private lastSavedPosSec: number = -1;
   private resumeSeekDone: boolean = false;
   @State subDisplayMode: SubtitleDisplayMode = 'bilingual';
@@ -140,6 +142,9 @@ struct Index {
     }
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (ctx) {
+        this.resMgr = ctx.resourceManager;
+      }
       if (ctx && ctx.filesDir) {
         this.modelMgr = new TinyAsrModelManager(ctx.filesDir);
       }
@@ -221,6 +226,18 @@ struct Index {
       }
     } catch {
       // Ignore in previewer
+    }
+  }
+
+  private t(name: string, fallback: string): string {
+    if (!this.resMgr) {
+      return fallback;
+    }
+    try {
+      const s = this.resMgr.getStringByNameSync(name);
+      return (s && s.length > 0) ? s : fallback;
+    } catch {
+      return fallback;
     }
   }
 
@@ -791,9 +808,9 @@ struct Index {
   }
 
   private stereoLabel(m: StereoMode): string {
-    if (m === 'SBS') { return '左右3D'; }
-    if (m === 'TAB') { return '上下3D'; }
-    return '平面2D';
+    if (m === 'SBS') { return this.t('stereo_sbs', '左右3D'); }
+    if (m === 'TAB') { return this.t('stereo_tab', '上下3D'); }
+    return this.t('stereo_mono', '平面2D');
   }
 
   private getActiveVideoSurfaceId(): string {
@@ -1404,7 +1421,7 @@ struct Index {
               .letterSpacing(4)
               .fontColor(ACCENT_COLOR)
 
-            Text('本地沉浸式 VR / 2D 媒体播放器')
+            Text($r('app.string.home_subtitle'))
               .fontSize(13)
               .fontColor('#B4C0D0')
 
@@ -1431,7 +1448,7 @@ struct Index {
               }.width('100%')
 
               Row({ space: 8 }) {
-                Button('隐私与许可')
+                Button($r('app.string.privacy_and_license'))
                   .layoutWeight(1)
                   .height(38)
                   .fontSize(12)
@@ -1440,7 +1457,7 @@ struct Index {
                   .borderRadius(10)
                   .onClick(() => { this.disclaimerOpen = true; })
 
-                Button('3D 环绕演示')
+                Button($r('app.string.demo_surround'))
                   .layoutWeight(1)
                   .height(38)
                   .fontSize(12)
@@ -1454,7 +1471,7 @@ struct Index {
 
             if (this.recentItems.length > 0) {
               Column({ space: 6 }) {
-                Text('最近播放')
+                Text($r('app.string.recent_media'))
                   .fontSize(11)
                   .fontColor('#8A99B0')
                   .alignSelf(ItemAlign.Start)
@@ -1500,7 +1517,7 @@ struct Index {
                 .fontSize(17)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#F5F2FF')
-              Text(this.hasMedia ? `${this.sourceTitle} · ${this.projectionMode}` : '演示媒体 · VR / 2D 播放器')
+              Text(this.hasMedia ? `${this.sourceTitle} · ${this.projectionMode}` : this.t('top_demo_subtitle', '演示媒体 · VR / 2D 播放器'))
                 .fontSize(11)
                 .fontColor('rgba(255,255,255,0.78)')
                 .maxLines(1)
@@ -1609,7 +1626,7 @@ struct Index {
               Button({ type: ButtonType.Circle }) {
                 Column({ space: 0 }) {
                   Text(formatTimeMs(this.watchSec * 1000)).fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                  Text('观看').fontSize(8).fontColor('#D4D0E2')
+                  Text($r('app.string.ball_watch')).fontSize(8).fontColor('#D4D0E2')
                 }.alignItems(HorizontalAlign.Center)
               }
                 .width(44)
@@ -1638,7 +1655,7 @@ struct Index {
               Button({ type: ButtonType.Circle }) {
                 Column({ space: 0 }) {
                   Text(this.markerMs >= 0 ? '★' : '☆').fontSize(11).fontWeight(FontWeight.Bold).fontColor(this.markerMs >= 0 ? ACCENT_COLOR : '#FFFFFF')
-                  Text(this.markerMs >= 0 ? formatTimeMs(this.markerMs) : '标记').fontSize(8).fontColor('#D4D0E2')
+                  Text(this.markerMs >= 0 ? formatTimeMs(this.markerMs) : this.t('ball_marker', '标记')).fontSize(8).fontColor('#D4D0E2')
                 }.alignItems(HorizontalAlign.Center)
               }
                 .width(44)
@@ -1813,8 +1830,8 @@ struct Index {
             if (this.ballOn[7]) {
               Button({ type: ButtonType.Circle }) {
                 Column({ space: 0 }) {
-                  Text(this.volume <= 0.01 ? '静音' : `${Math.round(this.volume * 100)}%`).fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                  Text('音量').fontSize(8).fontColor('#D4D0E2')
+                  Text(this.volume <= 0.01 ? this.t('vol_mute', '静音') : `${Math.round(this.volume * 100)}%`).fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                  Text($r('app.string.ball_vol')).fontSize(8).fontColor('#D4D0E2')
                 }.alignItems(HorizontalAlign.Center)
               }
                 .width(44)
@@ -1896,12 +1913,12 @@ struct Index {
         if (this.drawerOpen) {
           Column({ space: 12 }) {
             Row({ space: 6 }) {
-              Text('控制台')
+              Text($r('app.string.drawer_title'))
                 .fontSize(15)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#E8EFF7')
               Blank()
-              Button(this.floatingBallsEnabled ? '悬浮球：开' : '悬浮球：关')
+              Button(this.floatingBallsEnabled ? this.t('balls_on', '悬浮球：开') : this.t('balls_off', '悬浮球：关'))
                 .height(28)
                 .padding({ left: 10, right: 10 })
                 .fontSize(10)
@@ -1926,17 +1943,17 @@ struct Index {
             }.width('100%')
 
             Row({ space: 5 }) {
-              this.TabPill('投影', 'projection')
-              this.TabPill('字幕', 'subtitle')
-              this.TabPill('画质', 'enhance')
-              this.TabPill('传输', 'transport')
+              this.TabPill($r('app.string.tab_projection'), 'projection')
+              this.TabPill($r('app.string.tab_subtitle'), 'subtitle')
+              this.TabPill($r('app.string.tab_enhance'), 'enhance')
+              this.TabPill($r('app.string.tab_transport'), 'transport')
             }.width('100%')
 
             Scroll() {
               Column({ space: 10 }) {
 
             if (this.activeTab === 'projection') {
-              Text('投影模式').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.projection_mode')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Flex({ wrap: FlexWrap.Wrap }) {
                 ForEach(['2D', 'VR360', 'VR180', 'EAC', 'Fisheye'], (m: string) => {
                   Button(m)
@@ -1951,9 +1968,9 @@ struct Index {
                     })
                 })
               }
-              Text('日系 VR 常用预设').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.jp_vr_presets')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
-                Button('VR180 左右3D')
+                Button(`VR180 ${this.t('stereo_sbs', '左右3D')}`)
                   .layoutWeight(1).height(28).padding(0).fontSize(9)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
@@ -1963,7 +1980,7 @@ struct Index {
                     this.swapEyes = false;
                     this.syncVrParams();
                   })
-                Button('VR180 上下3D')
+                Button(`VR180 ${this.t('stereo_tab', '上下3D')}`)
                   .layoutWeight(1).height(28).padding(0).fontSize(9)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
@@ -1973,7 +1990,7 @@ struct Index {
                     this.swapEyes = false;
                     this.syncVrParams();
                   })
-                Button('魚眼200° 左右3D')
+                Button(`Fisheye200° ${this.t('stereo_sbs', '左右3D')}`)
                   .layoutWeight(1).height(28).padding(0).fontSize(9)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
@@ -1986,7 +2003,7 @@ struct Index {
                     this.syncLensOptions();
                   })
               }.width('100%')
-              Text('立体格式').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.stereo_format')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
                 ForEach(['MONO', 'SBS', 'TAB'], (s: string) => {
                   Button(this.stereoLabel(s as StereoMode))
@@ -2003,7 +2020,7 @@ struct Index {
               }.width('100%')
               if (this.stereoMode !== 'MONO') {
                 Row({ space: 6 }) {
-                  Button('左眼')
+                  Button($r('app.string.left_eye'))
                     .layoutWeight(1)
                     .height(30)
                     .fontSize(11)
@@ -2013,7 +2030,7 @@ struct Index {
                       this.swapEyes = false;
                       this.syncVrParams();
                     })
-                  Button('右眼')
+                  Button($r('app.string.right_eye'))
                     .layoutWeight(1)
                     .height(30)
                     .fontSize(11)
@@ -2026,7 +2043,7 @@ struct Index {
                 }.width('100%')
               }
               if (this.projectionMode === 'Fisheye') {
-                Text(`鱼眼视场角 (${this.fisheyeFovDeg}°)`).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+                Text(`${this.t('fisheye_fov_label', '鱼眼视场角')} (${this.fisheyeFovDeg}°)`).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
                 Row({ space: 6 }) {
                   ForEach([180, 190, 200, 220], (ff: number) => {
                     Button(`${ff}°`)
@@ -2044,9 +2061,9 @@ struct Index {
                   })
                 }.width('100%')
               }
-              Text('画面镜像 / 音频镜像 / 双眼分屏').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.mirror_split_label')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
-                Button(this.mirrorH ? '画面镜像：开 ✓' : '画面镜像：关')
+                Button(this.mirrorH ? this.t('mirror_h_on', '画面镜像：开 ✓') : this.t('mirror_h_off', '画面镜像：关'))
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)
@@ -2058,7 +2075,7 @@ struct Index {
                     this.savePref('mirrorH', this.mirrorH);
                     this.syncLensOptions();
                   })
-                Button(this.audioMirror ? '音频镜像：开 ✓' : '音频镜像：关')
+                Button(this.audioMirror ? this.t('audio_mirror_on', '音频镜像：开 ✓') : this.t('audio_mirror_off', '音频镜像：关'))
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)
@@ -2071,7 +2088,7 @@ struct Index {
                     this.syncAudioMirror();
                     this.showToast(this.audioMirror ? '已开启音频镜像（OH_AudioRenderer 左右声道互换）' : '已恢复系统正常声道');
                   })
-                Button(this.splitScreenVr ? 'VR 分屏：开' : 'VR 分屏：关')
+                Button(this.splitScreenVr ? this.t('split_vr_on', 'VR 分屏：开') : this.t('split_vr_off', 'VR 分屏：关'))
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)
@@ -2085,7 +2102,7 @@ struct Index {
                   })
               }.width('100%')
               if (this.splitScreenVr) {
-                Text(`瞳距偏移 ${Math.round(this.ipdOffset * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+                Text(`${this.t('ipd_offset_label', '瞳距偏移')} ${Math.round(this.ipdOffset * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
                 Slider({ value: (this.ipdOffset + 0.10) * 500, min: 0, max: 100 })
                   .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
                   .onChange((v) => {
@@ -2093,7 +2110,7 @@ struct Index {
                     this.savePref('ipdOffset', this.ipdOffset);
                     this.syncLensOptions();
                   })
-                Button(this.lensDistortion ? '透镜畸变矫正 (Cardboard)：开 ✓' : '透镜畸变矫正 (Cardboard)：关')
+                Button(this.lensDistortion ? this.t('distortion_on', '透镜畸变矫正 (Cardboard)：开 ✓') : this.t('distortion_off', '透镜畸变矫正 (Cardboard)：关'))
                   .width('100%')
                   .height(28)
                   .padding(0)
@@ -2107,7 +2124,7 @@ struct Index {
                   })
               }
               if (this.projectionMode !== '2D') {
-                Text(`视场角 FOV ${Math.round(this.fov)}°`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+                Text(`${this.t('fov_label', '视场角 FOV')} ${Math.round(this.fov)}°`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
                 Slider({ value: this.fov, min: 45, max: 140 })
                   .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
                   .onChange((v) => {
@@ -2115,7 +2132,7 @@ struct Index {
                     try { vrRender.setView(0, 0, this.fov); } catch {}
                   })
                 Row({ space: 6 }) {
-                  Button('回正视角')
+                  Button($r('app.string.reset_view'))
                     .layoutWeight(1)
                     .height(30)
                     .fontSize(11)
@@ -2128,7 +2145,7 @@ struct Index {
                         // Ignore
                       }
                     })
-                  Button(this.gyroEnabled ? '陀螺仪：开' : '陀螺仪：关')
+                  Button(this.gyroEnabled ? this.t('gyro_on', '陀螺仪：开') : this.t('gyro_off', '陀螺仪：关'))
                     .layoutWeight(1)
                     .height(30)
                     .padding(0)
@@ -2136,7 +2153,7 @@ struct Index {
                     .fontColor(this.gyroEnabled ? ACCENT_ON_COLOR : '#DCE4EF')
                     .backgroundColor(this.gyroEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                     .onClick(() => { this.toggleGyro(); })
-                  Button(this.gyroInverted ? '方向反转：开' : '方向反转：关')
+                  Button(this.gyroInverted ? this.t('gyro_invert_on', '方向反转：开') : this.t('gyro_invert_off', '方向反转：关'))
                     .layoutWeight(1)
                     .height(30)
                     .padding(0)
@@ -2150,7 +2167,7 @@ struct Index {
                 }.width('100%')
               }
               Row({ space: 6 }) {
-                Button(this.floatingBallsEnabled ? '悬浮球总开关：开 ✓' : '悬浮球总开关：关')
+                Button(this.floatingBallsEnabled ? this.t('balls_master_on', '悬浮球总开关：开 ✓') : this.t('balls_master_off', '悬浮球总开关：关'))
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)
@@ -2161,7 +2178,7 @@ struct Index {
                     this.floatingBallsEnabled = !this.floatingBallsEnabled;
                     this.savePref('floatingBallsEnabled', this.floatingBallsEnabled);
                   })
-                Button('重置位置')
+                Button($r('app.string.reset_positions'))
                   .width(72)
                   .height(28)
                   .padding(0)
@@ -2172,7 +2189,16 @@ struct Index {
               }.width('100%')
               if (this.floatingBallsEnabled) {
                 Flex({ wrap: FlexWrap.Wrap }) {
-                  ForEach(['时钟', '观看', '标记', '倍速', '播放', '快进', '快退', '音量'], (label: string, idx: number) => {
+                  ForEach([
+                    this.t('ball_clock', '时钟'),
+                    this.t('ball_watch', '观看'),
+                    this.t('ball_marker', '标记'),
+                    this.t('ball_speed', '倍速'),
+                    this.t('ball_play', '播放'),
+                    this.t('ball_fwd', '快进'),
+                    this.t('ball_bwd', '快退'),
+                    this.t('ball_vol', '音量')
+                  ], (label: string, idx: number) => {
                     Button(this.ballOn[idx] ? `${label} ✓` : label)
                       .height(26)
                       .padding({ left: 8, right: 8 })
@@ -2184,7 +2210,7 @@ struct Index {
                   })
                 }.width('100%')
               }
-              Text('倍速').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.playback_speed')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 ForEach([0.75, 1.0, 1.25, 1.5, 2.0], (spd: number) => {
                   Button(`${spd}x`)
@@ -2227,7 +2253,7 @@ struct Index {
                 .fontColor('#8A99B0')
                 .alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
-                Button(this.autoAsrEnabled ? '自动识别：开 ✓' : '自动识别：关')
+                Button(this.autoAsrEnabled ? this.t('auto_asr_on', '自动识别：开 ✓') : this.t('auto_asr_off', '自动识别：关'))
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)
@@ -2242,7 +2268,7 @@ struct Index {
                       this.startAsrForCurrent();
                     }
                   })
-                Button(this.autoLangDetect ? '自动语种：开 ✓' : '自动语种：关')
+                Button(this.autoLangDetect ? this.t('auto_lang_on', '自动语种：开 ✓') : this.t('auto_lang_off', '自动语种：关'))
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)
@@ -2258,7 +2284,7 @@ struct Index {
                   })
               }.width('100%')
               Row({ space: 6 }) {
-                Button('开始识别')
+                Button($r('app.string.asr_start'))
                   .layoutWeight(1)
                   .height(32)
                   .fontSize(11)
@@ -2269,7 +2295,7 @@ struct Index {
                     this.aiSubEnabled = true;
                     this.startAsrForCurrent();
                   })
-                Button('停止')
+                Button($r('app.string.asr_stop'))
                   .layoutWeight(1)
                   .height(32)
                   .fontSize(11)
@@ -2284,14 +2310,14 @@ struct Index {
                     this.asrStatus = '已停止';
                   })
               }.width('100%')
-              Button(this.aiSubEnabled ? '关闭字幕层' : '开启字幕层')
+              Button(this.aiSubEnabled ? this.t('asr_layer_off', '关闭字幕层') : this.t('asr_layer_on', '开启字幕层'))
                 .width('100%')
                 .height(32)
                 .fontSize(11)
                 .fontColor(this.aiSubEnabled ? '#081016' : '#DCE4EF')
                 .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                 .onClick(() => { this.aiSubEnabled = !this.aiSubEnabled; })
-              Text('翻译引擎').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.translate_engine')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 ForEach(['bilibili', 'bing', 'mymemory', 'openai'], (eng: string) => {
                   Button(eng === 'bilibili' ? 'B站' : (eng === 'bing' ? 'Bing' : (eng === 'mymemory' ? 'MyMem' : 'API')))
@@ -2376,7 +2402,11 @@ struct Index {
                     this.subFontSize = Math.min(32, this.subFontSize + 2);
                     this.savePref('subFontSize', this.subFontSize);
                   })
-                Button(this.subDisplayMode === 'bilingual' ? '双语' : (this.subDisplayMode === 'translated' ? '仅译' : '仅原'))
+                Button(this.subDisplayMode === 'bilingual'
+                  ? this.t('sub_mode_bilingual', '双语')
+                  : (this.subDisplayMode === 'translated'
+                    ? this.t('sub_mode_translated', '仅译')
+                    : this.t('sub_mode_original', '仅原')))
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)
@@ -2390,7 +2420,7 @@ struct Index {
                   })
               }.width('100%')
               Row({ space: 6 }) {
-                Button(this.hideSubPunctuation ? '隐藏标点：开 ✓' : '隐藏标点：关')
+                Button(this.hideSubPunctuation ? this.t('hide_punct_on', '隐藏标点：开 ✓') : this.t('hide_punct_off', '隐藏标点：关'))
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)
@@ -2401,7 +2431,7 @@ struct Index {
                     this.hideSubPunctuation = !this.hideSubPunctuation;
                     this.savePref('hideSubPunctuation', this.hideSubPunctuation);
                   })
-                Button(this.subBold ? '粗体：开' : '粗体：关')
+                Button(this.subBold ? this.t('bold_on', '粗体：开') : this.t('bold_off', '粗体：关'))
                   .width(82)
                   .height(28)
                   .padding(0)
@@ -2413,7 +2443,7 @@ struct Index {
                     this.savePref('subBold', this.subBold);
                   })
               }.width('100%')
-              Text('原文字色').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.sub_orig_color')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
                 ForEach(['#FFFFFF', '#FFE082', '#80DEEA', '#D0BCFF'], (c: string) => {
                   Button(this.subTextColor === c ? '✓' : '')
@@ -2430,7 +2460,7 @@ struct Index {
                     })
                 })
               }.width('100%')
-              Text('译文字色').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.sub_trans_color')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
                 ForEach(['#D0BCFF', '#FFE082', '#80DEEA', '#FFFFFF'], (c: string) => {
                   Button(this.subTransColor === c ? '✓' : '')
@@ -2447,10 +2477,10 @@ struct Index {
                     })
                 })
               }.width('100%')
-              Text('背景透明度').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.sub_bg_alpha')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 ForEach([0, 0.35, 0.58, 0.82], (a: number) => {
-                  Button(a === 0 ? '无' : `${Math.round(a * 100)}%`)
+                  Button(a === 0 ? this.t('sub_bg_none', '无') : `${Math.round(a * 100)}%`)
                     .layoutWeight(1)
                     .height(26)
                     .padding(0)
@@ -2463,10 +2493,16 @@ struct Index {
                     })
                 })
               }.width('100%')
-              Text('垂直位置').fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.sub_pos_label')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 ForEach([80, 70, 60, 50], (pct: number) => {
-                  Button(pct === 80 ? '贴底' : (pct === 70 ? '适中' : (pct === 60 ? '偏高' : '居中')))
+                  Button(pct === 80
+                    ? this.t('sub_pos_bottom', '贴底')
+                    : (pct === 70
+                      ? this.t('sub_pos_mid', '适中')
+                      : (pct === 60
+                        ? this.t('sub_pos_high', '偏高')
+                        : this.t('sub_pos_center', '居中'))))
                     .layoutWeight(1)
                     .height(26)
                     .padding(0)
@@ -2479,7 +2515,7 @@ struct Index {
                     })
                 })
               }.width('100%')
-              Button('恢复默认字幕样式')
+              Button($r('app.string.sub_reset_style'))
                 .width('100%')
                 .height(26)
                 .fontSize(10)
@@ -2503,7 +2539,7 @@ struct Index {
                   this.showToast('已恢复默认字幕样式');
                 })
               Row({ space: 6 }) {
-                Button(this.extSubCueCount > 0 ? `外挂字幕 (${this.extSubCueCount}条)` : '加载外挂字幕 (.srt/.vtt/.ass)')
+                Button(this.extSubCueCount > 0 ? `${this.t('load_ext_sub', '外挂字幕')} (${this.extSubCueCount})` : this.t('load_ext_sub', '加载外挂字幕 (.srt/.vtt/.ass)'))
                   .layoutWeight(1)
                   .height(28)
                   .fontSize(11)
@@ -2511,7 +2547,7 @@ struct Index {
                   .backgroundColor(this.extSubCueCount > 0 ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                   .onClick(() => { this.pickExternalSubtitle(); })
                 if (this.extSubCueCount > 0) {
-                  Button('清除')
+                  Button($r('app.string.clear_btn'))
                     .width(54)
                     .height(28)
                     .padding(0)
@@ -2528,52 +2564,52 @@ struct Index {
                 }
               }.width('100%')
             } else if (this.activeTab === 'enhance') {
-              Text('实时美颜（GPU 着色器 · 支持画廊与 VR）')
+              Text($r('app.string.beauty_header'))
                 .fontSize(12)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#E6E1E5')
                 .alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
-                Button('原图')
+                Button($r('app.string.beauty_orig'))
                   .layoutWeight(1).height(28).padding(0).fontSize(10)
                   .fontColor((this.beautySmooth + this.beautyWhiten + this.beautyRosy + this.beautySharpen) < 0.02 ? ACCENT_ON_COLOR : '#DCE4EF')
                   .backgroundColor((this.beautySmooth + this.beautyWhiten + this.beautyRosy + this.beautySharpen) < 0.02 ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                  .onClick(() => this.applyBeautyPreset(0, 0, 0, 0, '原图'))
-                Button('自然')
+                  .onClick(() => this.applyBeautyPreset(0, 0, 0, 0, this.t('beauty_orig', '原图')))
+                Button($r('app.string.beauty_natural'))
                   .layoutWeight(1).height(28).padding(0).fontSize(10)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
-                  .onClick(() => this.applyBeautyPreset(0.35, 0.25, 0.20, 0.15, '自然'))
-                Button('清透')
+                  .onClick(() => this.applyBeautyPreset(0.35, 0.25, 0.20, 0.15, this.t('beauty_natural', '自然')))
+                Button($r('app.string.beauty_clear'))
                   .layoutWeight(1).height(28).padding(0).fontSize(10)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
-                  .onClick(() => this.applyBeautyPreset(0.55, 0.50, 0.25, 0.30, '清透'))
-                Button('奶油')
+                  .onClick(() => this.applyBeautyPreset(0.55, 0.50, 0.25, 0.30, this.t('beauty_clear', '清透')))
+                Button($r('app.string.beauty_cream'))
                   .layoutWeight(1).height(28).padding(0).fontSize(10)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
-                  .onClick(() => this.applyBeautyPreset(0.80, 0.60, 0.45, 0.10, '奶油'))
+                  .onClick(() => this.applyBeautyPreset(0.80, 0.60, 0.45, 0.10, this.t('beauty_cream', '奶油')))
               }.width('100%')
-              Text(`磨皮 ${Math.round(this.beautySmooth * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text(`${this.t('beauty_smooth', '磨皮')} ${Math.round(this.beautySmooth * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Slider({ value: this.beautySmooth * 100, min: 0, max: 100 })
                 .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
                 .onChange((v) => { this.beautySmooth = v / 100; this.savePref('beautySmooth', this.beautySmooth); this.syncBeauty(); })
-              Text(`美白 ${Math.round(this.beautyWhiten * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text(`${this.t('beauty_whiten', '美白')} ${Math.round(this.beautyWhiten * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Slider({ value: this.beautyWhiten * 100, min: 0, max: 100 })
                 .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
                 .onChange((v) => { this.beautyWhiten = v / 100; this.savePref('beautyWhiten', this.beautyWhiten); this.syncBeauty(); })
-              Text(`红润 ${Math.round(this.beautyRosy * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text(`${this.t('beauty_rosy', '红润')} ${Math.round(this.beautyRosy * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Slider({ value: this.beautyRosy * 100, min: 0, max: 100 })
                 .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
                 .onChange((v) => { this.beautyRosy = v / 100; this.savePref('beautyRosy', this.beautyRosy); this.syncBeauty(); })
-              Text(`锐化 ${Math.round(this.beautySharpen * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text(`${this.t('beauty_sharpen', '锐化')} ${Math.round(this.beautySharpen * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Slider({ value: this.beautySharpen * 100, min: 0, max: 100 })
                 .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
                 .onChange((v) => { this.beautySharpen = v / 100; this.savePref('beautySharpen', this.beautySharpen); this.syncBeauty(); })
-              Text('实时作用于 2D 视频（自动切换 GPU 着色器）、VR 视频与 3D 环绕画廊。').fontSize(9).fontColor('#7D889B').alignSelf(ItemAlign.Start)
+              Text($r('app.string.beauty_note')).fontSize(9).fontColor('#7D889B').alignSelf(ItemAlign.Start)
             } else {
-              Text('本地媒体与隐私').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.local_media_privacy')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
                 Button($r('app.string.open_local_video'))
                   .layoutWeight(1)
@@ -2591,14 +2627,14 @@ struct Index {
                   .onClick(() => this.pickDocumentVideo())
               }.width('100%')
               Row({ space: 6 }) {
-                Button('隐私与许可')
+                Button($r('app.string.privacy_and_license'))
                   .layoutWeight(1)
                   .height(30)
                   .fontSize(11)
                   .fontColor('#C7D2E0')
                   .backgroundColor('rgba(255,255,255,0.06)')
                   .onClick(() => { this.disclaimerOpen = true; })
-                Button('清除缓存记录')
+                Button($r('app.string.clear_cache'))
                   .layoutWeight(1)
                   .height(30)
                   .fontSize(11)
@@ -2606,9 +2642,15 @@ struct Index {
                   .backgroundColor('rgba(255,110,110,0.10)')
                   .onClick(() => { this.clearLocalData(); })
               }.width('100%')
-              Text('玻璃材质等级（原生 BlurStyle）').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text($r('app.string.glass_level_label')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
-                ForEach(['系统', '超薄', '常规', '加厚', '关闭'], (label: string, idx: number) => {
+                ForEach([
+                  this.t('glass_sys', '系统'),
+                  this.t('glass_thin', '超薄'),
+                  this.t('glass_reg', '常规'),
+                  this.t('glass_thick', '加厚'),
+                  this.t('glass_off', '关闭')
+                ], (label: string, idx: number) => {
                   Button(label)
                     .layoutWeight(1)
                     .height(28)
@@ -2646,11 +2688,11 @@ struct Index {
           Column({ space: 10 }) {
             if (this.currentMediaUri.length === 0) {
               Row() {
-                Text('★ 全景图像已静态渲染 · 手指拖拽查看')
+                Text($r('app.string.pano_hint'))
                   .fontSize(11)
                   .fontColor('#FFE082')
                   .layoutWeight(1)
-                Text('支持双指缩放')
+                Text($r('app.string.pinch_hint'))
                   .fontSize(10)
                   .fontColor('rgba(255,255,255,0.68)')
               }.width('100%')
@@ -2803,16 +2845,18 @@ struct Index {
         }
         if (this.disclaimerOpen) {
           Column({ space: 10 }) {
-            Text(this.privacyAccepted ? '隐私政策、免责声明与开源许可' : '隐私保护指引与免责声明')
+            Text(this.privacyAccepted
+              ? this.t('privacy_modal_title_accepted', '隐私政策、免责声明与开源许可')
+              : this.t('privacy_modal_title_first', '隐私保护指引与免责声明'))
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor(ACCENT_COLOR)
-            Text('Aura Lens 仅作为本地与网络媒体播放工具，不提供、存储或托管任何视听内容，请遵守当地法律法规。\n\n• 权限说明：仅申请「网络访问 (INTERNET)」用于播放您主动输入的网络流/下载语音模型/在线翻译，以及「陀螺仪 (GYROSCOPE)」用于可选的 VR 视角联动。选择本地视频与字幕使用系统安全选择器，不申请全局存储权限。\n• 隐私保护：我们不收集任何个人身份信息或使用轨迹；您的字幕样式、播放进度与可选自定义 API Key 仅保存在设备本地，可在「控制台 → 传输 → 清除缓存记录」中一键清空。\n• 开源许可：语音识别组件 TinyASR 采用 GPL-3.0-or-later 许可；silero-vad 采用 MIT 许可。\n• 版本：Aura Lens v0.1.0 (com.liuhun.vrfacegoodplayer)')
+            Text($r('app.string.privacy_modal_body'))
               .fontSize(11)
               .fontColor('#C7D2E0')
               .lineHeight(17)
             if (this.privacyAccepted) {
-              Button('我已知晓')
+              Button($r('app.string.disclaimer_ack'))
                 .width('100%')
                 .height(36)
                 .fontSize(12)
@@ -2822,14 +2866,14 @@ struct Index {
                 .onClick(() => { this.disclaimerOpen = false; })
             } else {
               Row({ space: 8 }) {
-                Button('不同意并退出')
+                Button($r('app.string.privacy_disagree_exit'))
                   .layoutWeight(1)
                   .height(36)
                   .fontSize(12)
                   .fontColor('#E8EFF7')
                   .backgroundColor('rgba(255,255,255,0.12)')
                   .onClick(() => { this.exitApp(); })
-                Button('同意并继续')
+                Button($r('app.string.privacy_agree_continue'))
                   .layoutWeight(1)
                   .height(36)
                   .fontSize(12)
@@ -2871,7 +2915,7 @@ struct Index {
   }
 
   @Builder
-  TabPill(label: string, tab: InspectorTab) {
+  TabPill(label: ResourceStr, tab: InspectorTab) {
     Button(label)
       .layoutWeight(1)
       .height(28)

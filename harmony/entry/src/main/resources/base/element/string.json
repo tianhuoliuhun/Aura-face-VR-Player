@@ -1,17 +1,448 @@
 {
   "string": [
-    { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
-    { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
-    { "name": "EntryAbility_label", "value": "Aura Lens" },
-    { "name": "open_local_video", "value": "打开本地视频" },
-    { "name": "open_file_manager", "value": "文件浏览" },
-    { "name": "builtin_browser", "value": "内置浏览器" },
-    { "name": "recent_media", "value": "最近播放" },
-    { "name": "disclaimer_title", "value": "免责声明与开源许可" },
-    { "name": "disclaimer_ack", "value": "我已知晓" },
-    { "name": "tab_projection", "value": "投影" },
-    { "name": "tab_subtitle", "value": "字幕" },
-    { "name": "tab_enhance", "value": "画质" },
-    { "name": "tab_transport", "value": "传输" }
+    {
+      "name": "module_desc",
+      "value": "Aura Lens VR Player Entry Module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Aura Lens Main Player"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Aura Lens"
+    },
+    {
+      "name": "open_local_video",
+      "value": "打开本地视频"
+    },
+    {
+      "name": "open_file_manager",
+      "value": "文件浏览"
+    },
+    {
+      "name": "builtin_browser",
+      "value": "内置浏览器"
+    },
+    {
+      "name": "recent_media",
+      "value": "最近播放"
+    },
+    {
+      "name": "disclaimer_title",
+      "value": "免责声明与开源许可"
+    },
+    {
+      "name": "disclaimer_ack",
+      "value": "我已知晓"
+    },
+    {
+      "name": "tab_projection",
+      "value": "投影"
+    },
+    {
+      "name": "tab_subtitle",
+      "value": "字幕"
+    },
+    {
+      "name": "tab_enhance",
+      "value": "画质"
+    },
+    {
+      "name": "tab_transport",
+      "value": "传输"
+    },
+    {
+      "name": "home_subtitle",
+      "value": "本地沉浸式 VR / 2D 媒体播放器"
+    },
+    {
+      "name": "privacy_and_license",
+      "value": "隐私与许可"
+    },
+    {
+      "name": "demo_surround",
+      "value": "3D 环绕演示"
+    },
+    {
+      "name": "top_demo_subtitle",
+      "value": "演示媒体 · VR / 2D 播放器"
+    },
+    {
+      "name": "drawer_title",
+      "value": "控制台"
+    },
+    {
+      "name": "balls_on",
+      "value": "悬浮球：开"
+    },
+    {
+      "name": "balls_off",
+      "value": "悬浮球：关"
+    },
+    {
+      "name": "balls_master_on",
+      "value": "悬浮球总开关：开 ✓"
+    },
+    {
+      "name": "balls_master_off",
+      "value": "悬浮球总开关：关"
+    },
+    {
+      "name": "reset_positions",
+      "value": "重置位置"
+    },
+    {
+      "name": "pano_hint",
+      "value": "★ 全景图像已静态渲染 · 手指拖拽查看"
+    },
+    {
+      "name": "pinch_hint",
+      "value": "支持双指缩放"
+    },
+    {
+      "name": "projection_mode",
+      "value": "投影模式"
+    },
+    {
+      "name": "jp_vr_presets",
+      "value": "日系 VR 常用预设"
+    },
+    {
+      "name": "stereo_format",
+      "value": "立体格式"
+    },
+    {
+      "name": "stereo_mono",
+      "value": "平面2D"
+    },
+    {
+      "name": "stereo_sbs",
+      "value": "左右3D"
+    },
+    {
+      "name": "stereo_tab",
+      "value": "上下3D"
+    },
+    {
+      "name": "left_eye",
+      "value": "左眼"
+    },
+    {
+      "name": "right_eye",
+      "value": "右眼"
+    },
+    {
+      "name": "fisheye_fov_label",
+      "value": "鱼眼视场角"
+    },
+    {
+      "name": "mirror_split_label",
+      "value": "画面镜像 / 音频镜像 / 双眼分屏"
+    },
+    {
+      "name": "mirror_h_on",
+      "value": "画面镜像：开 ✓"
+    },
+    {
+      "name": "mirror_h_off",
+      "value": "画面镜像：关"
+    },
+    {
+      "name": "audio_mirror_on",
+      "value": "音频镜像：开 ✓"
+    },
+    {
+      "name": "audio_mirror_off",
+      "value": "音频镜像：关"
+    },
+    {
+      "name": "split_vr_on",
+      "value": "VR 分屏：开"
+    },
+    {
+      "name": "split_vr_off",
+      "value": "VR 分屏：关"
+    },
+    {
+      "name": "ipd_offset_label",
+      "value": "瞳距偏移"
+    },
+    {
+      "name": "distortion_on",
+      "value": "透镜畸变矫正 (Cardboard)：开 ✓"
+    },
+    {
+      "name": "distortion_off",
+      "value": "透镜畸变矫正 (Cardboard)：关"
+    },
+    {
+      "name": "fov_label",
+      "value": "视场角 FOV"
+    },
+    {
+      "name": "reset_view",
+      "value": "回正视角"
+    },
+    {
+      "name": "gyro_on",
+      "value": "陀螺仪：开"
+    },
+    {
+      "name": "gyro_off",
+      "value": "陀螺仪：关"
+    },
+    {
+      "name": "gyro_invert_on",
+      "value": "方向反转：开"
+    },
+    {
+      "name": "gyro_invert_off",
+      "value": "方向反转：关"
+    },
+    {
+      "name": "playback_speed",
+      "value": "倍速"
+    },
+    {
+      "name": "ball_clock",
+      "value": "时钟"
+    },
+    {
+      "name": "ball_watch",
+      "value": "观看"
+    },
+    {
+      "name": "ball_marker",
+      "value": "标记"
+    },
+    {
+      "name": "ball_speed",
+      "value": "倍速"
+    },
+    {
+      "name": "ball_play",
+      "value": "播放"
+    },
+    {
+      "name": "ball_fwd",
+      "value": "快进"
+    },
+    {
+      "name": "ball_bwd",
+      "value": "快退"
+    },
+    {
+      "name": "ball_vol",
+      "value": "音量"
+    },
+    {
+      "name": "vol_mute",
+      "value": "静音"
+    },
+    {
+      "name": "auto_asr_on",
+      "value": "自动识别：开 ✓"
+    },
+    {
+      "name": "auto_asr_off",
+      "value": "自动识别：关"
+    },
+    {
+      "name": "auto_lang_on",
+      "value": "自动语种：开 ✓"
+    },
+    {
+      "name": "auto_lang_off",
+      "value": "自动语种：关"
+    },
+    {
+      "name": "asr_start",
+      "value": "开始识别"
+    },
+    {
+      "name": "asr_stop",
+      "value": "停止"
+    },
+    {
+      "name": "asr_layer_off",
+      "value": "关闭字幕层"
+    },
+    {
+      "name": "asr_layer_on",
+      "value": "开启字幕层"
+    },
+    {
+      "name": "translate_engine",
+      "value": "翻译引擎"
+    },
+    {
+      "name": "sub_mode_bilingual",
+      "value": "双语"
+    },
+    {
+      "name": "sub_mode_translated",
+      "value": "仅译"
+    },
+    {
+      "name": "sub_mode_original",
+      "value": "仅原"
+    },
+    {
+      "name": "hide_punct_on",
+      "value": "隐藏标点：开 ✓"
+    },
+    {
+      "name": "hide_punct_off",
+      "value": "隐藏标点：关"
+    },
+    {
+      "name": "bold_on",
+      "value": "粗体：开"
+    },
+    {
+      "name": "bold_off",
+      "value": "粗体：关"
+    },
+    {
+      "name": "sub_orig_color",
+      "value": "原文字色"
+    },
+    {
+      "name": "sub_trans_color",
+      "value": "译文字色"
+    },
+    {
+      "name": "sub_bg_alpha",
+      "value": "背景透明度"
+    },
+    {
+      "name": "sub_bg_none",
+      "value": "无"
+    },
+    {
+      "name": "sub_pos_label",
+      "value": "垂直位置"
+    },
+    {
+      "name": "sub_pos_bottom",
+      "value": "贴底"
+    },
+    {
+      "name": "sub_pos_mid",
+      "value": "适中"
+    },
+    {
+      "name": "sub_pos_high",
+      "value": "偏高"
+    },
+    {
+      "name": "sub_pos_center",
+      "value": "居中"
+    },
+    {
+      "name": "sub_reset_style",
+      "value": "恢复默认字幕样式"
+    },
+    {
+      "name": "load_ext_sub",
+      "value": "加载外挂字幕 (.srt/.vtt/.ass)"
+    },
+    {
+      "name": "clear_btn",
+      "value": "清除"
+    },
+    {
+      "name": "beauty_header",
+      "value": "实时美颜（GPU 着色器 · 支持 2D / VR）"
+    },
+    {
+      "name": "beauty_orig",
+      "value": "原图"
+    },
+    {
+      "name": "beauty_natural",
+      "value": "自然"
+    },
+    {
+      "name": "beauty_clear",
+      "value": "清透"
+    },
+    {
+      "name": "beauty_cream",
+      "value": "奶油"
+    },
+    {
+      "name": "beauty_smooth",
+      "value": "磨皮"
+    },
+    {
+      "name": "beauty_whiten",
+      "value": "美白"
+    },
+    {
+      "name": "beauty_rosy",
+      "value": "红润"
+    },
+    {
+      "name": "beauty_sharpen",
+      "value": "锐化"
+    },
+    {
+      "name": "beauty_note",
+      "value": "实时作用于 2D 视频（自动切换 GPU 着色器）、VR 视频与 3D 环绕画廊。"
+    },
+    {
+      "name": "local_media_privacy",
+      "value": "本地媒体与隐私"
+    },
+    {
+      "name": "clear_cache",
+      "value": "清除缓存记录"
+    },
+    {
+      "name": "glass_level_label",
+      "value": "玻璃材质等级（原生 BlurStyle）"
+    },
+    {
+      "name": "glass_sys",
+      "value": "系统"
+    },
+    {
+      "name": "glass_thin",
+      "value": "超薄"
+    },
+    {
+      "name": "glass_reg",
+      "value": "常规"
+    },
+    {
+      "name": "glass_thick",
+      "value": "加厚"
+    },
+    {
+      "name": "glass_off",
+      "value": "关闭"
+    },
+    {
+      "name": "privacy_modal_title_accepted",
+      "value": "隐私政策、免责声明与开源许可"
+    },
+    {
+      "name": "privacy_modal_title_first",
+      "value": "隐私保护指引与免责声明"
+    },
+    {
+      "name": "privacy_modal_body",
+      "value": "Aura Lens 仅作为本地媒体播放工具，不提供、存储或托管任何视听内容，请遵守当地法律法规。\n\n• 权限说明：仅申请「网络访问 (INTERNET)」用于按需下载语音模型/可选在线翻译，以及「陀螺仪 (GYROSCOPE)」用于可选的 VR 视角联动。本地视频与字幕均通过系统安全选择器访问，不申请全局存储权限。\n• 隐私保护：我们不收集任何个人身份信息或使用轨迹；字幕样式、播放进度与可选自定义 API Key 仅保存在设备本地，可在「控制台 → 传输 → 清除缓存记录」一键清空。\n• 开源许可：TinyASR 采用 GPL-3.0-or-later 许可；silero-vad 采用 MIT 许可。\n• 版本：Aura Lens v0.1.0 (com.liuhun.vrfacegoodplayer)"
+    },
+    {
+      "name": "privacy_disagree_exit",
+      "value": "不同意并退出"
+    },
+    {
+      "name": "privacy_agree_continue",
+      "value": "同意并继续"
+    }
   ]
 }

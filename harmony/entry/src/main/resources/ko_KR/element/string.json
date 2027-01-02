@@ -1,17 +1,448 @@
 {
   "string": [
-    { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
-    { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
-    { "name": "EntryAbility_label", "value": "Aura Lens" },
-    { "name": "open_local_video", "value": "동영상 열기" },
-    { "name": "open_file_manager", "value": "파일 탐색" },
-    { "name": "builtin_browser", "value": "내장 브라우저" },
-    { "name": "recent_media", "value": "최근 재생" },
-    { "name": "disclaimer_title", "value": "면책 조항 및 라이선스" },
-    { "name": "disclaimer_ack", "value": "확인" },
-    { "name": "tab_projection", "value": "투영" },
-    { "name": "tab_subtitle", "value": "자막" },
-    { "name": "tab_enhance", "value": "화질" },
-    { "name": "tab_transport", "value": "전송" }
+    {
+      "name": "module_desc",
+      "value": "Aura Lens VR Player Entry Module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Aura Lens Main Player"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Aura Lens"
+    },
+    {
+      "name": "open_local_video",
+      "value": "동영상 열기"
+    },
+    {
+      "name": "open_file_manager",
+      "value": "파일 탐색"
+    },
+    {
+      "name": "builtin_browser",
+      "value": "내장 브라우저"
+    },
+    {
+      "name": "recent_media",
+      "value": "최근 재생"
+    },
+    {
+      "name": "disclaimer_title",
+      "value": "면책 조항 및 라이선스"
+    },
+    {
+      "name": "disclaimer_ack",
+      "value": "확인"
+    },
+    {
+      "name": "tab_projection",
+      "value": "투영"
+    },
+    {
+      "name": "tab_subtitle",
+      "value": "자막"
+    },
+    {
+      "name": "tab_enhance",
+      "value": "화질"
+    },
+    {
+      "name": "tab_transport",
+      "value": "미디어"
+    },
+    {
+      "name": "home_subtitle",
+      "value": "로컬 몰입형 VR / 2D 플레이어"
+    },
+    {
+      "name": "privacy_and_license",
+      "value": "개인정보 및 라이선스"
+    },
+    {
+      "name": "demo_surround",
+      "value": "3D 갤러리"
+    },
+    {
+      "name": "top_demo_subtitle",
+      "value": "데모 · VR / 2D 플레이어"
+    },
+    {
+      "name": "drawer_title",
+      "value": "제어판"
+    },
+    {
+      "name": "balls_on",
+      "value": "볼: 켜짐"
+    },
+    {
+      "name": "balls_off",
+      "value": "볼: 꺼짐"
+    },
+    {
+      "name": "balls_master_on",
+      "value": "플로팅 볼 전체: 켜짐 ✓"
+    },
+    {
+      "name": "balls_master_off",
+      "value": "플로팅 볼 전체: 꺼짐"
+    },
+    {
+      "name": "reset_positions",
+      "value": "위치 초기화"
+    },
+    {
+      "name": "pano_hint",
+      "value": "★ 360° 갤러리 · 드래그하여 둘러보기"
+    },
+    {
+      "name": "pinch_hint",
+      "value": "핀치로 확대/축소"
+    },
+    {
+      "name": "projection_mode",
+      "value": "투영 모드"
+    },
+    {
+      "name": "jp_vr_presets",
+      "value": "일본 VR 프리셋"
+    },
+    {
+      "name": "stereo_format",
+      "value": "입체 형식"
+    },
+    {
+      "name": "stereo_mono",
+      "value": "평면2D"
+    },
+    {
+      "name": "stereo_sbs",
+      "value": "좌우3D"
+    },
+    {
+      "name": "stereo_tab",
+      "value": "상하3D"
+    },
+    {
+      "name": "left_eye",
+      "value": "왼쪽 눈"
+    },
+    {
+      "name": "right_eye",
+      "value": "오른쪽 눈"
+    },
+    {
+      "name": "fisheye_fov_label",
+      "value": "어안 시야각"
+    },
+    {
+      "name": "mirror_split_label",
+      "value": "반전 / 오디오 교체 / VR 분할"
+    },
+    {
+      "name": "mirror_h_on",
+      "value": "화면 반전: 켜짐 ✓"
+    },
+    {
+      "name": "mirror_h_off",
+      "value": "화면 반전: 꺼짐"
+    },
+    {
+      "name": "audio_mirror_on",
+      "value": "오디오 반전: 켜짐 ✓"
+    },
+    {
+      "name": "audio_mirror_off",
+      "value": "오디오 반전: 꺼짐"
+    },
+    {
+      "name": "split_vr_on",
+      "value": "VR 분할: 켜짐"
+    },
+    {
+      "name": "split_vr_off",
+      "value": "VR 분할: 꺼짐"
+    },
+    {
+      "name": "ipd_offset_label",
+      "value": "동공 거리"
+    },
+    {
+      "name": "distortion_on",
+      "value": "렌즈 왜곡 보정: 켜짐 ✓"
+    },
+    {
+      "name": "distortion_off",
+      "value": "렌즈 왜곡 보정: 꺼짐"
+    },
+    {
+      "name": "fov_label",
+      "value": "시야각 FOV"
+    },
+    {
+      "name": "reset_view",
+      "value": "시점 초기화"
+    },
+    {
+      "name": "gyro_on",
+      "value": "자이로: 켜짐"
+    },
+    {
+      "name": "gyro_off",
+      "value": "자이로: 꺼짐"
+    },
+    {
+      "name": "gyro_invert_on",
+      "value": "방향 반전: 켜짐"
+    },
+    {
+      "name": "gyro_invert_off",
+      "value": "방향 반전: 꺼짐"
+    },
+    {
+      "name": "playback_speed",
+      "value": "배속"
+    },
+    {
+      "name": "ball_clock",
+      "value": "시계"
+    },
+    {
+      "name": "ball_watch",
+      "value": "시청"
+    },
+    {
+      "name": "ball_marker",
+      "value": "표시"
+    },
+    {
+      "name": "ball_speed",
+      "value": "배속"
+    },
+    {
+      "name": "ball_play",
+      "value": "재생"
+    },
+    {
+      "name": "ball_fwd",
+      "value": "앞으로"
+    },
+    {
+      "name": "ball_bwd",
+      "value": "뒤로"
+    },
+    {
+      "name": "ball_vol",
+      "value": "볼륨"
+    },
+    {
+      "name": "vol_mute",
+      "value": "음소거"
+    },
+    {
+      "name": "auto_asr_on",
+      "value": "자동 인식: 켜짐 ✓"
+    },
+    {
+      "name": "auto_asr_off",
+      "value": "자동 인식: 꺼짐"
+    },
+    {
+      "name": "auto_lang_on",
+      "value": "언어 자동감지: 켜짐 ✓"
+    },
+    {
+      "name": "auto_lang_off",
+      "value": "언어 자동감지: 꺼짐"
+    },
+    {
+      "name": "asr_start",
+      "value": "인식 시작"
+    },
+    {
+      "name": "asr_stop",
+      "value": "중지"
+    },
+    {
+      "name": "asr_layer_off",
+      "value": "자막 숨기기"
+    },
+    {
+      "name": "asr_layer_on",
+      "value": "자막 표시"
+    },
+    {
+      "name": "translate_engine",
+      "value": "번역 엔진"
+    },
+    {
+      "name": "sub_mode_bilingual",
+      "value": "이중 자막"
+    },
+    {
+      "name": "sub_mode_translated",
+      "value": "번역만"
+    },
+    {
+      "name": "sub_mode_original",
+      "value": "원문만"
+    },
+    {
+      "name": "hide_punct_on",
+      "value": "문장부호 숨김: 켜짐 ✓"
+    },
+    {
+      "name": "hide_punct_off",
+      "value": "문장부호 숨김: 꺼짐"
+    },
+    {
+      "name": "bold_on",
+      "value": "굵게: 켜짐"
+    },
+    {
+      "name": "bold_off",
+      "value": "굵게: 꺼짐"
+    },
+    {
+      "name": "sub_orig_color",
+      "value": "원문 색상"
+    },
+    {
+      "name": "sub_trans_color",
+      "value": "번역 색상"
+    },
+    {
+      "name": "sub_bg_alpha",
+      "value": "배경 투명도"
+    },
+    {
+      "name": "sub_bg_none",
+      "value": "없음"
+    },
+    {
+      "name": "sub_pos_label",
+      "value": "세로 위치"
+    },
+    {
+      "name": "sub_pos_bottom",
+      "value": "하단"
+    },
+    {
+      "name": "sub_pos_mid",
+      "value": "보통"
+    },
+    {
+      "name": "sub_pos_high",
+      "value": "높게"
+    },
+    {
+      "name": "sub_pos_center",
+      "value": "중앙"
+    },
+    {
+      "name": "sub_reset_style",
+      "value": "자막 스타일 초기화"
+    },
+    {
+      "name": "load_ext_sub",
+      "value": "외부 자막 불러오기 (.srt/.vtt/.ass)"
+    },
+    {
+      "name": "clear_btn",
+      "value": "지우기"
+    },
+    {
+      "name": "beauty_header",
+      "value": "실시간 뷰티 (GPU · 2D / VR)"
+    },
+    {
+      "name": "beauty_orig",
+      "value": "원본"
+    },
+    {
+      "name": "beauty_natural",
+      "value": "자연"
+    },
+    {
+      "name": "beauty_clear",
+      "value": "맑음"
+    },
+    {
+      "name": "beauty_cream",
+      "value": "크림"
+    },
+    {
+      "name": "beauty_smooth",
+      "value": "피부 보정"
+    },
+    {
+      "name": "beauty_whiten",
+      "value": "미백"
+    },
+    {
+      "name": "beauty_rosy",
+      "value": "홍조"
+    },
+    {
+      "name": "beauty_sharpen",
+      "value": "선명"
+    },
+    {
+      "name": "beauty_note",
+      "value": "2D 영상(GPU 셰이더), VR 영상, 3D 갤러리에 실시간 적용됩니다."
+    },
+    {
+      "name": "local_media_privacy",
+      "value": "로컬 미디어 및 개인정보"
+    },
+    {
+      "name": "clear_cache",
+      "value": "캐시 및 기록 삭제"
+    },
+    {
+      "name": "glass_level_label",
+      "value": "유리 블러 강도 (BlurStyle)"
+    },
+    {
+      "name": "glass_sys",
+      "value": "시스템"
+    },
+    {
+      "name": "glass_thin",
+      "value": "얇음"
+    },
+    {
+      "name": "glass_reg",
+      "value": "보통"
+    },
+    {
+      "name": "glass_thick",
+      "value": "두꺼움"
+    },
+    {
+      "name": "glass_off",
+      "value": "끔"
+    },
+    {
+      "name": "privacy_modal_title_accepted",
+      "value": "개인정보 처리방침·면책 조항·라이선스"
+    },
+    {
+      "name": "privacy_modal_title_first",
+      "value": "개인정보 안내 및 면책 조항"
+    },
+    {
+      "name": "privacy_modal_body",
+      "value": "Aura Lens는 로컬 미디어 플레이어로, 어떠한 콘텐츠도 제공·저장·호스팅하지 않습니다.\n\n• 권한: INTERNET은 음성 모델 다운로드 및 선택적 번역에만 사용되며, GYROSCOPE는 선택적 VR 시점 연동에 사용됩니다. 로컬 파일은 시스템 선택기를 통해 접근합니다.\n• 개인정보: 개인정보나 사용 기록을 수집하지 않습니다. 설정·재생 위치·선택적 API 키는 기기 내부에만 저장되며 언제든지 삭제할 수 있습니다.\n• 오픈소스 라이선스: TinyASR (GPL-3.0-or-later), silero-vad (MIT).\n• 버전: Aura Lens v0.1.0 (com.liuhun.vrfacegoodplayer)"
+    },
+    {
+      "name": "privacy_disagree_exit",
+      "value": "동의 안 함 및 종료"
+    },
+    {
+      "name": "privacy_agree_continue",
+      "value": "동의하고 계속"
+    }
   ]
 }

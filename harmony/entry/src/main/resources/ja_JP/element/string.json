@@ -1,17 +1,448 @@
 {
   "string": [
-    { "name": "module_desc", "value": "Aura Lens VR Player Entry Module" },
-    { "name": "EntryAbility_desc", "value": "Aura Lens Main Player" },
-    { "name": "EntryAbility_label", "value": "Aura Lens" },
-    { "name": "open_local_video", "value": "動画を開く" },
-    { "name": "open_file_manager", "value": "ファイル選択" },
-    { "name": "builtin_browser", "value": "内蔵ブラウザ" },
-    { "name": "recent_media", "value": "最近の再生" },
-    { "name": "disclaimer_title", "value": "免責事項とライセンス" },
-    { "name": "disclaimer_ack", "value": "確認" },
-    { "name": "tab_projection", "value": "投影" },
-    { "name": "tab_subtitle", "value": "字幕" },
-    { "name": "tab_enhance", "value": "画質" },
-    { "name": "tab_transport", "value": "通信" }
+    {
+      "name": "module_desc",
+      "value": "Aura Lens VR Player Entry Module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Aura Lens Main Player"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Aura Lens"
+    },
+    {
+      "name": "open_local_video",
+      "value": "動画を開く"
+    },
+    {
+      "name": "open_file_manager",
+      "value": "ファイル選択"
+    },
+    {
+      "name": "builtin_browser",
+      "value": "内蔵ブラウザ"
+    },
+    {
+      "name": "recent_media",
+      "value": "最近の再生"
+    },
+    {
+      "name": "disclaimer_title",
+      "value": "免責事項とライセンス"
+    },
+    {
+      "name": "disclaimer_ack",
+      "value": "確認"
+    },
+    {
+      "name": "tab_projection",
+      "value": "投影"
+    },
+    {
+      "name": "tab_subtitle",
+      "value": "字幕"
+    },
+    {
+      "name": "tab_enhance",
+      "value": "美肌"
+    },
+    {
+      "name": "tab_transport",
+      "value": "メディア"
+    },
+    {
+      "name": "home_subtitle",
+      "value": "ローカル没入型 VR / 2D プレーヤー"
+    },
+    {
+      "name": "privacy_and_license",
+      "value": "プライバシー・規約"
+    },
+    {
+      "name": "demo_surround",
+      "value": "3D ギャラリー"
+    },
+    {
+      "name": "top_demo_subtitle",
+      "value": "デモ · VR / 2D プレーヤー"
+    },
+    {
+      "name": "drawer_title",
+      "value": "コントロール"
+    },
+    {
+      "name": "balls_on",
+      "value": "ボール：ON"
+    },
+    {
+      "name": "balls_off",
+      "value": "ボール：OFF"
+    },
+    {
+      "name": "balls_master_on",
+      "value": "ボール一括：ON ✓"
+    },
+    {
+      "name": "balls_master_off",
+      "value": "ボール一括：OFF"
+    },
+    {
+      "name": "reset_positions",
+      "value": "位置リセット"
+    },
+    {
+      "name": "pano_hint",
+      "value": "★ 360° ギャラリー · ドラッグで回転"
+    },
+    {
+      "name": "pinch_hint",
+      "value": "ピンチで拡大縮小"
+    },
+    {
+      "name": "projection_mode",
+      "value": "投影モード"
+    },
+    {
+      "name": "jp_vr_presets",
+      "value": "日本向け VR プリセット"
+    },
+    {
+      "name": "stereo_format",
+      "value": "立体方式"
+    },
+    {
+      "name": "stereo_mono",
+      "value": "平面2D"
+    },
+    {
+      "name": "stereo_sbs",
+      "value": "左右3D"
+    },
+    {
+      "name": "stereo_tab",
+      "value": "上下3D"
+    },
+    {
+      "name": "left_eye",
+      "value": "左目"
+    },
+    {
+      "name": "right_eye",
+      "value": "右目"
+    },
+    {
+      "name": "fisheye_fov_label",
+      "value": "魚眼 FOV"
+    },
+    {
+      "name": "mirror_split_label",
+      "value": "反転 / 音声入替 / VR分割"
+    },
+    {
+      "name": "mirror_h_on",
+      "value": "左右反転：ON ✓"
+    },
+    {
+      "name": "mirror_h_off",
+      "value": "左右反転：OFF"
+    },
+    {
+      "name": "audio_mirror_on",
+      "value": "音声L/R入替：ON ✓"
+    },
+    {
+      "name": "audio_mirror_off",
+      "value": "音声L/R入替：OFF"
+    },
+    {
+      "name": "split_vr_on",
+      "value": "VR分割：ON"
+    },
+    {
+      "name": "split_vr_off",
+      "value": "VR分割：OFF"
+    },
+    {
+      "name": "ipd_offset_label",
+      "value": "瞳孔間距離"
+    },
+    {
+      "name": "distortion_on",
+      "value": "レンズ歪み補正：ON ✓"
+    },
+    {
+      "name": "distortion_off",
+      "value": "レンズ歪み補正：OFF"
+    },
+    {
+      "name": "fov_label",
+      "value": "視野角 FOV"
+    },
+    {
+      "name": "reset_view",
+      "value": "視点リセット"
+    },
+    {
+      "name": "gyro_on",
+      "value": "ジャイロ：ON"
+    },
+    {
+      "name": "gyro_off",
+      "value": "ジャイロ：OFF"
+    },
+    {
+      "name": "gyro_invert_on",
+      "value": "方向反転：ON"
+    },
+    {
+      "name": "gyro_invert_off",
+      "value": "方向反転：OFF"
+    },
+    {
+      "name": "playback_speed",
+      "value": "再生速度"
+    },
+    {
+      "name": "ball_clock",
+      "value": "時計"
+    },
+    {
+      "name": "ball_watch",
+      "value": "視聴"
+    },
+    {
+      "name": "ball_marker",
+      "value": "マーク"
+    },
+    {
+      "name": "ball_speed",
+      "value": "速度"
+    },
+    {
+      "name": "ball_play",
+      "value": "再生"
+    },
+    {
+      "name": "ball_fwd",
+      "value": "早送り"
+    },
+    {
+      "name": "ball_bwd",
+      "value": "巻戻し"
+    },
+    {
+      "name": "ball_vol",
+      "value": "音量"
+    },
+    {
+      "name": "vol_mute",
+      "value": "消音"
+    },
+    {
+      "name": "auto_asr_on",
+      "value": "自動認識：ON ✓"
+    },
+    {
+      "name": "auto_asr_off",
+      "value": "自動認識：OFF"
+    },
+    {
+      "name": "auto_lang_on",
+      "value": "言語自動判別：ON ✓"
+    },
+    {
+      "name": "auto_lang_off",
+      "value": "言語自動判別：OFF"
+    },
+    {
+      "name": "asr_start",
+      "value": "認識開始"
+    },
+    {
+      "name": "asr_stop",
+      "value": "停止"
+    },
+    {
+      "name": "asr_layer_off",
+      "value": "字幕を非表示"
+    },
+    {
+      "name": "asr_layer_on",
+      "value": "字幕を表示"
+    },
+    {
+      "name": "translate_engine",
+      "value": "翻訳エンジン"
+    },
+    {
+      "name": "sub_mode_bilingual",
+      "value": "二言語"
+    },
+    {
+      "name": "sub_mode_translated",
+      "value": "訳のみ"
+    },
+    {
+      "name": "sub_mode_original",
+      "value": "原文のみ"
+    },
+    {
+      "name": "hide_punct_on",
+      "value": "句読点非表示：ON ✓"
+    },
+    {
+      "name": "hide_punct_off",
+      "value": "句読点非表示：OFF"
+    },
+    {
+      "name": "bold_on",
+      "value": "太字：ON"
+    },
+    {
+      "name": "bold_off",
+      "value": "太字：OFF"
+    },
+    {
+      "name": "sub_orig_color",
+      "value": "原文カラー"
+    },
+    {
+      "name": "sub_trans_color",
+      "value": "訳文カラー"
+    },
+    {
+      "name": "sub_bg_alpha",
+      "value": "背景不透明度"
+    },
+    {
+      "name": "sub_bg_none",
+      "value": "なし"
+    },
+    {
+      "name": "sub_pos_label",
+      "value": "表示位置"
+    },
+    {
+      "name": "sub_pos_bottom",
+      "value": "下"
+    },
+    {
+      "name": "sub_pos_mid",
+      "value": "標準"
+    },
+    {
+      "name": "sub_pos_high",
+      "value": "高め"
+    },
+    {
+      "name": "sub_pos_center",
+      "value": "中央"
+    },
+    {
+      "name": "sub_reset_style",
+      "value": "字幕スタイル初期化"
+    },
+    {
+      "name": "load_ext_sub",
+      "value": "外部字幕読込 (.srt/.vtt/.ass)"
+    },
+    {
+      "name": "clear_btn",
+      "value": "クリア"
+    },
+    {
+      "name": "beauty_header",
+      "value": "リアルタイム美肌（GPU · 2D / VR）"
+    },
+    {
+      "name": "beauty_orig",
+      "value": "オフ"
+    },
+    {
+      "name": "beauty_natural",
+      "value": "自然"
+    },
+    {
+      "name": "beauty_clear",
+      "value": "透明"
+    },
+    {
+      "name": "beauty_cream",
+      "value": "ソフト"
+    },
+    {
+      "name": "beauty_smooth",
+      "value": "なめらか"
+    },
+    {
+      "name": "beauty_whiten",
+      "value": "美白"
+    },
+    {
+      "name": "beauty_rosy",
+      "value": "血色"
+    },
+    {
+      "name": "beauty_sharpen",
+      "value": "シャープ"
+    },
+    {
+      "name": "beauty_note",
+      "value": "2D 動画・VR 動画・3D ギャラリーにリアルタイム適用されます。"
+    },
+    {
+      "name": "local_media_privacy",
+      "value": "ローカルメディアとプライバシー"
+    },
+    {
+      "name": "clear_cache",
+      "value": "履歴・キャッシュ消去"
+    },
+    {
+      "name": "glass_level_label",
+      "value": "ガラスぼかし強度 (BlurStyle)"
+    },
+    {
+      "name": "glass_sys",
+      "value": "システム"
+    },
+    {
+      "name": "glass_thin",
+      "value": "極薄"
+    },
+    {
+      "name": "glass_reg",
+      "value": "標準"
+    },
+    {
+      "name": "glass_thick",
+      "value": "厚め"
+    },
+    {
+      "name": "glass_off",
+      "value": "オフ"
+    },
+    {
+      "name": "privacy_modal_title_accepted",
+      "value": "プライバシーポリシー・免責事項・ライセンス"
+    },
+    {
+      "name": "privacy_modal_title_first",
+      "value": "プライバシー案内と免責事項"
+    },
+    {
+      "name": "privacy_modal_body",
+      "value": "Aura Lens はローカルメディア再生ツールであり、コンテンツの提供や保存は行いません。\n\n• 権限：INTERNET は音声モデルのオンデマンド取得と任意翻訳のみに使用します。GYROSCOPE は任意の VR 視点連動に使用します。ローカルファイルはシステムピッカー経由で選択します。\n• プライバシー：個人情報や行動履歴は収集しません。設定・再生位置・任意の API キーは端末内のみに保存され、「コントロール → メディア」から一括消去できます。\n• ライセンス：TinyASR (GPL-3.0-or-later) / silero-vad (MIT)。\n• バージョン：Aura Lens v0.1.0 (com.liuhun.vrfacegoodplayer)"
+    },
+    {
+      "name": "privacy_disagree_exit",
+      "value": "同意せず終了"
+    },
+    {
+      "name": "privacy_agree_continue",
+      "value": "同意して続行"
+    }
   ]
 }
