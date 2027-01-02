@@ -3087,6 +3087,11 @@ struct Index {
                   .fontSize(10)
                   .fontColor(ACCENT_COLOR)
                   .alignSelf(ItemAlign.Start)
+                Progress({ value: Math.max(0, Math.min(100, this.dlProgress)), total: 100, type: ProgressType.Linear })
+                  .width('100%')
+                  .height(4)
+                  .color(ACCENT_COLOR)
+                  .backgroundColor('rgba(255,255,255,0.12)')
               }
               Text(`状态：${this.asrStatus}（已生成 ${this.asrCueCount} 条）`)
                 .fontSize(10)
@@ -3178,6 +3183,13 @@ struct Index {
                   this.llmAutoRequested = true;
                   this.prepareLocalLlm();
                 })
+              if (this.llmBusy) {
+                Progress({ value: Math.max(0, Math.min(100, this.llmProgress)), total: 100, type: ProgressType.Linear })
+                  .width('100%')
+                  .height(4)
+                  .color(ACCENT_COLOR)
+                  .backgroundColor('rgba(255,255,255,0.12)')
+              }
               if (!this.llmBusy && this.llmStatus.length > 0 && !this.llmLoaded) {
                 Text(this.llmStatus)
                   .fontSize(10)
