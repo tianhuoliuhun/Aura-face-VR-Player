@@ -553,7 +553,7 @@ struct Index {
     this.currentSubtitle = '';
     this.currentTranslation = '';
     try { tinyAsr.stopAudioAsr(); } catch {}
-    this.sourceTitle = '3D 环绕默认全景';
+    this.sourceTitle = '【全景360°】美颜环绕画廊';
     this.projectionMode = 'VR360';
     this.stereoMode = 'MONO';
     this.fov = 95;
@@ -564,30 +564,89 @@ struct Index {
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const rm = ctx.resourceManager;
-      const files: string[] = ['demo/portrait_primary.webp', 'demo/portrait_warm.webp', 'demo/portrait_golden.webp'];
-      const panelW = 340;
-      const panelH = 340;
-      const panoW = panelW * 3; // 1020
-      const panoH = 510;        // 2:1 equirectangular
+      // Match Android DemoMediaProvider.kt: -90° Warm Studio, 0° Primary, +90° Golden Hour
+      const files: string[] = ['demo/portrait_warm.webp', 'demo/portrait_primary.webp', 'demo/portrait_golden.webp'];
+      const centers: number[] = [0.25, 0.50, 0.75];
+      const accentsR: number[] = [0xFF, 0x00, 0xB3];
+      const accentsG: number[] = [0xB8, 0xF2, 0x88];
+      const accentsB: number[] = [0x6C, 0xFE, 0xFF];
+
+      const panoW = 1536; // 2:1 equirectangular matching Android 3-booth layout
+      const panoH = 768;
+      const panelW = 300;
+      const panelH = 380;
       const panoBuf = new Uint8Array(panoW * panoH * 4);
 
-      // Subtle dark studio gradient background (zenith/nadir fade)
+      // 1. Deep-space aurora night gradient (#050814 -> #0B132B -> #132042 -> #0E1730 -> #070B16)
       for (let y = 0; y < panoH; y++) {
-        const t = Math.abs(y / (panoH - 1) - 0.5) * 2.0;
-        const r = Math.floor(18 + (1 - t) * 22);
-        const g = Math.floor(22 + (1 - t) * 26);
-        const b = Math.floor(32 + (1 - t) * 34);
+        const ny = y / (panoH - 1);
+        let br = 5;
+        let bg = 8;
+        let bb = 20;
+        if (ny < 0.30) {
+          const k = ny / 0.30;
+          br = 5 + (11 - 5) * k;
+          bg = 8 + (19 - 8) * k;
+          bb = 20 + (43 - 20) * k;
+        } else if (ny < 0.50) {
+          const k = (ny - 0.30) / 0.20;
+          br = 11 + (19 - 11) * k;
+          bg = 19 + (32 - 19) * k;
+          bb = 43 + (66 - 43) * k;
+        } else if (ny < 0.70) {
+          const k = (ny - 0.50) / 0.20;
+          br = 19 + (14 - 19) * k;
+          bg = 32 + (23 - 32) * k;
+          bb = 66 + (48 - 66) * k;
+        } else {
+          const k = (ny - 0.70) / 0.30;
+          br = 14 + (7 - 14) * k;
+          bg = 23 + (11 - 23) * k;
+          bb = 48 + (22 - 48) * k;
+        }
+        const isHorizon = Math.abs(y - panoH * 0.5) <= 1;
+        const isLatGrid = (y % 64 === 0);
         const rowOff = y * panoW * 4;
         for (let x = 0; x < panoW; x++) {
+          let r = br;
+          let g = bg;
+          let b = bb;
+          // 2. Seamless aurora glows behind the 3 booths
+          const nx = x / panoW;
+          for (let bi = 0; bi < 3; bi++) {
+            let dx = Math.abs(nx - centers[bi]);
+            if (dx > 0.5) { dx = 1.0 - dx; }
+            const ex = dx / (bi === 1 ? 0.22 : 0.16);
+            const ey = (ny - 0.48) / 0.26;
+            const d2 = ex * ex + ey * ey;
+            if (d2 < 1.0) {
+              const glow = (1.0 - d2) * (1.0 - d2) * 0.20;
+              r = Math.min(255, r + accentsR[bi] * glow);
+              g = Math.min(255, g + accentsG[bi] * glow);
+              b = Math.min(255, b + accentsB[bi] * glow);
+            }
+          }
+          // 3. Subtle studio latitude/longitude grid + horizon line
+          if (isHorizon) {
+            r = Math.min(255, r + 40);
+            g = Math.min(255, g + 70);
+            b = Math.min(255, b + 95);
+          } else if (isLatGrid || (x % 64 === 0)) {
+            r = Math.min(255, r + 14);
+            g = Math.min(255, g + 18);
+            b = Math.min(255, b + 28);
+          }
           const i = rowOff + x * 4;
-          panoBuf[i] = r;
-          panoBuf[i + 1] = g;
-          panoBuf[i + 2] = b;
+          panoBuf[i] = Math.floor(r);
+          panoBuf[i + 1] = Math.floor(g);
+          panoBuf[i + 2] = Math.floor(b);
           panoBuf[i + 3] = 255;
         }
       }
 
+      // 4. Composite 3 framed beauty booths at -90° / 0° / +90°
       const yStart = Math.floor((panoH - panelH) / 2);
+      const borderW = 4;
       for (let idx = 0; idx < files.length; idx++) {
         const raw = await rm.getRawFileContent(files[idx]);
         const src = image.createImageSource(raw.buffer as ArrayBuffer);
@@ -598,7 +657,20 @@ struct Index {
         const panelBuf = new ArrayBuffer(panelW * panelH * 4);
         await pm.readPixelsToBuffer(panelBuf);
         const panelU8 = new Uint8Array(panelBuf);
-        const xOff = idx * panelW;
+        const xOff = Math.floor(centers[idx] * panoW - panelW / 2);
+        // Glowing booth accent border frame
+        for (let y = yStart - borderW; y < yStart + panelH + borderW; y++) {
+          if (y < 0 || y >= panoH) { continue; }
+          for (let x = xOff - borderW; x < xOff + panelW + borderW; x++) {
+            const wx = ((x % panoW) + panoW) % panoW;
+            const i = (y * panoW + wx) * 4;
+            panoBuf[i] = accentsR[idx];
+            panoBuf[i + 1] = accentsG[idx];
+            panoBuf[i + 2] = accentsB[idx];
+            panoBuf[i + 3] = 255;
+          }
+        }
+        // Portrait pixels
         for (let y = 0; y < panelH; y++) {
           const dstRow = ((yStart + y) * panoW + xOff) * 4;
           const srcRow = y * panelW * 4;
@@ -610,7 +682,7 @@ struct Index {
 
       vrRender.setPanoramaRgba(panoBuf, panoW, panoH);
       vrRender.setView(0, 0, this.fov);
-      this.showToast('已加载 3D 环绕全景（拖动环视 / 双指缩放）');
+      this.showToast('已加载美颜环绕画廊（拖动环视 / 双指缩放）');
     } catch (e) {
       this.showToast(`加载全景图失败：${JSON.stringify(e)}`);
     }
