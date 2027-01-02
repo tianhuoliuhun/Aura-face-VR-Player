@@ -2496,19 +2496,24 @@ struct Index {
           .zIndex(50)
         }
 
-        // Toast Banner (centered cleanly in Stack)
+        // Toast Pill (compact wrap-content, centered cleanly near top)
         if (this.toastText.length > 0) {
-          Text(this.toastText)
-            .width('84%')
-            .textAlign(TextAlign.Center)
-            .fontSize(12)
-            .fontColor('#E8EFF7')
-            .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-            .backgroundColor('rgba(16, 22, 32, 0.88)')
-            .border({ width: 1, color: GLASS_BORDER })
-            .borderRadius(10)
-            .position({ x: '8%', y: 92 })
-            .zIndex(120)
+          Row() {
+            Text(this.toastText)
+              .constraintSize({ maxWidth: '74%' })
+              .textAlign(TextAlign.Center)
+              .fontSize(12)
+              .fontColor('#E8EFF7')
+              .padding({ left: 16, right: 16, top: 7, bottom: 7 })
+              .backgroundColor('rgba(16, 22, 32, 0.88)')
+              .border({ width: 0.5, color: GLASS_BORDER })
+              .borderRadius(20)
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.Center)
+          .position({ x: 0, y: this.isLandscape() ? 20 : 88 })
+          .hitTestBehavior(HitTestMode.None)
+          .zIndex(120)
         }
 
         // Floating Subtitle Overlay (centered cleanly above bottom controls)
