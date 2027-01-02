@@ -148,6 +148,25 @@ struct Index {
           if (tp >= 40 && tp <= 84) { this.subTopPct = tp; }
           this.subBold = p.getSync('subBold', false) as boolean;
           this.floatingBallsEnabled = p.getSync('floatingBallsEnabled', true) as boolean;
+          try {
+            const onRaw = p.getSync('ballOnJson', '') as string;
+            if (onRaw.length > 0) {
+              const parsed = JSON.parse(onRaw) as boolean[];
+              if (Array.isArray(parsed) && parsed.length === 8) { this.ballOn = parsed; }
+            }
+            const dxRaw = p.getSync('ballDxJson', '') as string;
+            const dyRaw = p.getSync('ballDyJson', '') as string;
+            if (dxRaw.length > 0 && dyRaw.length > 0) {
+              const px = JSON.parse(dxRaw) as number[];
+              const py = JSON.parse(dyRaw) as number[];
+              if (Array.isArray(px) && px.length === 8 && Array.isArray(py) && py.length === 8) {
+                this.ballDx = px;
+                this.ballDy = py;
+              }
+            }
+          } catch {
+            // Ignore corrupt prefs
+          }
           const ss = p.getSync('seekStepSec', 30) as number;
           if (ss === 10 || ss === 15 || ss === 30 || ss === 60) { this.seekStepSec = ss; }
           this.autoAsrEnabled = p.getSync('autoAsrEnabled', false) as boolean;
@@ -283,6 +302,41 @@ struct Index {
     } catch {
       // Ignore
     }
+  }
+
+  private toggleBall(idx: number): void {
+    const next = this.ballOn.slice();
+    next[idx] = !next[idx];
+    this.ballOn = next;
+    this.savePref('ballOnJson', JSON.stringify(this.ballOn));
+  }
+
+  private startBallDrag(idx: number): void {
+    this.dragBaseX[idx] = this.ballDx[idx];
+    this.dragBaseY[idx] = this.ballDy[idx];
+  }
+
+  private updateBallDrag(idx: number, ox: number, oy: number): void {
+    const nx = this.ballDx.slice();
+    const ny = this.ballDy.slice();
+    nx[idx] = this.dragBaseX[idx] + ox;
+    ny[idx] = this.dragBaseY[idx] + oy;
+    this.ballDx = nx;
+    this.ballDy = ny;
+  }
+
+  private endBallDrag(): void {
+    this.savePref('ballDxJson', JSON.stringify(this.ballDx));
+    this.savePref('ballDyJson', JSON.stringify(this.ballDy));
+    this.wakeChrome();
+  }
+
+  private resetBallPositions(): void {
+    this.ballDx = [0, 0, 0, 0, 0, 0, 0, 0];
+    this.ballDy = [0, 0, 0, 0, 0, 0, 0, 0];
+    this.savePref('ballDxJson', JSON.stringify(this.ballDx));
+    this.savePref('ballDyJson', JSON.stringify(this.ballDy));
+    this.showToast('悬浮球位置已重置');
   }
 
   private updateClockText(): void {
@@ -493,6 +547,11 @@ struct Index {
   private pinchBaseFov: number = 90;
   @State playbackSpeed: number = 1.0;
   @State floatingBallsEnabled: boolean = true;
+  @State ballOn: boolean[] = [true, true, true, true, true, true, true, true];
+  @State ballDx: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+  @State ballDy: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+  private dragBaseX: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+  private dragBaseY: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
   @State seekStepSec: number = 30;
   @State markerMs: number = -1;
   @State watchSec: number = 0;
@@ -1262,73 +1321,100 @@ struct Index {
         if (this.hasMedia && this.floatingBallsEnabled && this.chromeVisible && !this.isUiLocked && !this.drawerOpen) {
           Column({ space: 8 }) {
             // Clock Ball
-            Button({ type: ButtonType.Circle }) {
-              Column({ space: 0 }) {
-                Text(this.clockText).fontSize(10).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                Text('24H').fontSize(8).fontColor('#D4D0E2')
-              }.alignItems(HorizontalAlign.Center)
+            if (this.ballOn[0]) {
+              Button({ type: ButtonType.Circle }) {
+                Column({ space: 0 }) {
+                  Text(this.clockText).fontSize(10).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                  Text('24H').fontSize(8).fontColor('#D4D0E2')
+                }.alignItems(HorizontalAlign.Center)
+              }
+                .width(44)
+                .height(44)
+                .padding(0)
+                .translate({ x: this.ballDx[0], y: this.ballDy[0] })
+                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .shadow(ShadowStyle.OUTER_FLOATING_SM)
+                .border({ width: 0.5, color: GLASS_BORDER })
+                .onClick(() => {
+                  this.showToast(`当前时间 ${this.clockText}`);
+                  this.wakeChrome();
+                })
+                .gesture(
+                  PanGesture({ distance: 4 })
+                    .onActionStart(() => this.startBallDrag(0))
+                    .onActionUpdate((e: GestureEvent) => this.updateBallDrag(0, e.offsetX, e.offsetY))
+                    .onActionEnd(() => this.endBallDrag())
+                )
             }
-              .width(44)
-              .height(44)
-              .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowStyle.OUTER_FLOATING_SM)
-              .border({ width: 0.5, color: GLASS_BORDER })
-              .onClick(() => {
-                this.showToast(`当前时间 ${this.clockText}`);
-                this.wakeChrome();
-              })
 
             // Watch Time Ball
-            Button({ type: ButtonType.Circle }) {
-              Column({ space: 0 }) {
-                Text(formatTimeMs(this.watchSec * 1000)).fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                Text('观看').fontSize(8).fontColor('#D4D0E2')
-              }.alignItems(HorizontalAlign.Center)
+            if (this.ballOn[1]) {
+              Button({ type: ButtonType.Circle }) {
+                Column({ space: 0 }) {
+                  Text(formatTimeMs(this.watchSec * 1000)).fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                  Text('观看').fontSize(8).fontColor('#D4D0E2')
+                }.alignItems(HorizontalAlign.Center)
+              }
+                .width(44)
+                .height(44)
+                .padding(0)
+                .translate({ x: this.ballDx[1], y: this.ballDy[1] })
+                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .shadow(ShadowStyle.OUTER_FLOATING_SM)
+                .border({ width: 0.5, color: GLASS_BORDER })
+                .onClick(() => {
+                  this.watchSec = 0;
+                  this.showToast('观看时长已清零');
+                  this.wakeChrome();
+                })
+                .gesture(
+                  PanGesture({ distance: 4 })
+                    .onActionStart(() => this.startBallDrag(1))
+                    .onActionUpdate((e: GestureEvent) => this.updateBallDrag(1, e.offsetX, e.offsetY))
+                    .onActionEnd(() => this.endBallDrag())
+                )
             }
-              .width(44)
-              .height(44)
-              .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowStyle.OUTER_FLOATING_SM)
-              .border({ width: 0.5, color: GLASS_BORDER })
-              .onClick(() => {
-                this.watchSec = 0;
-                this.showToast('观看时长已清零');
-                this.wakeChrome();
-              })
 
             // Timestamp Marker Ball
-            Button({ type: ButtonType.Circle }) {
-              Column({ space: 0 }) {
-                Text(this.markerMs >= 0 ? '★' : '☆').fontSize(11).fontWeight(FontWeight.Bold).fontColor(this.markerMs >= 0 ? ACCENT_COLOR : '#FFFFFF')
-                Text(this.markerMs >= 0 ? formatTimeMs(this.markerMs) : '标记').fontSize(8).fontColor('#D4D0E2')
-              }.alignItems(HorizontalAlign.Center)
+            if (this.ballOn[2]) {
+              Button({ type: ButtonType.Circle }) {
+                Column({ space: 0 }) {
+                  Text(this.markerMs >= 0 ? '★' : '☆').fontSize(11).fontWeight(FontWeight.Bold).fontColor(this.markerMs >= 0 ? ACCENT_COLOR : '#FFFFFF')
+                  Text(this.markerMs >= 0 ? formatTimeMs(this.markerMs) : '标记').fontSize(8).fontColor('#D4D0E2')
+                }.alignItems(HorizontalAlign.Center)
+              }
+                .width(44)
+                .height(44)
+                .padding(0)
+                .translate({ x: this.ballDx[2], y: this.ballDy[2] })
+                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .shadow(ShadowStyle.OUTER_FLOATING_SM)
+                .border({ width: 0.5, color: GLASS_BORDER })
+                .onClick(() => {
+                  if (this.markerMs < 0) {
+                    this.markerMs = this.positionMs;
+                    this.showToast(`已标记 ${formatTimeMs(this.markerMs)}`);
+                  } else if (this.avPlayer) {
+                    this.avPlayer.seek(this.markerMs);
+                    this.showToast(`已跳转标记 ${formatTimeMs(this.markerMs)}`);
+                  }
+                  this.wakeChrome();
+                })
+                .gesture(
+                  GestureGroup(GestureMode.Parallel,
+                    PanGesture({ distance: 4 })
+                      .onActionStart(() => this.startBallDrag(2))
+                      .onActionUpdate((e: GestureEvent) => this.updateBallDrag(2, e.offsetX, e.offsetY))
+                      .onActionEnd(() => this.endBallDrag()),
+                    LongPressGesture()
+                      .onAction(() => {
+                        this.markerMs = -1;
+                        this.showToast('已清除时间标记');
+                        this.wakeChrome();
+                      })
+                  )
+                )
             }
-              .width(44)
-              .height(44)
-              .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowStyle.OUTER_FLOATING_SM)
-              .border({ width: 0.5, color: GLASS_BORDER })
-              .onClick(() => {
-                if (this.markerMs < 0) {
-                  this.markerMs = this.positionMs;
-                  this.showToast(`已标记 ${formatTimeMs(this.markerMs)}`);
-                } else if (this.avPlayer) {
-                  this.avPlayer.seek(this.markerMs);
-                  this.showToast(`已跳转标记 ${formatTimeMs(this.markerMs)}`);
-                }
-                this.wakeChrome();
-              })
-              .gesture(
-                LongPressGesture()
-                  .onAction(() => {
-                    this.markerMs = -1;
-                    this.showToast('已清除时间标记');
-                    this.wakeChrome();
-                  })
-              )
           }
           .position({ x: 16, y: this.isLandscape() ? '16%' : '18%' })
         }
@@ -1336,121 +1422,166 @@ struct Index {
         // Right-Side Floating Quick Balls (Speed / Play / +Step / -Step / Volume)
         if (this.hasMedia && this.floatingBallsEnabled && this.chromeVisible && !this.isUiLocked && !this.drawerOpen) {
           Column({ space: 8 }) {
-            Button(`${this.playbackSpeed}X`, { type: ButtonType.Circle })
-              .width(44)
-              .height(44)
-              .padding(0)
-              .fontSize(11)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#FFFFFF')
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowStyle.OUTER_FLOATING_SM)
-              .border({ width: 0.5, color: GLASS_BORDER })
-              .onClick(() => {
-                const steps: number[] = [0.75, 1.0, 1.25, 1.5, 2.0];
-                const next = steps[(steps.indexOf(this.playbackSpeed) + 1) % steps.length];
-                this.applyPlaybackSpeed(next);
-                this.showToast(`倍速 ${next}x`);
-                this.wakeChrome();
-              })
-
-            Button({ type: ButtonType.Circle }) {
-              SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
-                .fontSize(18)
-                .fontColor(['#FFFFFF'])
+            if (this.ballOn[3]) {
+              Button(`${this.playbackSpeed}X`, { type: ButtonType.Circle })
+                .width(44)
+                .height(44)
+                .padding(0)
+                .translate({ x: this.ballDx[3], y: this.ballDy[3] })
+                .fontSize(11)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#FFFFFF')
+                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .shadow(ShadowStyle.OUTER_FLOATING_SM)
+                .border({ width: 0.5, color: GLASS_BORDER })
+                .onClick(() => {
+                  const steps: number[] = [0.75, 1.0, 1.25, 1.5, 2.0];
+                  const next = steps[(steps.indexOf(this.playbackSpeed) + 1) % steps.length];
+                  this.applyPlaybackSpeed(next);
+                  this.showToast(`倍速 ${next}x`);
+                  this.wakeChrome();
+                })
+                .gesture(
+                  PanGesture({ distance: 4 })
+                    .onActionStart(() => this.startBallDrag(3))
+                    .onActionUpdate((e: GestureEvent) => this.updateBallDrag(3, e.offsetX, e.offsetY))
+                    .onActionEnd(() => this.endBallDrag())
+                )
             }
-              .width(44)
-              .height(44)
-              .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowStyle.OUTER_FLOATING_SM)
-              .border({ width: 0.5, color: GLASS_BORDER })
-              .onClick(() => this.togglePlayPause())
 
-            Button({ type: ButtonType.Circle }) {
-              Column({ space: 0 }) {
-                Text('»').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                Text(`${this.seekStepSec}s`).fontSize(9).fontColor('#E8E4F3')
-              }.alignItems(HorizontalAlign.Center)
+            if (this.ballOn[4]) {
+              Button({ type: ButtonType.Circle }) {
+                SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
+                  .fontSize(18)
+                  .fontColor(['#FFFFFF'])
+              }
+                .width(44)
+                .height(44)
+                .padding(0)
+                .translate({ x: this.ballDx[4], y: this.ballDy[4] })
+                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .shadow(ShadowStyle.OUTER_FLOATING_SM)
+                .border({ width: 0.5, color: GLASS_BORDER })
+                .onClick(() => this.togglePlayPause())
+                .gesture(
+                  PanGesture({ distance: 4 })
+                    .onActionStart(() => this.startBallDrag(4))
+                    .onActionUpdate((e: GestureEvent) => this.updateBallDrag(4, e.offsetX, e.offsetY))
+                    .onActionEnd(() => this.endBallDrag())
+                )
             }
-              .width(44)
-              .height(44)
-              .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowStyle.OUTER_FLOATING_SM)
-              .border({ width: 0.5, color: GLASS_BORDER })
-              .onClick(() => {
-                if (this.avPlayer) {
-                  const delta = this.seekStepSec * 1000;
-                  const target = Math.min(this.durationMs > 0 ? this.durationMs : this.positionMs + delta, this.positionMs + delta);
-                  this.avPlayer.seek(target);
-                  this.showToast(`快进 ${this.seekStepSec}s`);
-                }
-                this.wakeChrome();
-              })
-              .gesture(
-                LongPressGesture()
-                  .onAction(() => {
-                    this.cycleSeekStep();
-                    this.wakeChrome();
-                  })
-              )
 
-            Button({ type: ButtonType.Circle }) {
-              Column({ space: 0 }) {
-                Text('«').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                Text(`${this.seekStepSec}s`).fontSize(9).fontColor('#E8E4F3')
-              }.alignItems(HorizontalAlign.Center)
+            if (this.ballOn[5]) {
+              Button({ type: ButtonType.Circle }) {
+                Column({ space: 0 }) {
+                  Text('»').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                  Text(`${this.seekStepSec}s`).fontSize(9).fontColor('#E8E4F3')
+                }.alignItems(HorizontalAlign.Center)
+              }
+                .width(44)
+                .height(44)
+                .padding(0)
+                .translate({ x: this.ballDx[5], y: this.ballDy[5] })
+                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .shadow(ShadowStyle.OUTER_FLOATING_SM)
+                .border({ width: 0.5, color: GLASS_BORDER })
+                .onClick(() => {
+                  if (this.avPlayer) {
+                    const delta = this.seekStepSec * 1000;
+                    const target = Math.min(this.durationMs > 0 ? this.durationMs : this.positionMs + delta, this.positionMs + delta);
+                    this.avPlayer.seek(target);
+                    this.showToast(`快进 ${this.seekStepSec}s`);
+                  }
+                  this.wakeChrome();
+                })
+                .gesture(
+                  GestureGroup(GestureMode.Parallel,
+                    PanGesture({ distance: 4 })
+                      .onActionStart(() => this.startBallDrag(5))
+                      .onActionUpdate((e: GestureEvent) => this.updateBallDrag(5, e.offsetX, e.offsetY))
+                      .onActionEnd(() => this.endBallDrag()),
+                    LongPressGesture()
+                      .onAction(() => {
+                        this.cycleSeekStep();
+                        this.wakeChrome();
+                      })
+                  )
+                )
             }
-              .width(44)
-              .height(44)
-              .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowStyle.OUTER_FLOATING_SM)
-              .border({ width: 0.5, color: GLASS_BORDER })
-              .onClick(() => {
-                if (this.avPlayer) {
-                  const delta = this.seekStepSec * 1000;
-                  const target = Math.max(0, this.positionMs - delta);
-                  this.avPlayer.seek(target);
-                  this.showToast(`快退 ${this.seekStepSec}s`);
-                }
-                this.wakeChrome();
-              })
-              .gesture(
-                LongPressGesture()
-                  .onAction(() => {
-                    this.cycleSeekStep();
-                    this.wakeChrome();
-                  })
-              )
 
-            Button({ type: ButtonType.Circle }) {
-              Column({ space: 0 }) {
-                Text(this.volume <= 0.01 ? '静音' : `${Math.round(this.volume * 100)}%`).fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                Text('音量').fontSize(8).fontColor('#D4D0E2')
-              }.alignItems(HorizontalAlign.Center)
+            if (this.ballOn[6]) {
+              Button({ type: ButtonType.Circle }) {
+                Column({ space: 0 }) {
+                  Text('«').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                  Text(`${this.seekStepSec}s`).fontSize(9).fontColor('#E8E4F3')
+                }.alignItems(HorizontalAlign.Center)
+              }
+                .width(44)
+                .height(44)
+                .padding(0)
+                .translate({ x: this.ballDx[6], y: this.ballDy[6] })
+                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .shadow(ShadowStyle.OUTER_FLOATING_SM)
+                .border({ width: 0.5, color: GLASS_BORDER })
+                .onClick(() => {
+                  if (this.avPlayer) {
+                    const delta = this.seekStepSec * 1000;
+                    const target = Math.max(0, this.positionMs - delta);
+                    this.avPlayer.seek(target);
+                    this.showToast(`快退 ${this.seekStepSec}s`);
+                  }
+                  this.wakeChrome();
+                })
+                .gesture(
+                  GestureGroup(GestureMode.Parallel,
+                    PanGesture({ distance: 4 })
+                      .onActionStart(() => this.startBallDrag(6))
+                      .onActionUpdate((e: GestureEvent) => this.updateBallDrag(6, e.offsetX, e.offsetY))
+                      .onActionEnd(() => this.endBallDrag()),
+                    LongPressGesture()
+                      .onAction(() => {
+                        this.cycleSeekStep();
+                        this.wakeChrome();
+                      })
+                  )
+                )
             }
-              .width(44)
-              .height(44)
-              .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowStyle.OUTER_FLOATING_SM)
-              .border({ width: 0.5, color: GLASS_BORDER })
-              .onClick(() => {
-                const levels: number[] = [0.0, 0.35, 0.70, 1.0];
-                let idx = 0;
-                for (let i = 0; i < levels.length; i++) {
-                  if (this.volume < levels[i] - 0.05) { idx = i; break; }
-                  idx = 0;
-                }
-                this.volume = levels[idx];
-                if (this.avPlayer) {
-                  try { this.avPlayer.setVolume(this.volume); } catch {}
-                }
-                this.showToast(`音量 ${Math.round(this.volume * 100)}%`);
-                this.wakeChrome();
-              })
+
+            if (this.ballOn[7]) {
+              Button({ type: ButtonType.Circle }) {
+                Column({ space: 0 }) {
+                  Text(this.volume <= 0.01 ? '静音' : `${Math.round(this.volume * 100)}%`).fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                  Text('音量').fontSize(8).fontColor('#D4D0E2')
+                }.alignItems(HorizontalAlign.Center)
+              }
+                .width(44)
+                .height(44)
+                .padding(0)
+                .translate({ x: this.ballDx[7], y: this.ballDy[7] })
+                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .shadow(ShadowStyle.OUTER_FLOATING_SM)
+                .border({ width: 0.5, color: GLASS_BORDER })
+                .onClick(() => {
+                  const levels: number[] = [0.0, 0.35, 0.70, 1.0];
+                  let idx = 0;
+                  for (let i = 0; i < levels.length; i++) {
+                    if (this.volume < levels[i] - 0.05) { idx = i; break; }
+                    idx = 0;
+                  }
+                  this.volume = levels[idx];
+                  if (this.avPlayer) {
+                    try { this.avPlayer.setVolume(this.volume); } catch {}
+                  }
+                  this.showToast(`音量 ${Math.round(this.volume * 100)}%`);
+                  this.wakeChrome();
+                })
+                .gesture(
+                  PanGesture({ distance: 4 })
+                    .onActionStart(() => this.startBallDrag(7))
+                    .onActionUpdate((e: GestureEvent) => this.updateBallDrag(7, e.offsetX, e.offsetY))
+                    .onActionEnd(() => this.endBallDrag())
+                )
+            }
           }
           .position({ x: '100%', y: this.isLandscape() ? '16%' : '36%' })
           .translate({ x: -60 })
@@ -1609,16 +1740,41 @@ struct Index {
                     .onClick(() => { this.toggleGyro(); })
                 }.width('100%')
               }
-              Button(this.floatingBallsEnabled ? '悬浮球：开 ✓' : '悬浮球：关')
-                .width('100%')
-                .height(28)
-                .fontSize(11)
-                .fontColor(this.floatingBallsEnabled ? ACCENT_ON_COLOR : '#DCE4EF')
-                .backgroundColor(this.floatingBallsEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                .onClick(() => {
-                  this.floatingBallsEnabled = !this.floatingBallsEnabled;
-                  this.savePref('floatingBallsEnabled', this.floatingBallsEnabled);
-                })
+              Row({ space: 6 }) {
+                Button(this.floatingBallsEnabled ? '悬浮球总开关：开 ✓' : '悬浮球总开关：关')
+                  .layoutWeight(1)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(11)
+                  .fontColor(this.floatingBallsEnabled ? ACCENT_ON_COLOR : '#DCE4EF')
+                  .backgroundColor(this.floatingBallsEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.floatingBallsEnabled = !this.floatingBallsEnabled;
+                    this.savePref('floatingBallsEnabled', this.floatingBallsEnabled);
+                  })
+                Button('重置位置')
+                  .width(72)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => { this.resetBallPositions(); })
+              }.width('100%')
+              if (this.floatingBallsEnabled) {
+                Flex({ wrap: FlexWrap.Wrap }) {
+                  ForEach(['时钟', '观看', '标记', '倍速', '播放', '快进', '快退', '音量'], (label: string, idx: number) => {
+                    Button(this.ballOn[idx] ? `${label} ✓` : label)
+                      .height(26)
+                      .padding({ left: 8, right: 8 })
+                      .margin({ right: 5, bottom: 5 })
+                      .fontSize(10)
+                      .fontColor(this.ballOn[idx] ? ACCENT_ON_COLOR : '#DCE4EF')
+                      .backgroundColor(this.ballOn[idx] ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                      .onClick(() => { this.toggleBall(idx); })
+                  })
+                }.width('100%')
+              }
               Text('倍速').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 ForEach([0.75, 1.0, 1.25, 1.5, 2.0], (spd: number) => {
