@@ -531,6 +531,23 @@ struct Index {
     }
   }
 
+  private toggleChrome(): void {
+    if (!this.hasMedia) {
+      return;
+    }
+    if (this.drawerOpen) {
+      this.drawerOpen = false;
+      this.wakeChrome();
+      return;
+    }
+    if (this.chromeVisible) {
+      this.clearHideTimer();
+      this.chromeVisible = false;
+    } else {
+      this.wakeChrome();
+    }
+  }
+
   private clearHideTimer(): void {
     if (this.hideTimer >= 0) {
       clearTimeout(this.hideTimer);
@@ -965,7 +982,7 @@ struct Index {
             GestureGroup(GestureMode.Parallel,
               TapGesture({ count: 1 })
                 .onAction(() => {
-                  this.wakeChrome();
+                  this.toggleChrome();
                 }),
               PanGesture()
                 .onActionStart(() => {
@@ -1001,7 +1018,6 @@ struct Index {
                 })
             )
           )
-          .onClick(() => this.wakeChrome())
 
         // Home Empty State
         if (!this.hasMedia) {
