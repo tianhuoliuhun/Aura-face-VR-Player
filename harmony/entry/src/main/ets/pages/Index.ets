@@ -556,7 +556,7 @@ struct Index {
     this.sourceTitle = '【全景360°】美颜环绕画廊';
     this.projectionMode = 'VR360';
     this.stereoMode = 'MONO';
-    this.fov = 95;
+    this.fov = 75;
     this.hasMedia = true;
     this.isPlaying = false;
     this.syncVrParams();
@@ -573,8 +573,9 @@ struct Index {
 
       const panoW = 1536; // 2:1 equirectangular matching Android 3-booth layout
       const panoH = 768;
-      const panelW = 300;
-      const panelH = 380;
+      // Keep booths 1:1 square inside the equatorial belt (±25° lat) to avoid polar/hourglass distortion
+      const panelW = 220;
+      const panelH = 220;
       const panoBuf = new Uint8Array(panoW * panoH * 4);
 
       // 1. Deep-space aurora night gradient (#050814 -> #0B132B -> #132042 -> #0E1730 -> #070B16)
