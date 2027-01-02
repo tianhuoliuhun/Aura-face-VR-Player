@@ -38,25 +38,25 @@
               {
                 "scheme": "file",
                 "utd": "general.video",
-                "maxFileSupported": 1
+                "maxFileSupported": 1,
+                "linkFeature": "FileOpen"
               },
               {
                 "scheme": "file",
                 "utd": "general.mpeg-4",
-                "maxFileSupported": 1
+                "maxFileSupported": 1,
+                "linkFeature": "FileOpen"
               },
               {
                 "scheme": "file",
                 "utd": "general.matroska-video",
-                "maxFileSupported": 1
+                "maxFileSupported": 1,
+                "linkFeature": "FileOpen"
               },
               {
                 "scheme": "file",
-                "type": "video/*"
-              },
-              {
-                "scheme": "content",
-                "type": "video/*"
+                "type": "video/*",
+                "linkFeature": "FileOpen"
               }
             ]
           }
