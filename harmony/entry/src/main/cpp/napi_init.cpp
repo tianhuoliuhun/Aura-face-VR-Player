@@ -144,6 +144,22 @@ napi_value SetBeauty(napi_env env, napi_callback_info info) {
     return nullptr;
 }
 
+napi_value SetLensOptions(napi_env env, napi_callback_info info) {
+    size_t argc = 5;
+    napi_value args[5]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    double fishFov = 180.0, ipd = 0.0;
+    bool mirrorH = false, split = false, distort = false;
+    if (argc >= 1) napi_get_value_double(env, args[0], &fishFov);
+    if (argc >= 2) napi_get_value_bool(env, args[1], &mirrorH);
+    if (argc >= 3) napi_get_value_bool(env, args[2], &split);
+    if (argc >= 4) napi_get_value_double(env, args[3], &ipd);
+    if (argc >= 5) napi_get_value_bool(env, args[4], &distort);
+    VrRenderer::Instance().SetLensOptions(
+        static_cast<float>(fishFov), mirrorH, split, static_cast<float>(ipd), distort);
+    return nullptr;
+}
+
 napi_value RenderFrame(napi_env, napi_callback_info) {
     VrRenderer::Instance().RenderFrame();
     return nullptr;
@@ -171,6 +187,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "setPanoramaRgba", nullptr, SetPanoramaRgba, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "clearPanorama", nullptr, ClearPanorama, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "setBeauty", nullptr, SetBeauty, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "setLensOptions", nullptr, SetLensOptions, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "renderFrame", nullptr, RenderFrame, nullptr, nullptr, nullptr, napi_default, nullptr },
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

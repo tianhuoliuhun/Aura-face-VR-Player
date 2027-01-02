@@ -8,4 +8,5 @@ export const getVideoSurfaceId: () => string;
 export const setPanoramaRgba: (rgba: Uint8Array | ArrayBuffer, width: number, height: number) => void;
 export const clearPanorama: () => void;
 export const setBeauty: (smooth: number, whiten: number, rosy: number, sharpen: number) => void;
+export const setLensOptions: (fisheyeFovDeg: number, mirrorH: boolean, splitScreen: boolean, ipdOffset: number, distortion: boolean) => void;
 export const renderFrame: () => void;

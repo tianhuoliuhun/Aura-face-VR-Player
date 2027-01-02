@@ -54,6 +54,12 @@ struct Index {
   @State stereoMode: StereoMode = 'MONO';
   @State swapEyes: boolean = false;
   @State fov: number = 90;
+  @State fisheyeFovDeg: number = 180;
+  @State mirrorH: boolean = false;
+  @State splitScreenVr: boolean = false;
+  @State ipdOffset: number = 0.0;
+  @State lensDistortion: boolean = false;
+  @State gyroInverted: boolean = false;
   @State aiSubEnabled: boolean = false;
   @State autoAsrEnabled: boolean = false;
   @State autoLangDetect: boolean = true;
@@ -175,7 +181,14 @@ struct Index {
           this.beautyWhiten = Number(p.getSync('beautyWhiten', 0));
           this.beautyRosy = Number(p.getSync('beautyRosy', 0));
           this.beautySharpen = Number(p.getSync('beautySharpen', 0));
+          this.fisheyeFovDeg = Number(p.getSync('fisheyeFovDeg', 180));
+          this.mirrorH = p.getSync('mirrorH', false) as boolean;
+          this.splitScreenVr = p.getSync('splitScreenVr', false) as boolean;
+          this.ipdOffset = Number(p.getSync('ipdOffset', 0));
+          this.lensDistortion = p.getSync('lensDistortion', false) as boolean;
+          this.gyroInverted = p.getSync('gyroInverted', false) as boolean;
           this.syncBeauty();
+          this.syncLensOptions();
           const accepted = p.getSync('privacyAccepted', false) as boolean;
           this.privacyAccepted = accepted;
           if (!accepted) {
@@ -306,6 +319,20 @@ struct Index {
       }
     } catch {
       // Ignore
+    }
+  }
+
+  private syncLensOptions(): void {
+    try {
+      vrRender.setLensOptions(
+        this.fisheyeFovDeg,
+        this.mirrorH,
+        this.splitScreenVr,
+        this.ipdOffset,
+        this.lensDistortion
+      );
+    } catch {
+      // Ignore in previewer
     }
   }
 
@@ -466,8 +493,9 @@ struct Index {
           const dt = (now - this.lastGyroTs) / 1e9;
           if (dt > 0 && dt < 0.25) {
             const radToDeg = 57.2957795;
-            const dYaw = data.y * dt * radToDeg;
-            const dPitch = -data.x * dt * radToDeg;
+            const sign = this.gyroInverted ? -1 : 1;
+            const dYaw = data.y * dt * radToDeg * sign;
+            const dPitch = -data.x * dt * radToDeg * sign;
             if (Math.abs(dYaw) > 0.02 || Math.abs(dPitch) > 0.02) {
               try {
                 vrRender.pan(dYaw, dPitch);
@@ -1743,9 +1771,84 @@ struct Index {
                     })
                 }.width('100%')
               }
-              if (this.projectionMode !== '2D') {
+              if (this.projectionMode === 'Fisheye') {
+                Text(`鱼眼视场角 (${this.fisheyeFovDeg}°)`).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
                 Row({ space: 6 }) {
-                  Button('回正视角 (FOV ' + Math.round(this.fov) + '°)')
+                  ForEach([180, 190, 200, 220], (ff: number) => {
+                    Button(`${ff}°`)
+                      .layoutWeight(1)
+                      .height(28)
+                      .padding(0)
+                      .fontSize(10)
+                      .fontColor(this.fisheyeFovDeg === ff ? ACCENT_ON_COLOR : '#DCE4EF')
+                      .backgroundColor(this.fisheyeFovDeg === ff ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                      .onClick(() => {
+                        this.fisheyeFovDeg = ff;
+                        this.savePref('fisheyeFovDeg', ff);
+                        this.syncLensOptions();
+                      })
+                  })
+                }.width('100%')
+              }
+              Text('画面镜像 / 双眼分屏').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 6 }) {
+                Button(this.mirrorH ? '水平镜像：开 ✓' : '水平镜像：关')
+                  .layoutWeight(1)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(10)
+                  .fontColor(this.mirrorH ? ACCENT_ON_COLOR : '#DCE4EF')
+                  .backgroundColor(this.mirrorH ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.mirrorH = !this.mirrorH;
+                    this.savePref('mirrorH', this.mirrorH);
+                    this.syncLensOptions();
+                  })
+                Button(this.splitScreenVr ? 'VR 分屏：开 ✓' : 'VR 分屏：关')
+                  .layoutWeight(1)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(10)
+                  .fontColor(this.splitScreenVr ? ACCENT_ON_COLOR : '#DCE4EF')
+                  .backgroundColor(this.splitScreenVr ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.splitScreenVr = !this.splitScreenVr;
+                    this.savePref('splitScreenVr', this.splitScreenVr);
+                    this.syncLensOptions();
+                  })
+              }.width('100%')
+              if (this.splitScreenVr) {
+                Text(`瞳距偏移 ${Math.round(this.ipdOffset * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+                Slider({ value: (this.ipdOffset + 0.10) * 500, min: 0, max: 100 })
+                  .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
+                  .onChange((v) => {
+                    this.ipdOffset = v / 500 - 0.10;
+                    this.savePref('ipdOffset', this.ipdOffset);
+                    this.syncLensOptions();
+                  })
+                Button(this.lensDistortion ? '透镜畸变矫正 (Cardboard)：开 ✓' : '透镜畸变矫正 (Cardboard)：关')
+                  .width('100%')
+                  .height(28)
+                  .padding(0)
+                  .fontSize(10)
+                  .fontColor(this.lensDistortion ? ACCENT_ON_COLOR : '#DCE4EF')
+                  .backgroundColor(this.lensDistortion ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.lensDistortion = !this.lensDistortion;
+                    this.savePref('lensDistortion', this.lensDistortion);
+                    this.syncLensOptions();
+                  })
+              }
+              if (this.projectionMode !== '2D') {
+                Text(`视场角 FOV ${Math.round(this.fov)}°`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+                Slider({ value: this.fov, min: 45, max: 140 })
+                  .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
+                  .onChange((v) => {
+                    this.fov = v;
+                    try { vrRender.setView(0, 0, this.fov); } catch {}
+                  })
+                Row({ space: 6 }) {
+                  Button('回正视角')
                     .layoutWeight(1)
                     .height(30)
                     .fontSize(11)
@@ -1759,13 +1862,24 @@ struct Index {
                       }
                     })
                   Button(this.gyroEnabled ? '陀螺仪：开' : '陀螺仪：关')
-                    .width(92)
+                    .layoutWeight(1)
                     .height(30)
                     .padding(0)
                     .fontSize(11)
-                    .fontColor(this.gyroEnabled ? '#2A1E46' : '#DCE4EF')
+                    .fontColor(this.gyroEnabled ? ACCENT_ON_COLOR : '#DCE4EF')
                     .backgroundColor(this.gyroEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                     .onClick(() => { this.toggleGyro(); })
+                  Button(this.gyroInverted ? '方向反转：开' : '方向反转：关')
+                    .layoutWeight(1)
+                    .height(30)
+                    .padding(0)
+                    .fontSize(10)
+                    .fontColor(this.gyroInverted ? ACCENT_ON_COLOR : '#DCE4EF')
+                    .backgroundColor(this.gyroInverted ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                    .onClick(() => {
+                      this.gyroInverted = !this.gyroInverted;
+                      this.savePref('gyroInverted', this.gyroInverted);
+                    })
                 }.width('100%')
               }
               Row({ space: 6 }) {

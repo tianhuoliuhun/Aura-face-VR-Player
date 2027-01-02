@@ -27,6 +27,7 @@ public:
     void SetPanoramaRgba(const uint8_t* rgba, int width, int height);
     void ClearPanorama();
     void SetBeauty(float smooth, float whiten, float rosy, float sharpen);
+    void SetLensOptions(float fisheyeFovDeg, bool mirrorH, bool splitScreen, float ipdOffset, bool distortion);
     void RenderFrame();
 
 private:
@@ -75,4 +76,9 @@ private:
     float m_beautyWhiten = 0.0f;
     float m_beautyRosy = 0.0f;
     float m_beautySharpen = 0.0f;
+    float m_fisheyeFovDeg = 180.0f;
+    int m_mirrorH = 0;
+    int m_splitScreen = 0;
+    float m_ipdOffset = 0.0f;
+    int m_distortion = 0;
 };

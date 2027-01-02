@@ -43,6 +43,11 @@ uniform float uBeautySmooth;
 uniform float uBeautyWhiten;
 uniform float uBeautyRosy;
 uniform float uBeautySharpen;
+uniform float uFisheyeFovDeg;
+uniform int uMirrorH;
+uniform int uSplitScreen;
+uniform float uIpdOffset;
+uniform int uDistortion;
 
 vec4 sampleSrc(vec2 uv) {
     vec2 vuv = vec2(uv.x, 1.0 - uv.y);
@@ -129,13 +134,45 @@ vec2 dirToEac(vec3 d) {
 }
 
 void main() {
+    vec2 viewUv = vUv;
+    float eyeIndex = 0.0; // 0 = left/mono, 1 = right
+    float effAspect = uAspect;
+    if (uSplitScreen == 1) {
+        eyeIndex = (vUv.x >= 0.5) ? 1.0 : 0.0;
+        viewUv = vec2(fract(vUv.x * 2.0), vUv.y);
+        // Thin dark center divider between left/right eyes
+        if (abs(vUv.x - 0.5) < 0.002) {
+            gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+            return;
+        }
+        viewUv.x += (eyeIndex == 0.0 ? uIpdOffset : -uIpdOffset);
+        effAspect = uAspect * 0.5;
+        if (uDistortion == 1) {
+            vec2 p = viewUv * 2.0 - 1.0;
+            float r2 = dot(p, p);
+            p *= (1.0 + 0.22 * r2 + 0.10 * r2 * r2);
+            viewUv = p * 0.5 + 0.5;
+            if (viewUv.x < 0.0 || viewUv.x > 1.0 || viewUv.y < 0.0 || viewUv.y > 1.0) {
+                gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+                return;
+            }
+        }
+    }
+
     vec2 uv;
     if (uProjMode == 0) {
-        uv = applyStereoCrop(vUv);
+        uv = viewUv;
+        if (uStereoMode == 1) {
+            float ox = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.0 : 0.5;
+            uv = vec2(ox + clamp(uv.x, 0.001, 0.999) * 0.5, clamp(uv.y, 0.001, 0.999));
+        } else if (uStereoMode == 2) {
+            float oy = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.5 : 0.0;
+            uv = vec2(clamp(uv.x, 0.001, 0.999), oy + clamp(uv.y, 0.001, 0.999) * 0.5);
+        }
     } else {
-        vec2 ndc = vUv * 2.0 - 1.0;
+        vec2 ndc = viewUv * 2.0 - 1.0;
         float tanHalf = tan(radians(uFovDeg) * 0.5);
-        vec3 ray = normalize(vec3(ndc.x * uAspect * tanHalf, ndc.y * tanHalf, -1.0));
+        vec3 ray = normalize(vec3(ndc.x * effAspect * tanHalf, ndc.y * tanHalf, -1.0));
         vec3 d = rotateView(ray, uYawRad, uPitchRad);
         if (uProjMode == 1) {
             uv = dirToEquirect(d);
@@ -151,7 +188,8 @@ void main() {
             uv = dirToEac(d);
         } else {
             float theta = acos(clamp(-d.z, -1.0, 1.0));
-            float r = theta / (PI * 0.5) * 0.5;
+            float halfFish = radians(clamp(uFisheyeFovDeg, 150.0, 240.0)) * 0.5;
+            float r = theta / halfFish * 0.5;
             if (r > 0.5) {
                 gl_FragColor = vec4(0.02, 0.03, 0.05, 1.0);
                 return;
@@ -159,7 +197,18 @@ void main() {
             float phi = atan(d.y, d.x);
             uv = vec2(0.5 + r * cos(phi), 0.5 + r * sin(phi));
         }
-        uv = applyStereoCrop(uv);
+        if (uStereoMode == 1) {
+            float ox = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.0 : 0.5;
+            uv = vec2(ox + clamp(uv.x, 0.001, 0.999) * 0.5, clamp(uv.y, 0.001, 0.999));
+        } else if (uStereoMode == 2) {
+            float oy = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.5 : 0.0;
+            uv = vec2(clamp(uv.x, 0.001, 0.999), oy + clamp(uv.y, 0.001, 0.999) * 0.5);
+        } else {
+            uv = clamp(uv, 0.001, 0.999);
+        }
+    }
+    if (uMirrorH == 1) {
+        uv.x = 1.0 - uv.x;
     }
 
     if (uHasFrame == 1 || uHasPano == 1) {
@@ -460,6 +509,16 @@ void VrRenderer::SetBeauty(float smooth, float whiten, float rosy, float sharpen
     DrawLocked();
 }
 
+void VrRenderer::SetLensOptions(float fisheyeFovDeg, bool mirrorH, bool splitScreen, float ipdOffset, bool distortion) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_fisheyeFovDeg = std::clamp(fisheyeFovDeg, 150.0f, 240.0f);
+    m_mirrorH = mirrorH ? 1 : 0;
+    m_splitScreen = splitScreen ? 1 : 0;
+    m_ipdOffset = std::clamp(ipdOffset, -0.15f, 0.15f);
+    m_distortion = distortion ? 1 : 0;
+    DrawLocked();
+}
+
 void VrRenderer::RenderFrame() {
     std::lock_guard<std::mutex> lock(m_mutex);
     DrawLocked();
@@ -520,6 +579,11 @@ void VrRenderer::DrawLocked() {
     glUniform1f(glGetUniformLocation(m_program, "uBeautyWhiten"), m_beautyWhiten);
     glUniform1f(glGetUniformLocation(m_program, "uBeautyRosy"), m_beautyRosy);
     glUniform1f(glGetUniformLocation(m_program, "uBeautySharpen"), m_beautySharpen);
+    glUniform1f(glGetUniformLocation(m_program, "uFisheyeFovDeg"), m_fisheyeFovDeg);
+    glUniform1i(glGetUniformLocation(m_program, "uMirrorH"), m_mirrorH);
+    glUniform1i(glGetUniformLocation(m_program, "uSplitScreen"), m_splitScreen);
+    glUniform1f(glGetUniformLocation(m_program, "uIpdOffset"), m_ipdOffset);
+    glUniform1i(glGetUniformLocation(m_program, "uDistortion"), m_distortion);
 
     glBindVertexArray(m_vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
