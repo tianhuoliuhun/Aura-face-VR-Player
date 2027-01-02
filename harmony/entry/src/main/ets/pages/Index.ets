@@ -26,6 +26,7 @@ import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsr
 import { SubtitleCue, findCueAt, findUpcomingCues, parseExternalSubtitle } from '../services/ExternalSubtitle';
 import { common } from '@kit.AbilityKit';
 import { window, display } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { preferences } from '@kit.ArkData';
 import { sensor } from '@kit.SensorServiceKit';
 import { resourceManager } from '@kit.LocalizationKit';
@@ -539,6 +540,24 @@ struct Index {
     this.showToast('视角已回正');
   }
 
+  private applyImmersiveSystemBars(): void {
+    if (deviceInfo.deviceType !== 'phone' && deviceInfo.deviceType !== 'tablet') {
+      return;
+    }
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      window.getLastWindow(ctx).then((win) => {
+        win.setWindowLayoutFullScreen(true).catch(() => {});
+        if (canIUse('SystemCapability.Window.SessionManager')) {
+          win.setWindowSystemBarEnable([]).catch(() => {});
+          win.setSpecificSystemBarEnabled('navigationIndicator', false).catch(() => {});
+        }
+      }).catch(() => {});
+    } catch {
+      // Ignore on unsupported devices
+    }
+  }
+
   private async toggleOrientation(): Promise<void> {
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -546,7 +565,10 @@ struct Index {
       const toLandscape = !this.isLandscape();
       const target = toLandscape ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT;
       await win.setPreferredOrientation(target);
-      setTimeout(() => { this.updateScreenRotation(); }, 150);
+      setTimeout(() => {
+        this.updateScreenRotation();
+        this.applyImmersiveSystemBars();
+      }, 150);
       this.showToast(toLandscape ? '已切换横屏' : '已切换竖屏');
     } catch {
       this.showToast('当前设备不支持屏幕旋转');
@@ -573,6 +595,7 @@ struct Index {
   }
 
   onPageShow(): void {
+    this.applyImmersiveSystemBars();
     this.updateScreenRotation();
     if (this.gyroEnabled && this.projectionMode !== '2D') {
       this.startGyro();

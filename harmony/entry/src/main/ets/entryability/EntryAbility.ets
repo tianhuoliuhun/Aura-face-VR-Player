@@ -30,6 +30,8 @@ export default class EntryAbility extends UIAbility {
           win.setWindowLayoutFullScreen(true).catch(() => {});
           try {
             if (canIUse('SystemCapability.Window.SessionManager')) {
+              win.setWindowSystemBarEnable([]).catch(() => {});
+              win.setSpecificSystemBarEnabled('navigationIndicator', false).catch(() => {});
               win.setWindowSystemBarProperties({
                 statusBarColor: '#00000000',
                 statusBarContentColor: '#FFFFFF',
