@@ -91,6 +91,7 @@ struct Index {
   @State llmStatus: string = '';
   @State translateTargetLang: string = 'zh-CN';
   @State autoTranslateEnabled: boolean = false;
+  @State isTranslating: boolean = false;
   private llmAutoRequested: boolean = false;
   @State tinyAsrVersion: number = 0;
   @State asrPack: string = 'zh';
@@ -428,11 +429,16 @@ struct Index {
     if (looksChinese && this.asrPack === 'zh' && this.translateTargetLang === 'zh-CN') {
       return;
     }
+    if (this.llmLoaded) {
+      this.isTranslating = true;
+    }
     this.translator.translate(sub).then((t: string) => {
       if (this.currentSubtitle === sub && t !== sub) {
         this.currentTranslation = t;
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      this.isTranslating = false;
+    });
     if (this.llmLoaded) {
       if (this.extCues.length > 0) {
         this.translator.prefetch(findUpcomingCues(this.extCues, this.positionMs + 300, 4));
@@ -555,10 +561,15 @@ struct Index {
             this.llmAutoRequested = true;
             this.prepareLocalLlm();
           }
+          if (this.llmLoaded) {
+            this.isTranslating = true;
+          }
           this.translator.translate(sub).then((t) => {
             if (this.currentSubtitle === sub && t !== sub) {
               this.currentTranslation = t;
             }
+          }).finally(() => {
+            this.isTranslating = false;
           });
         } else {
           this.currentTranslation = '';
@@ -1054,11 +1065,16 @@ struct Index {
           this.llmAutoRequested = true;
           this.prepareLocalLlm();
         }
+        if (this.llmLoaded) {
+          this.isTranslating = true;
+        }
         this.translator.translate(text).then((t) => {
           if (this.currentSubtitle === text && t !== text) {
             this.currentTranslation = t;
           }
-        }).catch(() => {});
+        }).catch(() => {}).finally(() => {
+          this.isTranslating = false;
+        });
         // Prefetch upcoming cues aggressively to eliminate translation latency
         if (this.llmLoaded) {
           const upcoming = findUpcomingCues(this.extCues, this.positionMs + 300, 10);
@@ -3174,6 +3190,9 @@ struct Index {
                   .onClick(() => {
                     this.autoTranslateEnabled = !this.autoTranslateEnabled;
                     this.savePref('autoTranslateEnabled', this.autoTranslateEnabled);
+                    this.showToast(this.autoTranslateEnabled
+                      ? this.t('auto_translate_on', '自动翻译：开 ✓')
+                      : this.t('auto_translate_off', '自动翻译：关'));
                     if (this.autoTranslateEnabled) {
                       if (!this.llmLoaded && !this.llmBusy) {
                         this.llmAutoRequested = true;
@@ -3210,6 +3229,12 @@ struct Index {
                   .height(4)
                   .color(ACCENT_COLOR)
                   .backgroundColor('rgba(255,255,255,0.12)')
+              }
+              if (this.isTranslating) {
+                Text('正在翻译当前字幕…')
+                  .fontSize(10)
+                  .fontColor(ACCENT_COLOR)
+                  .alignSelf(ItemAlign.Start)
               }
               if (!this.llmBusy && this.llmStatus.length > 0 && !this.llmLoaded) {
                 Text(this.llmStatus)
