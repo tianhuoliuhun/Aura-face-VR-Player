@@ -3,6 +3,7 @@
 #include <GLES2/gl2ext.h>
 #include <hilog/log.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #undef LOG_DOMAIN
@@ -244,31 +245,97 @@ VrRenderer& VrRenderer::Instance() {
 }
 
 VrRenderer::~VrRenderer() {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    DestroyEgl();
+    StopRenderThread();
+}
+
+void VrRenderer::StopRenderThread() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_running = false;
+        m_dirty = true;
+    }
+    m_cv.notify_all();
+    if (m_renderThread.joinable()) {
+        m_renderThread.join();
+    }
+}
+
+void VrRenderer::RequestDrawLocked() {
+    m_dirty = true;
+    m_cv.notify_all();
 }
 
 void VrRenderer::OnSurfaceCreated(OHNativeWindow* window, uint64_t width, uint64_t height) {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_window = window;
-    m_width = width;
-    m_height = height;
-    if (InitEgl(window) && InitShaders()) {
-        InitNativeImage();
-        DrawLocked();
+    StopRenderThread();
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_window = window;
+        m_width = width;
+        m_height = height;
+        m_running = true;
+        m_initDone = false;
+        m_dirty = true;
+        m_videoFramePending = false;
     }
+    m_renderThread = std::thread(&VrRenderer::RenderThreadMain, this);
+    {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        m_initCv.wait_for(lock, std::chrono::seconds(2), [this] { return m_initDone; });
+    }
+}
+
+void VrRenderer::RenderThreadMain() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_window && InitEgl(m_window) && InitShaders()) {
+            InitNativeImage();
+            m_dirty = true;
+        }
+        m_initDone = true;
+    }
+    m_initCv.notify_all();
+
+    auto lastDraw = std::chrono::steady_clock::now() - std::chrono::milliseconds(20);
+    while (true) {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        m_cv.wait_for(lock, std::chrono::milliseconds(50), [this] {
+            return !m_running || m_dirty || m_videoFramePending;
+        });
+        if (!m_running) {
+            break;
+        }
+        if (!m_dirty && !m_videoFramePending) {
+            continue;
+        }
+
+        // Coalesce high-frequency gyro/pan updates into ~60fps frames
+        const auto now = std::chrono::steady_clock::now();
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastDraw).count();
+        if (elapsed < 14) {
+            lock.unlock();
+            std::this_thread::sleep_for(std::chrono::milliseconds(14 - elapsed));
+            lock.lock();
+            if (!m_running) {
+                break;
+            }
+        }
+        DrawLocked();
+        m_dirty = false;
+        lastDraw = std::chrono::steady_clock::now();
+    }
+    DestroyEgl();
 }
 
 void VrRenderer::OnSurfaceChanged(uint64_t width, uint64_t height) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_width = width;
     m_height = height;
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::OnSurfaceDestroyed() {
+    StopRenderThread();
     std::lock_guard<std::mutex> lock(m_mutex);
-    DestroyEgl();
     m_window = nullptr;
 }
 
@@ -400,6 +467,29 @@ bool VrRenderer::InitShaders() {
     if (!m_pendingPanoRgba.empty() && m_pendingPanoW > 0 && m_pendingPanoH > 0) {
         m_panoDirty = true;
     }
+
+    // Cache all uniform locations once
+    m_uTex = glGetUniformLocation(m_program, "uTex");
+    m_uPanoTex = glGetUniformLocation(m_program, "uPanoTex");
+    m_uTexMatrix = glGetUniformLocation(m_program, "uTexMatrix");
+    m_uHasFrame = glGetUniformLocation(m_program, "uHasFrame");
+    m_uHasPano = glGetUniformLocation(m_program, "uHasPano");
+    m_uProjMode = glGetUniformLocation(m_program, "uProjMode");
+    m_uStereoMode = glGetUniformLocation(m_program, "uStereoMode");
+    m_uSwapEyes = glGetUniformLocation(m_program, "uSwapEyes");
+    m_uAspect = glGetUniformLocation(m_program, "uAspect");
+    m_uFovDeg = glGetUniformLocation(m_program, "uFovDeg");
+    m_uYawRad = glGetUniformLocation(m_program, "uYawRad");
+    m_uPitchRad = glGetUniformLocation(m_program, "uPitchRad");
+    m_uBeautySmooth = glGetUniformLocation(m_program, "uBeautySmooth");
+    m_uBeautyWhiten = glGetUniformLocation(m_program, "uBeautyWhiten");
+    m_uBeautyRosy = glGetUniformLocation(m_program, "uBeautyRosy");
+    m_uBeautySharpen = glGetUniformLocation(m_program, "uBeautySharpen");
+    m_uFisheyeFovDeg = glGetUniformLocation(m_program, "uFisheyeFovDeg");
+    m_uMirrorH = glGetUniformLocation(m_program, "uMirrorH");
+    m_uSplitScreen = glGetUniformLocation(m_program, "uSplitScreen");
+    m_uIpdOffset = glGetUniformLocation(m_program, "uIpdOffset");
+    m_uDistortion = glGetUniformLocation(m_program, "uDistortion");
     return true;
 }
 
@@ -429,25 +519,27 @@ void VrRenderer::OnFrameAvailable(void* context) {
         OH_LOG_INFO(LOG_APP, "First video frame arrived via OH_NativeImage!");
     }
     self->m_hasVideoFrame = true;
-    self->DrawLocked();
+    self->m_videoFramePending = true;
+    self->m_dirty = true;
+    self->m_cv.notify_all();
 }
 
 void VrRenderer::SetProjectionMode(int mode) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_projMode = std::clamp(mode, 0, 4);
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::SetStereoMode(int mode) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_stereoMode = std::clamp(mode, 0, 2);
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::SetSwapEyes(bool swap) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_swapEyes = swap ? 1 : 0;
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::SetView(float yawDeg, float pitchDeg, float fovDeg) {
@@ -455,21 +547,21 @@ void VrRenderer::SetView(float yawDeg, float pitchDeg, float fovDeg) {
     m_yawDeg = yawDeg;
     m_pitchDeg = std::clamp(pitchDeg, -85.0f, 85.0f);
     m_fovDeg = std::clamp(fovDeg, 45.0f, 140.0f);
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::Pan(float deltaYawDeg, float deltaPitchDeg) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_yawDeg += deltaYawDeg;
     m_pitchDeg = std::clamp(m_pitchDeg + deltaPitchDeg, -85.0f, 85.0f);
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::ResetView() {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_yawDeg = 0.0f;
     m_pitchDeg = 0.0f;
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 std::string VrRenderer::GetVideoSurfaceId() {
@@ -487,7 +579,8 @@ void VrRenderer::SetPanoramaRgba(const uint8_t* rgba, int width, int height) {
     m_panoDirty = true;
     m_hasPano = true;
     m_hasVideoFrame = false;
-    DrawLocked();
+    m_videoFramePending = false;
+    RequestDrawLocked();
 }
 
 void VrRenderer::ClearPanorama() {
@@ -497,7 +590,7 @@ void VrRenderer::ClearPanorama() {
     m_pendingPanoW = 0;
     m_pendingPanoH = 0;
     m_panoDirty = false;
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::SetBeauty(float smooth, float whiten, float rosy, float sharpen) {
@@ -506,7 +599,7 @@ void VrRenderer::SetBeauty(float smooth, float whiten, float rosy, float sharpen
     m_beautyWhiten = std::clamp(whiten, 0.0f, 1.0f);
     m_beautyRosy = std::clamp(rosy, 0.0f, 1.0f);
     m_beautySharpen = std::clamp(sharpen, 0.0f, 1.0f);
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::SetLensOptions(float fisheyeFovDeg, bool mirrorH, bool splitScreen, float ipdOffset, bool distortion) {
@@ -516,33 +609,25 @@ void VrRenderer::SetLensOptions(float fisheyeFovDeg, bool mirrorH, bool splitScr
     m_splitScreen = splitScreen ? 1 : 0;
     m_ipdOffset = std::clamp(ipdOffset, -0.15f, 0.15f);
     m_distortion = distortion ? 1 : 0;
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::RenderFrame() {
     std::lock_guard<std::mutex> lock(m_mutex);
-    DrawLocked();
+    RequestDrawLocked();
 }
 
 void VrRenderer::DrawLocked() {
     if (m_display == EGL_NO_DISPLAY || m_surface == EGL_NO_SURFACE || m_context == EGL_NO_CONTEXT || !m_program) {
         return;
     }
-    if (!eglMakeCurrent(m_display, m_surface, m_surface, m_context)) {
-        return;
-    }
-    float texMatrix[16] = {
-        1, 0, 0, 0,
-        0, 1, 0, 0,
-        0, 0, 1, 0,
-        0, 0, 0, 1
-    };
-    if (m_nativeImage && m_hasVideoFrame) {
+    if (m_nativeImage && m_videoFramePending) {
         const int32_t rc = OH_NativeImage_UpdateSurfaceImage(m_nativeImage);
         if (rc != 0) {
             OH_LOG_ERROR(LOG_APP, "OH_NativeImage_UpdateSurfaceImage rc=%{public}d", rc);
         }
-        OH_NativeImage_GetTransformMatrixV2(m_nativeImage, texMatrix);
+        OH_NativeImage_GetTransformMatrixV2(m_nativeImage, m_texMatrix);
+        m_videoFramePending = false;
     }
     if (m_panoDirty && m_panoTex && !m_pendingPanoRgba.empty() && m_pendingPanoW > 0 && m_pendingPanoH > 0) {
         glBindTexture(GL_TEXTURE_2D, m_panoTex);
@@ -561,35 +646,32 @@ void VrRenderer::DrawLocked() {
     glUseProgram(m_program);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_EXTERNAL_OES, m_videoTex);
-    glUniform1i(glGetUniformLocation(m_program, "uTex"), 0);
+    glUniform1i(m_uTex, 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, m_panoTex);
-    glUniform1i(glGetUniformLocation(m_program, "uPanoTex"), 1);
-    glUniformMatrix4fv(glGetUniformLocation(m_program, "uTexMatrix"), 1, GL_FALSE, texMatrix);
-    glUniform1i(glGetUniformLocation(m_program, "uHasFrame"), m_hasVideoFrame ? 1 : 0);
-    glUniform1i(glGetUniformLocation(m_program, "uHasPano"), m_hasPano ? 1 : 0);
-    glUniform1i(glGetUniformLocation(m_program, "uProjMode"), m_projMode);
-    glUniform1i(glGetUniformLocation(m_program, "uStereoMode"), m_stereoMode);
-    glUniform1i(glGetUniformLocation(m_program, "uSwapEyes"), m_swapEyes);
-    glUniform1f(glGetUniformLocation(m_program, "uAspect"), static_cast<float>(w) / static_cast<float>(h));
-    glUniform1f(glGetUniformLocation(m_program, "uFovDeg"), m_fovDeg);
-    glUniform1f(glGetUniformLocation(m_program, "uYawRad"), m_yawDeg * kDegToRad);
-    glUniform1f(glGetUniformLocation(m_program, "uPitchRad"), m_pitchDeg * kDegToRad);
-    glUniform1f(glGetUniformLocation(m_program, "uBeautySmooth"), m_beautySmooth);
-    glUniform1f(glGetUniformLocation(m_program, "uBeautyWhiten"), m_beautyWhiten);
-    glUniform1f(glGetUniformLocation(m_program, "uBeautyRosy"), m_beautyRosy);
-    glUniform1f(glGetUniformLocation(m_program, "uBeautySharpen"), m_beautySharpen);
-    glUniform1f(glGetUniformLocation(m_program, "uFisheyeFovDeg"), m_fisheyeFovDeg);
-    glUniform1i(glGetUniformLocation(m_program, "uMirrorH"), m_mirrorH);
-    glUniform1i(glGetUniformLocation(m_program, "uSplitScreen"), m_splitScreen);
-    glUniform1f(glGetUniformLocation(m_program, "uIpdOffset"), m_ipdOffset);
-    glUniform1i(glGetUniformLocation(m_program, "uDistortion"), m_distortion);
+    glUniform1i(m_uPanoTex, 1);
+    glUniformMatrix4fv(m_uTexMatrix, 1, GL_FALSE, m_texMatrix);
+    glUniform1i(m_uHasFrame, m_hasVideoFrame ? 1 : 0);
+    glUniform1i(m_uHasPano, m_hasPano ? 1 : 0);
+    glUniform1i(m_uProjMode, m_projMode);
+    glUniform1i(m_uStereoMode, m_stereoMode);
+    glUniform1i(m_uSwapEyes, m_swapEyes);
+    glUniform1f(m_uAspect, static_cast<float>(w) / static_cast<float>(h));
+    glUniform1f(m_uFovDeg, m_fovDeg);
+    glUniform1f(m_uYawRad, m_yawDeg * kDegToRad);
+    glUniform1f(m_uPitchRad, m_pitchDeg * kDegToRad);
+    glUniform1f(m_uBeautySmooth, m_beautySmooth);
+    glUniform1f(m_uBeautyWhiten, m_beautyWhiten);
+    glUniform1f(m_uBeautyRosy, m_beautyRosy);
+    glUniform1f(m_uBeautySharpen, m_beautySharpen);
+    glUniform1f(m_uFisheyeFovDeg, m_fisheyeFovDeg);
+    glUniform1i(m_uMirrorH, m_mirrorH);
+    glUniform1i(m_uSplitScreen, m_splitScreen);
+    glUniform1f(m_uIpdOffset, m_ipdOffset);
+    glUniform1i(m_uDistortion, m_distortion);
 
     glBindVertexArray(m_vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glBindVertexArray(0);
     eglSwapBuffers(m_display, m_surface);
-    // Release EGL context from calling thread so OH_NativeImage's OnFrameAvailable thread
-    // and UI gesture calls can cleanly makeCurrent without EGL_BAD_ACCESS
-    eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
 }

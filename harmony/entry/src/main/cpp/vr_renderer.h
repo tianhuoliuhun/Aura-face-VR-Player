@@ -4,8 +4,10 @@
 #include <GLES3/gl3.h>
 #include <native_window/external_window.h>
 #include <native_image/native_image.h>
+#include <condition_variable>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 class VrRenderer {
@@ -40,10 +42,21 @@ private:
     bool InitNativeImage();
     GLuint CompileShader(GLenum type, const char* src);
     void DrawLocked();
+    void RenderThreadMain();
+    void StopRenderThread();
+    void RequestDrawLocked();
 
     static void OnFrameAvailable(void* context);
 
     std::mutex m_mutex;
+    std::condition_variable m_cv;
+    std::condition_variable m_initCv;
+    std::thread m_renderThread;
+    bool m_running = false;
+    bool m_dirty = true;
+    bool m_initDone = false;
+    bool m_videoFramePending = false;
+
     OHNativeWindow* m_window = nullptr;
     EGLDisplay m_display = EGL_NO_DISPLAY;
     EGLContext m_context = EGL_NO_CONTEXT;
@@ -61,6 +74,36 @@ private:
     int m_pendingPanoH = 0;
     bool m_panoDirty = false;
     bool m_hasPano = false;
+
+    // Cached uniform locations (avoid glGetUniformLocation every frame)
+    GLint m_uTex = -1;
+    GLint m_uPanoTex = -1;
+    GLint m_uTexMatrix = -1;
+    GLint m_uHasFrame = -1;
+    GLint m_uHasPano = -1;
+    GLint m_uProjMode = -1;
+    GLint m_uStereoMode = -1;
+    GLint m_uSwapEyes = -1;
+    GLint m_uAspect = -1;
+    GLint m_uFovDeg = -1;
+    GLint m_uYawRad = -1;
+    GLint m_uPitchRad = -1;
+    GLint m_uBeautySmooth = -1;
+    GLint m_uBeautyWhiten = -1;
+    GLint m_uBeautyRosy = -1;
+    GLint m_uBeautySharpen = -1;
+    GLint m_uFisheyeFovDeg = -1;
+    GLint m_uMirrorH = -1;
+    GLint m_uSplitScreen = -1;
+    GLint m_uIpdOffset = -1;
+    GLint m_uDistortion = -1;
+
+    float m_texMatrix[16] = {
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1
+    };
 
     OH_NativeImage* m_nativeImage = nullptr;
     std::string m_videoSurfaceId;

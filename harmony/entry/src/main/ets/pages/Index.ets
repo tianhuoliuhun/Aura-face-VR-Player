@@ -98,6 +98,8 @@ struct Index {
   @State gyroEnabled: boolean = false;
   private lastGyroTs: number = 0;
   private gyroActive: boolean = false;
+  private gyroVelX: number = 0;
+  private gyroVelY: number = 0;
 
   @State chromeVisible: boolean = true;
   @State isUiLocked: boolean = false;
@@ -584,6 +586,8 @@ struct Index {
       return;
     }
     this.lastGyroTs = 0;
+    this.gyroVelX = 0;
+    this.gyroVelY = 0;
     try {
       sensor.on(sensor.SensorId.GYROSCOPE, (data: sensor.GyroscopeResponse) => {
         if (!this.gyroEnabled || this.projectionMode === '2D') {
@@ -591,13 +595,17 @@ struct Index {
         }
         const now = data.timestamp > 0 ? data.timestamp : Date.now() * 1e6;
         if (this.lastGyroTs > 0) {
-          const dt = (now - this.lastGyroTs) / 1e9;
-          if (dt > 0 && dt < 0.25) {
+          const rawDt = (now - this.lastGyroTs) / 1e9;
+          if (rawDt > 0 && rawDt < 0.2) {
+            const dt = Math.max(0.002, Math.min(0.05, rawDt));
+            // Low-pass filter angular velocity to remove sensor jitter
+            this.gyroVelX = this.gyroVelX * 0.55 + data.x * 0.45;
+            this.gyroVelY = this.gyroVelY * 0.55 + data.y * 0.45;
             const radToDeg = 57.2957795;
             const sign = this.gyroInverted ? -1 : 1;
-            const dYaw = data.y * dt * radToDeg * sign;
-            const dPitch = data.x * dt * radToDeg * sign;
-            if (Math.abs(dYaw) > 0.02 || Math.abs(dPitch) > 0.02) {
+            const dYaw = this.gyroVelY * dt * radToDeg * sign;
+            const dPitch = this.gyroVelX * dt * radToDeg * sign;
+            if (Math.abs(dYaw) > 0.0005 || Math.abs(dPitch) > 0.0005) {
               try {
                 vrRender.pan(dYaw, dPitch);
               } catch {
@@ -607,7 +615,7 @@ struct Index {
           }
         }
         this.lastGyroTs = now;
-      }, { interval: 20000000 });
+      }, { interval: 10000000 });
       this.gyroActive = true;
     } catch {
       this.gyroEnabled = false;
@@ -626,6 +634,8 @@ struct Index {
     }
     this.gyroActive = false;
     this.lastGyroTs = 0;
+    this.gyroVelX = 0;
+    this.gyroVelY = 0;
   }
 
   private toggleGyro(): void {
