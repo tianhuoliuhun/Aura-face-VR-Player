@@ -1,5 +1,5 @@
 Aura Lens 灵境
-Copyright 2026 Aura Lens contributors
+Copyright 2026-2027 Aura Lens contributors
 
 This product includes software developed by third parties. The complete list of
 components, their licenses, and how to obtain the corresponding source code are
@@ -51,7 +51,7 @@ Components requiring attribution:
     Apache License 2.0 — Copyright (c) OpenBMB
     (downloaded by the user at first use; not redistributed in this APK)
 
-  TinyASR (libtinyasr_jni.so)
+  TinyASR (libtinyasr_jni.so / HarmonyOS libtinyasr_napi.so)
     GNU General Public License v3.0 or later (GPL-3.0-or-later)
     Copyright (c) dkaraush / TelegramMessenger TinyASR contributors
     Source: https://github.com/dkaraush/tinyasr
