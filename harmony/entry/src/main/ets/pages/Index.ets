@@ -3203,6 +3203,10 @@ struct Index {
                       }
                     } else {
                       this.currentTranslation = '';
+                      this.isTranslating = false;
+                      LocalLlmService.freeModel();
+                      this.llmLoaded = false;
+                      this.llmStatus = '';
                     }
                   })
               }.width('100%').alignItems(VerticalAlign.Center)
