@@ -420,7 +420,6 @@ void VrRenderer::ResetView() {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_yawDeg = 0.0f;
     m_pitchDeg = 0.0f;
-    m_fovDeg = 90.0f;
     DrawLocked();
 }
 

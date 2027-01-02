@@ -381,7 +381,6 @@ struct Index {
   }
 
   private resetVrView(): void {
-    this.fov = this.currentMediaUri.length === 0 ? 75 : 90;
     try {
       vrRender.resetView();
     } catch {
@@ -468,7 +467,7 @@ struct Index {
           if (dt > 0 && dt < 0.25) {
             const radToDeg = 57.2957795;
             const dYaw = data.y * dt * radToDeg;
-            const dPitch = data.x * dt * radToDeg;
+            const dPitch = -data.x * dt * radToDeg;
             if (Math.abs(dYaw) > 0.02 || Math.abs(dPitch) > 0.02) {
               try {
                 vrRender.pan(dYaw, dPitch);
@@ -1753,7 +1752,6 @@ struct Index {
                     .fontColor('#DCE4EF')
                     .backgroundColor('rgba(255,255,255,0.08)')
                     .onClick(() => {
-                      this.fov = 90;
                       try {
                         vrRender.resetView();
                       } catch {
@@ -2354,7 +2352,6 @@ struct Index {
                   .padding(0)
                   .backgroundColor('rgba(255,255,255,0.12)')
                   .onClick(() => {
-                    this.fov = 90;
                     try { vrRender.resetView(); } catch {}
                     this.showToast('视角已回正');
                     this.wakeChrome();
