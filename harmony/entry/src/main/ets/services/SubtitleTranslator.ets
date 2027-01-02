@@ -37,7 +37,7 @@ export class SubtitleTranslator {
   }
 
   prefetch(texts: string[]): void {
-    const limit = Math.min(texts.length, 4);
+    const limit = Math.min(texts.length, 12);
     for (let i = 0; i < limit; i++) {
       const t = texts[i].trim();
       if (t.length === 0) {

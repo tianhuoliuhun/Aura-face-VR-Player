@@ -372,6 +372,21 @@ struct Index {
           this.currentTranslation = '';
         }
       }
+      // Always prefetch upcoming recognized ASR cues so translations appear instantaneously
+      if (this.asrCueCount > 0 && this.subDisplayMode !== 'original') {
+        const upcoming = tinyAsr.getUpcomingSubtitles(this.positionMs, 10);
+        const toPrefetch: string[] = [];
+        for (let i = 0; i < upcoming.length; i++) {
+          const item = upcoming[i];
+          const looksCn = /[\u4e00-\u9fff]/.test(item) && !/[\u3040-\u30ff\uac00-\ud7af]/.test(item);
+          if (item.length > 0 && (!looksCn || this.asrPack !== 'zh')) {
+            toPrefetch.push(item);
+          }
+        }
+        if (toPrefetch.length > 0) {
+          this.translator.prefetch(toPrefetch);
+        }
+      }
     } catch {
       // Ignore
     }
@@ -794,8 +809,8 @@ struct Index {
             this.currentTranslation = t;
           }
         }).catch(() => {});
-        // Prefetch upcoming cues to eliminate translation latency
-        const upcoming = findUpcomingCues(this.extCues, this.positionMs + 500, 3);
+        // Prefetch upcoming cues aggressively to eliminate translation latency
+        const upcoming = findUpcomingCues(this.extCues, this.positionMs + 300, 10);
         this.translator.prefetch(upcoming);
       } else {
         this.currentTranslation = '';

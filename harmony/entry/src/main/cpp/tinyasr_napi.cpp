@@ -722,15 +722,65 @@ napi_value UpdatePositionMs(napi_env env, napi_callback_info info) {
     if (argc >= 1) napi_get_value_int64(env, args[0], &posMs);
     std::lock_guard<std::mutex> lock(g_subMtx);
     g_lastPosMs = posMs;
+    // Keep short utterances readable and linger briefly between sentences
+    constexpr int64_t kHoldGraceMs = 1800;
+    constexpr int64_t kMinDisplayMs = 1800;
     std::string found;
+    // 1. Exact active cue first
     for (auto it = g_cues.rbegin(); it != g_cues.rend(); ++it) {
         if (posMs >= it->startMs && posMs <= it->endMs) {
             found = it->text;
             break;
         }
     }
+    // 2. Otherwise linger the most recent cue until its hold window expires
+    if (found.empty()) {
+        for (auto it = g_cues.rbegin(); it != g_cues.rend(); ++it) {
+            if (it->startMs <= posMs) {
+                const int64_t effectiveEnd = std::max(it->endMs + kHoldGraceMs, it->startMs + kMinDisplayMs);
+                if (posMs <= effectiveEnd) {
+                    found = it->text;
+                }
+                break;
+            }
+        }
+    }
     g_currentSubtitle = found;
     return nullptr;
+}
+
+napi_value GetUpcomingSubtitles(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    int64_t posMs = 0;
+    int32_t limit = 10;
+    if (argc >= 1) napi_get_value_int64(env, args[0], &posMs);
+    if (argc >= 2) napi_get_value_int32(env, args[1], &limit);
+    if (limit <= 0) limit = 10;
+    if (limit > 24) limit = 24;
+
+    std::vector<std::string> texts;
+    {
+        std::lock_guard<std::mutex> lock(g_subMtx);
+        for (const auto& cue : g_cues) {
+            if (cue.endMs >= posMs && !cue.text.empty()) {
+                texts.push_back(cue.text);
+                if (static_cast<int32_t>(texts.size()) >= limit) {
+                    break;
+                }
+            }
+        }
+    }
+
+    napi_value arr = nullptr;
+    napi_create_array_with_length(env, texts.size(), &arr);
+    for (size_t i = 0; i < texts.size(); ++i) {
+        napi_value str = nullptr;
+        napi_create_string_utf8(env, texts[i].c_str(), texts[i].size(), &str);
+        napi_set_element(env, arr, static_cast<uint32_t>(i), str);
+    }
+    return arr;
 }
 
 napi_value GetCurrentSubtitle(napi_env env, napi_callback_info) {
@@ -926,6 +976,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "stopAudioAsr", nullptr, StopAudioAsr, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "updatePositionMs", nullptr, UpdatePositionMs, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "getCurrentSubtitle", nullptr, GetCurrentSubtitle, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "getUpcomingSubtitles", nullptr, GetUpcomingSubtitles, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "getAsrStatus", nullptr, GetAsrStatus, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "getCueCount", nullptr, GetCueCount, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "loadModel", nullptr, LoadModel, nullptr, nullptr, nullptr, napi_default, nullptr },

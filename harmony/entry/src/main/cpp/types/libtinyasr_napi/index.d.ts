@@ -11,6 +11,7 @@ export const startAudioAsr: (
 export const stopAudioAsr: () => void;
 export const updatePositionMs: (posMs: number) => void;
 export const getCurrentSubtitle: () => string;
+export const getUpcomingSubtitles: (posMs: number, limit?: number) => string[];
 export const getAsrStatus: () => string;
 export const getCueCount: () => number;
 export const loadModel: (tzfPath: string, vadPath: string, threads?: number) => boolean;
