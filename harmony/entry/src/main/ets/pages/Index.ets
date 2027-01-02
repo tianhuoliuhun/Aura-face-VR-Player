@@ -628,6 +628,44 @@ struct Index {
     }
   }
 
+  private returnToHome(): void {
+    this.stopGyro();
+    this.clearHideTimer();
+    try { tinyAsr.stopAudioAsr(); } catch {}
+    try { vrRender.clearPanorama(); } catch {}
+    this.releasePlayer();
+    this.hasMedia = false;
+    this.isPlaying = false;
+    this.isUiLocked = false;
+    this.drawerOpen = false;
+    this.currentMediaUri = '';
+    this.sourceTitle = '';
+    this.positionMs = 0;
+    this.durationMs = 0;
+    this.videoAspect = 0;
+    this.currentSubtitle = '';
+    this.currentTranslation = '';
+    this.projectionMode = '2D';
+    this.stereoMode = 'MONO';
+    this.chromeVisible = true;
+    this.syncVrParams();
+    if (this.isLandscape() && (deviceInfo.deviceType === 'phone' || deviceInfo.deviceType === 'tablet')) {
+      try {
+        const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        window.getLastWindow(ctx).then((win) => {
+          win.setPreferredOrientation(window.Orientation.PORTRAIT).then(() => {
+            setTimeout(() => {
+              this.updateScreenRotation();
+              this.applyImmersiveSystemBars();
+            }, 150);
+          }).catch(() => {});
+        }).catch(() => {});
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
   onBackPress(): boolean {
     if (this.disclaimerOpen) {
       if (this.privacyAccepted) {
@@ -637,6 +675,15 @@ struct Index {
     }
     if (this.drawerOpen) {
       this.drawerOpen = false;
+      return true;
+    }
+    if (this.isUiLocked) {
+      this.isUiLocked = false;
+      this.wakeChrome();
+      return true;
+    }
+    if (this.hasMedia) {
+      this.returnToHome();
       return true;
     }
     return false;
