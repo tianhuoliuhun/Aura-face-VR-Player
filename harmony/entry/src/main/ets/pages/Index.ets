@@ -98,6 +98,13 @@ struct Index {
   @State recentItems: RecentMediaItem[] = [];
 
   aboutToAppear(): void {
+    this.updateClockText();
+    this.clockTimer = setInterval(() => {
+      this.updateClockText();
+      if (this.hasMedia && this.isPlaying) {
+        this.watchSec++;
+      }
+    }, 1000);
     try {
       this.tinyAsrVersion = tinyAsr.getVersion();
     } catch {
@@ -138,6 +145,9 @@ struct Index {
           const tp = p.getSync('subTopPct', 70) as number;
           if (tp >= 40 && tp <= 84) { this.subTopPct = tp; }
           this.subBold = p.getSync('subBold', false) as boolean;
+          this.floatingBallsEnabled = p.getSync('floatingBallsEnabled', true) as boolean;
+          const ss = p.getSync('seekStepSec', 30) as number;
+          if (ss === 10 || ss === 15 || ss === 30 || ss === 60) { this.seekStepSec = ss; }
           const accepted = p.getSync('privacyAccepted', false) as boolean;
           this.privacyAccepted = accepted;
           if (!accepted) {
@@ -271,7 +281,36 @@ struct Index {
     }
   }
 
+  private updateClockText(): void {
+    const d = new Date();
+    const hh = d.getHours() < 10 ? `0${d.getHours()}` : `${d.getHours()}`;
+    const mm = d.getMinutes() < 10 ? `0${d.getMinutes()}` : `${d.getMinutes()}`;
+    this.clockText = `${hh}:${mm}`;
+  }
+
+  private cycleSeekStep(): void {
+    const steps: number[] = [10, 15, 30, 60];
+    const next = steps[(steps.indexOf(this.seekStepSec) + 1) % steps.length];
+    this.seekStepSec = next;
+    this.savePref('seekStepSec', next);
+    this.showToast(`快进/快退步长：${next}s`);
+  }
+
+  private resetVrView(): void {
+    this.fov = this.currentMediaUri.length === 0 ? 75 : 90;
+    try {
+      vrRender.resetView();
+    } catch {
+      // Ignore
+    }
+    this.showToast('视角已回正');
+  }
+
   aboutToDisappear(): void {
+    if (this.clockTimer >= 0) {
+      clearInterval(this.clockTimer);
+      this.clockTimer = -1;
+    }
     this.stopGyro();
     this.clearHideTimer();
     this.releasePlayer();
@@ -449,6 +488,12 @@ struct Index {
   private lastPanY: number = 0;
   private pinchBaseFov: number = 90;
   @State playbackSpeed: number = 1.0;
+  @State floatingBallsEnabled: boolean = true;
+  @State seekStepSec: number = 30;
+  @State markerMs: number = -1;
+  @State watchSec: number = 0;
+  @State clockText: string = '00:00';
+  private clockTimer: number = -1;
   @State disclaimerOpen: boolean = false;
   @State privacyAccepted: boolean = false;
 
@@ -980,10 +1025,20 @@ struct Index {
           .hitTestBehavior(HitTestMode.Block)
           .gesture(
             GestureGroup(GestureMode.Parallel,
-              TapGesture({ count: 1 })
-                .onAction(() => {
-                  this.toggleChrome();
-                }),
+              GestureGroup(GestureMode.Exclusive,
+                TapGesture({ count: 2 })
+                  .onAction(() => {
+                    if (this.hasMedia && this.projectionMode !== '2D') {
+                      this.resetVrView();
+                    } else if (this.hasMedia) {
+                      this.togglePlayPause();
+                    }
+                  }),
+                TapGesture({ count: 1 })
+                  .onAction(() => {
+                    this.toggleChrome();
+                  })
+              ),
               PanGesture()
                 .onActionStart(() => {
                   this.lastPanX = 0;
@@ -1198,8 +1253,83 @@ struct Index {
             })
         }
 
-        // Right-Side Floating Quick Balls (1:1 Android: speed / play / +30s / -30s)
-        if (this.hasMedia && this.chromeVisible && !this.isUiLocked && !this.drawerOpen) {
+        // Left-Side Floating Info & Marker Balls (Clock / Watch Time / Marker)
+        if (this.hasMedia && this.floatingBallsEnabled && this.chromeVisible && !this.isUiLocked && !this.drawerOpen) {
+          Column({ space: 8 }) {
+            // Clock Ball
+            Button({ type: ButtonType.Circle }) {
+              Column({ space: 0 }) {
+                Text(this.clockText).fontSize(10).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                Text('24H').fontSize(8).fontColor('#D4D0E2')
+              }.alignItems(HorizontalAlign.Center)
+            }
+              .width(44)
+              .height(44)
+              .padding(0)
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
+              .onClick(() => {
+                this.showToast(`当前时间 ${this.clockText}`);
+                this.wakeChrome();
+              })
+
+            // Watch Time Ball
+            Button({ type: ButtonType.Circle }) {
+              Column({ space: 0 }) {
+                Text(formatTimeMs(this.watchSec * 1000)).fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                Text('观看').fontSize(8).fontColor('#D4D0E2')
+              }.alignItems(HorizontalAlign.Center)
+            }
+              .width(44)
+              .height(44)
+              .padding(0)
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
+              .onClick(() => {
+                this.watchSec = 0;
+                this.showToast('观看时长已清零');
+                this.wakeChrome();
+              })
+
+            // Timestamp Marker Ball
+            Button({ type: ButtonType.Circle }) {
+              Column({ space: 0 }) {
+                Text(this.markerMs >= 0 ? '★' : '☆').fontSize(11).fontWeight(FontWeight.Bold).fontColor(this.markerMs >= 0 ? ACCENT_COLOR : '#FFFFFF')
+                Text(this.markerMs >= 0 ? formatTimeMs(this.markerMs) : '标记').fontSize(8).fontColor('#D4D0E2')
+              }.alignItems(HorizontalAlign.Center)
+            }
+              .width(44)
+              .height(44)
+              .padding(0)
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
+              .onClick(() => {
+                if (this.markerMs < 0) {
+                  this.markerMs = this.positionMs;
+                  this.showToast(`已标记 ${formatTimeMs(this.markerMs)}`);
+                } else if (this.avPlayer) {
+                  this.avPlayer.seek(this.markerMs);
+                  this.showToast(`已跳转标记 ${formatTimeMs(this.markerMs)}`);
+                }
+                this.wakeChrome();
+              })
+              .gesture(
+                LongPressGesture()
+                  .onAction(() => {
+                    this.markerMs = -1;
+                    this.showToast('已清除时间标记');
+                    this.wakeChrome();
+                  })
+              )
+          }
+          .position({ x: 16, y: this.isLandscape() ? '16%' : '18%' })
+        }
+
+        // Right-Side Floating Quick Balls (Speed / Play / +Step / -Step / Volume)
+        if (this.hasMedia && this.floatingBallsEnabled && this.chromeVisible && !this.isUiLocked && !this.drawerOpen) {
           Column({ space: 8 }) {
             Button(`${this.playbackSpeed}X`, { type: ButtonType.Circle })
               .width(44)
@@ -1235,7 +1365,7 @@ struct Index {
             Button({ type: ButtonType.Circle }) {
               Column({ space: 0 }) {
                 Text('»').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                Text('30s').fontSize(9).fontColor('#E8E4F3')
+                Text(`${this.seekStepSec}s`).fontSize(9).fontColor('#E8E4F3')
               }.alignItems(HorizontalAlign.Center)
             }
               .width(44)
@@ -1246,17 +1376,25 @@ struct Index {
               .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => {
                 if (this.avPlayer) {
-                  const target = Math.min(this.durationMs > 0 ? this.durationMs : this.positionMs + 30000, this.positionMs + 30000);
+                  const delta = this.seekStepSec * 1000;
+                  const target = Math.min(this.durationMs > 0 ? this.durationMs : this.positionMs + delta, this.positionMs + delta);
                   this.avPlayer.seek(target);
-                  this.showToast('快进 30s');
+                  this.showToast(`快进 ${this.seekStepSec}s`);
                 }
                 this.wakeChrome();
               })
+              .gesture(
+                LongPressGesture()
+                  .onAction(() => {
+                    this.cycleSeekStep();
+                    this.wakeChrome();
+                  })
+              )
 
             Button({ type: ButtonType.Circle }) {
               Column({ space: 0 }) {
                 Text('«').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                Text('30s').fontSize(9).fontColor('#E8E4F3')
+                Text(`${this.seekStepSec}s`).fontSize(9).fontColor('#E8E4F3')
               }.alignItems(HorizontalAlign.Center)
             }
               .width(44)
@@ -1267,14 +1405,49 @@ struct Index {
               .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => {
                 if (this.avPlayer) {
-                  const target = Math.max(0, this.positionMs - 30000);
+                  const delta = this.seekStepSec * 1000;
+                  const target = Math.max(0, this.positionMs - delta);
                   this.avPlayer.seek(target);
-                  this.showToast('快退 30s');
+                  this.showToast(`快退 ${this.seekStepSec}s`);
                 }
                 this.wakeChrome();
               })
+              .gesture(
+                LongPressGesture()
+                  .onAction(() => {
+                    this.cycleSeekStep();
+                    this.wakeChrome();
+                  })
+              )
+
+            Button({ type: ButtonType.Circle }) {
+              Column({ space: 0 }) {
+                Text(this.volume <= 0.01 ? '静音' : `${Math.round(this.volume * 100)}%`).fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                Text('音量').fontSize(8).fontColor('#D4D0E2')
+              }.alignItems(HorizontalAlign.Center)
+            }
+              .width(44)
+              .height(44)
+              .padding(0)
+              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .shadow(ShadowStyle.OUTER_FLOATING_SM)
+              .border({ width: 0.5, color: GLASS_BORDER })
+              .onClick(() => {
+                const levels: number[] = [0.0, 0.35, 0.70, 1.0];
+                let idx = 0;
+                for (let i = 0; i < levels.length; i++) {
+                  if (this.volume < levels[i] - 0.05) { idx = i; break; }
+                  idx = 0;
+                }
+                this.volume = levels[idx];
+                if (this.avPlayer) {
+                  try { this.avPlayer.setVolume(this.volume); } catch {}
+                }
+                this.showToast(`音量 ${Math.round(this.volume * 100)}%`);
+                this.wakeChrome();
+              })
           }
-          .position({ x: '100%', y: this.isLandscape() ? '20%' : '42%' })
+          .position({ x: '100%', y: this.isLandscape() ? '16%' : '36%' })
           .translate({ x: -60 })
         }
 
@@ -1431,6 +1604,16 @@ struct Index {
                     .onClick(() => { this.toggleGyro(); })
                 }.width('100%')
               }
+              Button(this.floatingBallsEnabled ? '悬浮球：开 ✓' : '悬浮球：关')
+                .width('100%')
+                .height(28)
+                .fontSize(11)
+                .fontColor(this.floatingBallsEnabled ? ACCENT_ON_COLOR : '#DCE4EF')
+                .backgroundColor(this.floatingBallsEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                .onClick(() => {
+                  this.floatingBallsEnabled = !this.floatingBallsEnabled;
+                  this.savePref('floatingBallsEnabled', this.floatingBallsEnabled);
+                })
               Text('倍速').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 ForEach([0.75, 1.0, 1.25, 1.5, 2.0], (spd: number) => {
