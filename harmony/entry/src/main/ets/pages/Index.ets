@@ -25,7 +25,7 @@ import { SubtitleTranslator, TranslateEngine } from '../services/SubtitleTransla
 import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
 import { SubtitleCue, findCueAt, findUpcomingCues, parseExternalSubtitle } from '../services/ExternalSubtitle';
 import { common } from '@kit.AbilityKit';
-import { window } from '@kit.ArkUI';
+import { window, display } from '@kit.ArkUI';
 import { preferences } from '@kit.ArkData';
 import { sensor } from '@kit.SensorServiceKit';
 
@@ -101,6 +101,7 @@ struct Index {
   private gyroActive: boolean = false;
   private gyroVelX: number = 0;
   private gyroVelY: number = 0;
+  private screenRotation: number = 0;
 
   @State chromeVisible: boolean = true;
   @State isUiLocked: boolean = false;
@@ -527,6 +528,7 @@ struct Index {
       const toLandscape = !this.isLandscape();
       const target = toLandscape ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT;
       await win.setPreferredOrientation(target);
+      setTimeout(() => { this.updateScreenRotation(); }, 150);
       this.showToast(toLandscape ? '已切换横屏' : '已切换竖屏');
     } catch {
       this.showToast('当前设备不支持屏幕旋转');
@@ -553,6 +555,7 @@ struct Index {
   }
 
   onPageShow(): void {
+    this.updateScreenRotation();
     if (this.gyroEnabled && this.projectionMode !== '2D') {
       this.startGyro();
     }
@@ -596,6 +599,19 @@ struct Index {
     this.showToast('已清除历史记录、翻译缓存与 API 配置');
   }
 
+  private updateScreenRotation(): void {
+    try {
+      const rot = display.getDefaultDisplaySync().rotation;
+      if (rot !== this.screenRotation) {
+        this.screenRotation = rot;
+        this.gyroVelX = 0;
+        this.gyroVelY = 0;
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
   private startGyro(): void {
     if (this.gyroActive) {
       return;
@@ -603,6 +619,7 @@ struct Index {
     this.lastGyroTs = 0;
     this.gyroVelX = 0;
     this.gyroVelY = 0;
+    this.updateScreenRotation();
     try {
       sensor.on(sensor.SensorId.GYROSCOPE, (data: sensor.GyroscopeResponse) => {
         if (!this.gyroEnabled || this.projectionMode === '2D') {
@@ -613,13 +630,27 @@ struct Index {
           const rawDt = (now - this.lastGyroTs) / 1e9;
           if (rawDt > 0 && rawDt < 0.2) {
             const dt = Math.max(0.002, Math.min(0.05, rawDt));
+            // Remap device gyroscope axes into current display orientation
+            let rawYaw = data.y;
+            let rawPitch = data.x;
+            const rot = this.screenRotation;
+            if (rot === 1) {
+              rawYaw = data.x;
+              rawPitch = -data.y;
+            } else if (rot === 2) {
+              rawYaw = -data.y;
+              rawPitch = -data.x;
+            } else if (rot === 3) {
+              rawYaw = -data.x;
+              rawPitch = data.y;
+            }
             // Low-pass filter angular velocity to remove sensor jitter
-            this.gyroVelX = this.gyroVelX * 0.55 + data.x * 0.45;
-            this.gyroVelY = this.gyroVelY * 0.55 + data.y * 0.45;
+            this.gyroVelX = this.gyroVelX * 0.55 + rawYaw * 0.45;
+            this.gyroVelY = this.gyroVelY * 0.55 + rawPitch * 0.45;
             const radToDeg = 57.2957795;
             const sign = this.gyroInverted ? -1 : 1;
-            const dYaw = this.gyroVelY * dt * radToDeg * sign;
-            const dPitch = this.gyroVelX * dt * radToDeg * sign;
+            const dYaw = this.gyroVelX * dt * radToDeg * sign;
+            const dPitch = this.gyroVelY * dt * radToDeg * sign;
             if (Math.abs(dYaw) > 0.0005 || Math.abs(dPitch) > 0.0005) {
               try {
                 vrRender.pan(dYaw, dPitch);
@@ -1040,7 +1071,11 @@ struct Index {
     const detected = autoDetectVrFromName(`${title} ${clean}`);
     this.projectionMode = detected.projection;
     this.stereoMode = detected.stereo;
+    if (detected.fisheyeFovDeg !== undefined) {
+      this.fisheyeFovDeg = detected.fisheyeFovDeg;
+    }
     this.syncVrParams();
+    this.syncLensOptions();
     this.sourceTitle = title;
     this.currentMediaUri = clean;
     this.hasMedia = true;
@@ -1910,6 +1945,41 @@ struct Index {
                     })
                 })
               }
+              Text('日系 VR 常用预设').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 6 }) {
+                Button('VR180 SBS')
+                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.projectionMode = 'VR180';
+                    this.stereoMode = 'SBS';
+                    this.swapEyes = false;
+                    this.syncVrParams();
+                  })
+                Button('VR180 TAB')
+                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.projectionMode = 'VR180';
+                    this.stereoMode = 'TAB';
+                    this.swapEyes = false;
+                    this.syncVrParams();
+                  })
+                Button('魚眼200° SBS')
+                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.projectionMode = 'Fisheye';
+                    this.stereoMode = 'SBS';
+                    this.fisheyeFovDeg = 200;
+                    this.swapEyes = false;
+                    this.syncVrParams();
+                    this.syncLensOptions();
+                  })
+              }.width('100%')
               Text('立体格式').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
                 ForEach(['MONO', 'SBS', 'TAB'], (s: string) => {
@@ -2784,6 +2854,7 @@ struct Index {
       .onAreaChange((_oldArea: Area, newArea: Area) => {
         this.stageW = Number(newArea.width);
         this.stageH = Number(newArea.height);
+        this.updateScreenRotation();
       })
     }
     .mode(NavigationMode.Stack)
