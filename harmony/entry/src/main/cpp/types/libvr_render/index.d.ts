@@ -7,4 +7,5 @@ export const resetView: () => void;
 export const getVideoSurfaceId: () => string;
 export const setPanoramaRgba: (rgba: Uint8Array | ArrayBuffer, width: number, height: number) => void;
 export const clearPanorama: () => void;
+export const setBeauty: (smooth: number, whiten: number, rosy: number, sharpen: number) => void;
 export const renderFrame: () => void;

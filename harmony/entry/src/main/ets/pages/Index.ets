@@ -171,6 +171,11 @@ struct Index {
           if (ss === 10 || ss === 15 || ss === 30 || ss === 60) { this.seekStepSec = ss; }
           this.autoAsrEnabled = p.getSync('autoAsrEnabled', false) as boolean;
           this.autoLangDetect = p.getSync('autoLangDetect', true) as boolean;
+          this.beautySmooth = Number(p.getSync('beautySmooth', 0));
+          this.beautyWhiten = Number(p.getSync('beautyWhiten', 0));
+          this.beautyRosy = Number(p.getSync('beautyRosy', 0));
+          this.beautySharpen = Number(p.getSync('beautySharpen', 0));
+          this.syncBeauty();
           const accepted = p.getSync('privacyAccepted', false) as boolean;
           this.privacyAccepted = accepted;
           if (!accepted) {
@@ -302,6 +307,27 @@ struct Index {
     } catch {
       // Ignore
     }
+  }
+
+  private syncBeauty(): void {
+    try {
+      vrRender.setBeauty(this.beautySmooth, this.beautyWhiten, this.beautyRosy, this.beautySharpen);
+    } catch {
+      // Ignore in previewer
+    }
+  }
+
+  private applyBeautyPreset(smooth: number, whiten: number, rosy: number, sharpen: number, label: string): void {
+    this.beautySmooth = smooth;
+    this.beautyWhiten = whiten;
+    this.beautyRosy = rosy;
+    this.beautySharpen = sharpen;
+    this.savePref('beautySmooth', smooth);
+    this.savePref('beautyWhiten', whiten);
+    this.savePref('beautyRosy', rosy);
+    this.savePref('beautySharpen', sharpen);
+    this.syncBeauty();
+    this.showToast(`已切换美颜预设：${label}`);
   }
 
   private toggleBall(idx: number): void {
@@ -546,6 +572,10 @@ struct Index {
   private lastPanY: number = 0;
   private pinchBaseFov: number = 90;
   @State playbackSpeed: number = 1.0;
+  @State beautySmooth: number = 0.0;
+  @State beautyWhiten: number = 0.0;
+  @State beautyRosy: number = 0.0;
+  @State beautySharpen: number = 0.0;
   @State floatingBallsEnabled: boolean = true;
   @State ballOn: boolean[] = [true, true, true, true, true, true, true, true];
   @State ballDx: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -2119,10 +2149,50 @@ struct Index {
                 }
               }.width('100%')
             } else if (this.activeTab === 'enhance') {
-              Text('画质修复（BasicVSRMobile / ncnn 预留）').fontSize(12).fontColor('#DCE4EF').alignSelf(ItemAlign.Start)
-              Text('复用安卓端 basicvsr_mobile_v1 NCNN 模型，后续通过 HarmonyOS NAPI 接入。')
-                .fontSize(11)
-                .fontColor('#8A99B0')
+              Text('实时美颜（GPU 着色器 · 支持画廊与 VR）')
+                .fontSize(12)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#E6E1E5')
+                .alignSelf(ItemAlign.Start)
+              Row({ space: 4 }) {
+                Button('原图')
+                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                  .fontColor((this.beautySmooth + this.beautyWhiten + this.beautyRosy + this.beautySharpen) < 0.02 ? ACCENT_ON_COLOR : '#DCE4EF')
+                  .backgroundColor((this.beautySmooth + this.beautyWhiten + this.beautyRosy + this.beautySharpen) < 0.02 ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => this.applyBeautyPreset(0, 0, 0, 0, '原图'))
+                Button('自然')
+                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => this.applyBeautyPreset(0.35, 0.25, 0.20, 0.15, '自然'))
+                Button('清透')
+                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => this.applyBeautyPreset(0.55, 0.50, 0.25, 0.30, '清透'))
+                Button('奶油')
+                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                  .fontColor('#DCE4EF')
+                  .backgroundColor('rgba(255,255,255,0.08)')
+                  .onClick(() => this.applyBeautyPreset(0.80, 0.60, 0.45, 0.10, '奶油'))
+              }.width('100%')
+              Text(`磨皮 ${Math.round(this.beautySmooth * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Slider({ value: this.beautySmooth * 100, min: 0, max: 100 })
+                .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
+                .onChange((v) => { this.beautySmooth = v / 100; this.savePref('beautySmooth', this.beautySmooth); this.syncBeauty(); })
+              Text(`美白 ${Math.round(this.beautyWhiten * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Slider({ value: this.beautyWhiten * 100, min: 0, max: 100 })
+                .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
+                .onChange((v) => { this.beautyWhiten = v / 100; this.savePref('beautyWhiten', this.beautyWhiten); this.syncBeauty(); })
+              Text(`红润 ${Math.round(this.beautyRosy * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Slider({ value: this.beautyRosy * 100, min: 0, max: 100 })
+                .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
+                .onChange((v) => { this.beautyRosy = v / 100; this.savePref('beautyRosy', this.beautyRosy); this.syncBeauty(); })
+              Text(`锐化 ${Math.round(this.beautySharpen * 100)}%`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Slider({ value: this.beautySharpen * 100, min: 0, max: 100 })
+                .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
+                .onChange((v) => { this.beautySharpen = v / 100; this.savePref('beautySharpen', this.beautySharpen); this.syncBeauty(); })
+              Text('注：当前仅在 VR / 3D 环绕画廊模式下生效。').fontSize(9).fontColor('#7D889B').alignSelf(ItemAlign.Start)
             } else {
               Text('网络视频直链').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               TextInput({ text: this.streamInput, placeholder: '输入视频直链（.mp4 / .m3u8）…' })

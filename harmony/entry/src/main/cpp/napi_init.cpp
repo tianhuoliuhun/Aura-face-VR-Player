@@ -127,6 +127,23 @@ napi_value ClearPanorama(napi_env, napi_callback_info) {
     return nullptr;
 }
 
+napi_value SetBeauty(napi_env env, napi_callback_info info) {
+    size_t argc = 4;
+    napi_value args[4]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    double smooth = 0, whiten = 0, rosy = 0, sharpen = 0;
+    if (argc >= 1) napi_get_value_double(env, args[0], &smooth);
+    if (argc >= 2) napi_get_value_double(env, args[1], &whiten);
+    if (argc >= 3) napi_get_value_double(env, args[2], &rosy);
+    if (argc >= 4) napi_get_value_double(env, args[3], &sharpen);
+    VrRenderer::Instance().SetBeauty(
+        static_cast<float>(smooth),
+        static_cast<float>(whiten),
+        static_cast<float>(rosy),
+        static_cast<float>(sharpen));
+    return nullptr;
+}
+
 napi_value RenderFrame(napi_env, napi_callback_info) {
     VrRenderer::Instance().RenderFrame();
     return nullptr;
@@ -153,6 +170,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "getVideoSurfaceId", nullptr, GetVideoSurfaceId, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "setPanoramaRgba", nullptr, SetPanoramaRgba, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "clearPanorama", nullptr, ClearPanorama, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "setBeauty", nullptr, SetBeauty, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "renderFrame", nullptr, RenderFrame, nullptr, nullptr, nullptr, napi_default, nullptr },
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

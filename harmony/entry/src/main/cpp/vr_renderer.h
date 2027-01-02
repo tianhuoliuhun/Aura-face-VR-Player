@@ -26,6 +26,7 @@ public:
     std::string GetVideoSurfaceId();
     void SetPanoramaRgba(const uint8_t* rgba, int width, int height);
     void ClearPanorama();
+    void SetBeauty(float smooth, float whiten, float rosy, float sharpen);
     void RenderFrame();
 
 private:
@@ -70,4 +71,8 @@ private:
     float m_yawDeg = 0.0f;
     float m_pitchDeg = 0.0f;
     float m_fovDeg = 90.0f;
+    float m_beautySmooth = 0.0f;
+    float m_beautyWhiten = 0.0f;
+    float m_beautyRosy = 0.0f;
+    float m_beautySharpen = 0.0f;
 };

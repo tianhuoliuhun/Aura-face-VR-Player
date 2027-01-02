@@ -39,6 +39,50 @@ uniform float uAspect;     // viewport w/h
 uniform float uFovDeg;     // 45..140
 uniform float uYawRad;
 uniform float uPitchRad;
+uniform float uBeautySmooth;
+uniform float uBeautyWhiten;
+uniform float uBeautyRosy;
+uniform float uBeautySharpen;
+
+vec4 sampleSrc(vec2 uv) {
+    vec2 vuv = vec2(uv.x, 1.0 - uv.y);
+    if (uHasFrame == 1) {
+        return texture2D(uTex, vuv);
+    }
+    return texture2D(uPanoTex, vuv);
+}
+
+vec3 applyBeauty(vec2 uv, vec3 base) {
+    vec3 col = base;
+    if (uBeautySmooth > 0.01 || uBeautySharpen > 0.01) {
+        vec2 step = vec2(0.0022, 0.0044);
+        vec3 s1 = sampleSrc(uv + vec2( step.x, 0.0)).rgb;
+        vec3 s2 = sampleSrc(uv + vec2(-step.x, 0.0)).rgb;
+        vec3 s3 = sampleSrc(uv + vec2(0.0,  step.y)).rgb;
+        vec3 s4 = sampleSrc(uv + vec2(0.0, -step.y)).rgb;
+        vec3 avg = (s1 + s2 + s3 + s4) * 0.25;
+        if (uBeautySmooth > 0.01) {
+            // Edge-preserving bilateral blend (smooth skin, keep eyes/hair crisp)
+            float diff = length(base - avg);
+            float edge = clamp(1.0 - diff * 5.2, 0.0, 1.0);
+            col = mix(col, avg, uBeautySmooth * edge * 0.78);
+        }
+        if (uBeautySharpen > 0.01) {
+            vec3 hp = col - avg;
+            col = clamp(col + hp * (uBeautySharpen * 1.15), 0.0, 1.0);
+        }
+    }
+    if (uBeautyWhiten > 0.01) {
+        float w = uBeautyWhiten * 0.55;
+        col = mix(col, log(1.0 + col * 2.4) / log(3.4), w);
+        col = clamp(col + vec3(uBeautyWhiten * 0.045), 0.0, 1.0);
+    }
+    if (uBeautyRosy > 0.01) {
+        vec3 warm = vec3(col.r + 0.09, col.g + 0.015, col.b + 0.025);
+        col = clamp(mix(col, warm, uBeautyRosy * 0.75), 0.0, 1.0);
+    }
+    return col;
+}
 
 const float PI = 3.14159265359;
 
@@ -118,11 +162,12 @@ void main() {
         uv = applyStereoCrop(uv);
     }
 
-    if (uHasFrame == 1) {
-        vec2 vuv = vec2(uv.x, 1.0 - uv.y);
-        gl_FragColor = texture2D(uTex, vuv);
-    } else if (uHasPano == 1) {
-        gl_FragColor = texture2D(uPanoTex, vec2(uv.x, 1.0 - uv.y));
+    if (uHasFrame == 1 || uHasPano == 1) {
+        vec3 c = sampleSrc(uv).rgb;
+        if (uBeautySmooth > 0.01 || uBeautyWhiten > 0.01 || uBeautyRosy > 0.01 || uBeautySharpen > 0.01) {
+            c = applyBeauty(uv, c);
+        }
+        gl_FragColor = vec4(c, 1.0);
     } else {
         // Subtle dark spherical grid before first decoded video frame arrives
         float gx = smoothstep(0.96, 1.0, abs(cos(uv.x * PI * 12.0)));
@@ -407,6 +452,15 @@ void VrRenderer::ClearPanorama() {
     DrawLocked();
 }
 
+void VrRenderer::SetBeauty(float smooth, float whiten, float rosy, float sharpen) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_beautySmooth = std::clamp(smooth, 0.0f, 1.0f);
+    m_beautyWhiten = std::clamp(whiten, 0.0f, 1.0f);
+    m_beautyRosy = std::clamp(rosy, 0.0f, 1.0f);
+    m_beautySharpen = std::clamp(sharpen, 0.0f, 1.0f);
+    DrawLocked();
+}
+
 void VrRenderer::RenderFrame() {
     std::lock_guard<std::mutex> lock(m_mutex);
     DrawLocked();
@@ -463,6 +517,10 @@ void VrRenderer::DrawLocked() {
     glUniform1f(glGetUniformLocation(m_program, "uFovDeg"), m_fovDeg);
     glUniform1f(glGetUniformLocation(m_program, "uYawRad"), m_yawDeg * kDegToRad);
     glUniform1f(glGetUniformLocation(m_program, "uPitchRad"), m_pitchDeg * kDegToRad);
+    glUniform1f(glGetUniformLocation(m_program, "uBeautySmooth"), m_beautySmooth);
+    glUniform1f(glGetUniformLocation(m_program, "uBeautyWhiten"), m_beautyWhiten);
+    glUniform1f(glGetUniformLocation(m_program, "uBeautyRosy"), m_beautyRosy);
+    glUniform1f(glGetUniformLocation(m_program, "uBeautySharpen"), m_beautySharpen);
 
     glBindVertexArray(m_vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
