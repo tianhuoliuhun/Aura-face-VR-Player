@@ -790,6 +790,12 @@ struct Index {
     return 0;
   }
 
+  private stereoLabel(m: StereoMode): string {
+    if (m === 'SBS') { return '左右3D'; }
+    if (m === 'TAB') { return '上下3D'; }
+    return '平面2D';
+  }
+
   private getActiveVideoSurfaceId(): string {
     if (!this.shouldUseVrSurface()) {
       return this.directSurfaceId;
@@ -1195,7 +1201,7 @@ struct Index {
         this.aiSubEnabled = true;
         this.startAsrForCurrent();
       }
-      this.showToast(`已打开：${title} (${this.projectionMode} · ${this.stereoMode})`);
+      this.showToast(`已打开：${title} (${this.projectionMode} · ${this.stereoLabel(this.stereoMode)})`);
     } catch (e) {
       this.showToast(`播放器初始化失败：${JSON.stringify(e)}`);
     }
@@ -1947,8 +1953,8 @@ struct Index {
               }
               Text('日系 VR 常用预设').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
-                Button('VR180 SBS')
-                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                Button('VR180 左右3D')
+                  .layoutWeight(1).height(28).padding(0).fontSize(9)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
                   .onClick(() => {
@@ -1957,8 +1963,8 @@ struct Index {
                     this.swapEyes = false;
                     this.syncVrParams();
                   })
-                Button('VR180 TAB')
-                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                Button('VR180 上下3D')
+                  .layoutWeight(1).height(28).padding(0).fontSize(9)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
                   .onClick(() => {
@@ -1967,8 +1973,8 @@ struct Index {
                     this.swapEyes = false;
                     this.syncVrParams();
                   })
-                Button('魚眼200° SBS')
-                  .layoutWeight(1).height(28).padding(0).fontSize(10)
+                Button('魚眼200° 左右3D')
+                  .layoutWeight(1).height(28).padding(0).fontSize(9)
                   .fontColor('#DCE4EF')
                   .backgroundColor('rgba(255,255,255,0.08)')
                   .onClick(() => {
@@ -1983,7 +1989,7 @@ struct Index {
               Text('立体格式').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
                 ForEach(['MONO', 'SBS', 'TAB'], (s: string) => {
-                  Button(s)
+                  Button(this.stereoLabel(s as StereoMode))
                     .layoutWeight(1)
                     .height(30)
                     .fontSize(11)
