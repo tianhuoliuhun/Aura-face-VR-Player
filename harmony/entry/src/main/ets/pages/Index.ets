@@ -2951,7 +2951,7 @@ struct Index {
               Text($r('app.string.translate_engine')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 ForEach(['bilibili', 'bing', 'mymemory', 'openai'], (eng: string) => {
-                  Button(eng === 'bilibili' ? 'B站' : (eng === 'bing' ? 'Bing' : (eng === 'mymemory' ? 'MyMem' : 'API')))
+                  Button(eng === 'bilibili' ? 'B站 Index' : (eng === 'bing' ? 'Bing' : (eng === 'mymemory' ? 'MyMem' : 'API')))
                     .layoutWeight(1)
                     .height(26)
                     .padding(0)
@@ -2963,6 +2963,17 @@ struct Index {
                       this.translator.engine = this.translateEngine;
                       this.translator.clearCache();
                       this.savePref('translateEngine', eng);
+                      const label = eng === 'bilibili' ? 'B站 Index-Translate' : (eng === 'bing' ? 'Bing' : (eng === 'mymemory' ? 'MyMemory' : '自定义 API'));
+                      this.showToast(`已切换翻译引擎：${label}`);
+                      if (this.currentSubtitle.length > 0 && this.subDisplayMode !== 'original') {
+                        const sub = this.currentSubtitle;
+                        this.currentTranslation = '';
+                        this.translator.translate(sub).then((t) => {
+                          if (this.currentSubtitle === sub && t !== sub) {
+                            this.currentTranslation = t;
+                          }
+                        }).catch(() => {});
+                      }
                     })
                 })
               }.width('100%')
