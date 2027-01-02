@@ -40,6 +40,18 @@ export class SubtitleTranslator {
     if (this.targetLang === 'ko') {
       return '韩语';
     }
+    if (this.targetLang === 'fr') {
+      return '法语';
+    }
+    if (this.targetLang === 'de') {
+      return '德语';
+    }
+    if (this.targetLang === 'es') {
+      return '西班牙语';
+    }
+    if (this.targetLang === 'ru') {
+      return '俄语';
+    }
     return '简体中文';
   }
 

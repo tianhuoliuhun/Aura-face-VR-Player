@@ -179,7 +179,8 @@ struct Index {
           }
           this.hideSubPunctuation = p.getSync('hideSubPunctuation', true) as boolean;
           const tl = p.getSync('translateTargetLang', 'zh-CN') as string;
-          if (tl === 'zh-CN' || tl === 'zh-TW' || tl === 'en' || tl === 'ja' || tl === 'ko') {
+          if (tl === 'zh-CN' || tl === 'zh-TW' || tl === 'en' || tl === 'ja' || tl === 'ko'
+            || tl === 'fr' || tl === 'de' || tl === 'es' || tl === 'ru') {
             this.translateTargetLang = tl;
             this.translator.targetLang = tl;
           }
@@ -428,13 +429,25 @@ struct Index {
     }
   }
 
+  private targetLangLabel(code: string): string {
+    if (code === 'zh-TW') { return '繁中'; }
+    if (code === 'en') { return 'EN'; }
+    if (code === 'ja') { return '日本語'; }
+    if (code === 'ko') { return '한국어'; }
+    if (code === 'fr') { return '法语'; }
+    if (code === 'de') { return '德语'; }
+    if (code === 'es') { return '西语'; }
+    if (code === 'ru') { return '俄语'; }
+    return '简中';
+  }
+
   private retryCurrentSubtitleTranslation(): void {
     const sub = this.currentSubtitle;
     if (sub.length === 0 || this.subDisplayMode === 'original') {
       return;
     }
     const looksChinese = /[\u4e00-\u9fff]/.test(sub) && !/[\u3040-\u30ff\uac00-\ud7af]/.test(sub);
-    if (looksChinese && this.asrPack === 'zh') {
+    if (looksChinese && this.asrPack === 'zh' && this.translateTargetLang === 'zh-CN') {
       return;
     }
     this.translator.translate(sub).then((t: string) => {
@@ -442,6 +455,17 @@ struct Index {
         this.currentTranslation = t;
       }
     }).catch(() => {});
+    if (this.llmLoaded) {
+      if (this.extCues.length > 0) {
+        this.translator.prefetch(findUpcomingCues(this.extCues, this.positionMs + 300, 4));
+      } else if (this.asrCueCount > 0) {
+        try {
+          this.translator.prefetch(tinyAsr.getUpcomingSubtitles(this.positionMs, 4));
+        } catch {
+          // Ignore
+        }
+      }
+    }
   }
 
   private async ensurePackReady(pack: AsrPackInfo): Promise<boolean> {
@@ -3197,25 +3221,28 @@ struct Index {
                   .alignSelf(ItemAlign.Start)
               }
               Text($r('app.string.translate_target_lang')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
-              Row({ space: 4 }) {
-                ForEach(['zh-CN', 'zh-TW', 'en', 'ja', 'ko'], (lang: string) => {
-                  Button(lang === 'zh-CN' ? '简中' : (lang === 'zh-TW' ? '繁中' : (lang === 'en' ? 'EN' : (lang === 'ja' ? '日本語' : '한국어'))))
-                    .layoutWeight(1)
+              Flex({ wrap: FlexWrap.Wrap }) {
+                ForEach(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru'], (lang: string) => {
+                  Button(this.targetLangLabel(lang))
                     .height(26)
-                    .padding(0)
                     .fontSize(10)
+                    .margin({ right: 5, bottom: 5 })
                     .fontColor(this.translateTargetLang === lang ? ACCENT_ON_COLOR : '#DCE4EF')
                     .backgroundColor(this.translateTargetLang === lang ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                     .onClick(() => {
+                      if (this.translateTargetLang === lang) {
+                        return;
+                      }
                       this.translateTargetLang = lang;
                       this.translator.targetLang = lang;
                       this.translator.clearCache();
                       this.savePref('translateTargetLang', lang);
                       this.currentTranslation = '';
+                      this.showToast(`${this.t('translate_target_lang', '目标语言')}：${this.targetLangLabel(lang)}`);
                       this.retryCurrentSubtitleTranslation();
                     })
                 })
-              }.width('100%')
+              }
               Button(this.extModelsInstalled
                 ? this.t('ext_models_installed', '离线扩展模型包：已安装 ✓')
                 : (this.extModelsBusy
