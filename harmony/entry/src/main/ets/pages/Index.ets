@@ -2040,6 +2040,12 @@ struct Index {
 
         // Home Empty State
         if (!this.hasMedia) {
+          Image($r('app.media.home_bg'))
+            .width('100%')
+            .height('100%')
+            .objectFit(ImageFit.Cover)
+            .hitTestBehavior(HitTestMode.None)
+
           Column({ space: 16 }) {
             Image($r('app.media.app_icon'))
               .width(68)
