@@ -2215,7 +2215,8 @@ struct Index {
         }
 
         // Left-Side Floating Info & Marker Balls (Clock / Watch Time / Marker)
-        if (this.hasMedia && this.floatingBallsEnabled && this.chromeVisible && !this.isUiLocked && !this.drawerOpen) {
+        // Always stay visible when chrome auto-hides; sit above dock (20) and below drawer (100).
+        if (this.hasMedia && this.floatingBallsEnabled && !this.isUiLocked) {
           Column({ space: 8 }) {
             // Clock Ball
             if (this.ballOn[0]) {
@@ -2317,10 +2318,11 @@ struct Index {
             }
           }
           .position({ x: 16, y: this.isLandscape() ? '16%' : '18%' })
+          .zIndex(50)
         }
 
         // Right-Side Floating Quick Balls (Speed / Play / +Step / -Step / Volume)
-        if (this.hasMedia && this.floatingBallsEnabled && this.chromeVisible && !this.isUiLocked && !this.drawerOpen) {
+        if (this.hasMedia && this.floatingBallsEnabled && !this.isUiLocked) {
           Column({ space: 8 }) {
             if (this.ballOn[3]) {
               Button(`${this.playbackSpeed}X`, { type: ButtonType.Circle })
@@ -2490,6 +2492,7 @@ struct Index {
           }
           .position({ x: '100%', y: this.isLandscape() ? '16%' : '36%' })
           .translate({ x: -60 })
+          .zIndex(50)
         }
 
         // Toast Banner (centered cleanly in Stack)
