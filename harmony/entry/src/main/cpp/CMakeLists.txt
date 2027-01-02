@@ -7,7 +7,6 @@ include_directories(${NATIVERENDER_ROOT_PATH})
 add_library(vr_render SHARED
     vr_renderer.cpp
     audio_mirror_player.cpp
-    ffmpeg_fallback_player.cpp
     napi_init.cpp
 )
 
@@ -26,23 +25,6 @@ target_link_libraries(vr_render PUBLIC
     native_media_acodec
     native_media_core
 )
-
-# Optional LGPL-2.1 FFmpeg 9.0 software fallback (prebuilt from Sirius-Ji/ffmpeg-for-HarmonyOS v1.0.2)
-set(FFMPEG_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ffmpeg")
-set(FFMPEG_LIB_DIR "${FFMPEG_ROOT}/lib/${OHOS_ARCH}")
-if(EXISTS "${FFMPEG_LIB_DIR}/libavcodec.so.63" AND EXISTS "${FFMPEG_LIB_DIR}/libavformat.so.63"
-    AND EXISTS "${FFMPEG_LIB_DIR}/libavutil.so.61" AND EXISTS "${FFMPEG_ROOT}/include/libavcodec/avcodec.h")
-    target_compile_definitions(vr_render PRIVATE AURA_HAS_FFMPEG=1)
-    target_include_directories(vr_render PRIVATE "${FFMPEG_ROOT}/include")
-    foreach(FF_LIB libavformat.so.63 libavcodec.so.63 libavutil.so.61 libswscale.so.10 libswresample.so.7)
-        if(EXISTS "${FFMPEG_LIB_DIR}/${FF_LIB}")
-            target_link_libraries(vr_render PUBLIC "${FFMPEG_LIB_DIR}/${FF_LIB}")
-        endif()
-    endforeach()
-    message(STATUS "FFmpeg 9.0 LGPL-2.1 enabled for ${OHOS_ARCH}: ${FFMPEG_LIB_DIR}")
-else()
-    message(STATUS "FFmpeg software fallback not bundled for ${OHOS_ARCH} (system AVPlayer only)")
-endif()
 
 # TinyASR + tinylid Rust NAPI module (arm64-v8a links static libtinyasr.a; x86_64 builds stub)
 add_library(tinyasr_napi SHARED

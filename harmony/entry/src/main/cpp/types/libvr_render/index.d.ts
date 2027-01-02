@@ -15,18 +15,3 @@ export const audioMirrorStop: () => void;
 export const audioMirrorSetPaused: (paused: boolean) => void;
 export const audioMirrorSetVolume: (volume: number) => void;
 export const audioMirrorSeek: (posMs: number) => void;
-export interface FfmpegPlayerState {
-  active: boolean;
-  paused: boolean;
-  posMs: number;
-  durationMs: number;
-  width: number;
-  height: number;
-}
-export const ffmpegPlay: (uri: string, startPosMs: number, volume: number, mirrorAudio: boolean) => boolean;
-export const ffmpegStop: () => void;
-export const ffmpegSetPaused: (paused: boolean) => void;
-export const ffmpegSeek: (posMs: number) => void;
-export const ffmpegSetVolume: (volume: number) => void;
-export const ffmpegSetAudioMirror: (mirror: boolean) => void;
-export const ffmpegGetState: () => FfmpegPlayerState;

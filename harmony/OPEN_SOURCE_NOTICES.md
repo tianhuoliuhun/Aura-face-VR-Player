@@ -12,7 +12,6 @@
 |---|---|---|---|
 | **TinyASR**（`libtinyasr_napi.so` + 内置 `zh`/`ja`/`tinylid`） | 离线多语种语音转字幕（端侧推理） | **GPL-3.0-or-later** | Copyright (c) dkaraush / TelegramMessenger TinyASR contributors<br>https://github.com/dkaraush/tinyasr |
 | **Silero VAD**（内置 `silero_vad.onnx`） | 语音活动检测（端侧离线） | **MIT License** | Copyright (c) Silero Team<br>https://github.com/snakers4/silero-vad |
-| **FFmpeg 9.0**（预编译动态库 `.so.63/.61/.10/.7`，无 GPL 组件） | 冷门容器与编码软解兜底（MKV/AVI/FLV/ASF/AC3/EAC3/DTS/WMA） | **LGPL-2.1-or-later** | FFmpeg contributors / HarmonyOS 预编译构建：`https://github.com/Sirius-Ji/ffmpeg-for-HarmonyOS` (`v1.0.2`) |
 
 ### GPL-3.0-or-later 合规说明（TinyASR）
 - `TinyASR` 以独立原生静态/N-API 桥接库（`libtinyasr_napi.so`）参与本地离线语音识别；本项目自有源码与构建脚本均已在 GitHub 公开。

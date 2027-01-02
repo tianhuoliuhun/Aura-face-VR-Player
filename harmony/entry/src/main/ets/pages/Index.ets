@@ -70,9 +70,6 @@ struct Index {
   @State lensDistortion: boolean = false;
   @State gyroInverted: boolean = false;
   @State glassLevel: number = 0; // 0=跟随系统, 1=超薄, 2=常规, 3=加厚, 4=关闭
-  @State useFfmpegEngine: boolean = false;
-  private ffmpegPollTimer: number = -1;
-  private ffmpegAutoFallbackTried: boolean = false;
   @State aiSubEnabled: boolean = false;
   @State autoAsrEnabled: boolean = false;
   @State autoLangDetect: boolean = true;
@@ -441,14 +438,10 @@ struct Index {
   }
 
   private shouldUseVrSurface(): boolean {
-    return !this.hasMedia || this.useFfmpegEngine || this.projectionMode !== '2D' || this.hasActiveBeauty() || this.mirrorH;
+    return !this.hasMedia || this.projectionMode !== '2D' || this.hasActiveBeauty() || this.mirrorH;
   }
 
   private syncAudioMirror(): void {
-    if (this.useFfmpegEngine) {
-      try { vrRender.ffmpegSetAudioMirror(this.audioMirror); } catch {}
-      return;
-    }
     try {
       if (this.audioMirror && this.hasMedia && this.currentMediaUri.length > 0) {
         const uri = this.openFile ? `fd://${this.openFile.fd}` : this.currentMediaUri;
@@ -622,10 +615,7 @@ struct Index {
   onPageHide(): void {
     this.stopGyro();
     this.saveResumePosition(true);
-    if (this.useFfmpegEngine && this.isPlaying) {
-      try { vrRender.ffmpegSetPaused(true); } catch {}
-      this.isPlaying = false;
-    } else if (this.avPlayer && this.isPlaying) {
+    if (this.avPlayer && this.isPlaying) {
       this.avPlayer.pause().catch(() => {});
     }
   }
@@ -1208,105 +1198,8 @@ struct Index {
     }
   }
 
-  private stopFfmpegPoll(): void {
-    if (this.ffmpegPollTimer >= 0) {
-      clearInterval(this.ffmpegPollTimer);
-      this.ffmpegPollTimer = -1;
-    }
-  }
-
-  private startFfmpegPoll(): void {
-    this.stopFfmpegPoll();
-    this.ffmpegPollTimer = setInterval(() => {
-      if (!this.useFfmpegEngine) {
-        this.stopFfmpegPoll();
-        return;
-      }
-      try {
-        const st = vrRender.ffmpegGetState();
-        if (st.durationMs > 0) {
-          this.durationMs = st.durationMs;
-        }
-        if (st.posMs >= 0) {
-          this.positionMs = st.posMs;
-          this.saveResumePosition(false);
-          if (this.extCues.length > 0 && this.aiSubEnabled) {
-            this.syncExtSubFrame();
-          } else if (this.aiSubEnabled) {
-            this.syncAsrFrame();
-          }
-        }
-        if (st.width > 0 && st.height > 0 && this.videoAspect <= 0) {
-          this.videoAspect = st.width / st.height;
-          this.applyAutoProjectionFromSize(st.width, st.height);
-          this.applyAutoOrientation(st.width, st.height);
-        }
-        this.isPlaying = st.active && !st.paused;
-      } catch {
-        // Ignore
-      }
-    }, 250);
-  }
-
-  private async switchToFfmpegEngine(startPosMs: number, isAuto: boolean): Promise<void> {
-    if (this.currentMediaUri.length === 0) {
-      this.showToast('请先打开视频');
-      return;
-    }
-    const prevUri = this.currentMediaUri;
-    const prevTitle = this.sourceTitle;
-    if (this.avPlayer) {
-      try { await this.avPlayer.release(); } catch {}
-      this.avPlayer = undefined;
-    }
-    try { vrRender.audioMirrorStop(); } catch {}
-    if (!this.openFile && !prevUri.startsWith('http://') && !prevUri.startsWith('https://') && !prevUri.startsWith('fd://')) {
-      try {
-        this.openFile = fs.openSync(prevUri, fs.OpenMode.READ_ONLY);
-      } catch {
-        // Ignore
-      }
-    }
-    const ffUri = this.openFile ? `fd://${this.openFile.fd}` : prevUri;
-    this.useFfmpegEngine = true;
-    this.hasMedia = true;
-    this.sourceTitle = prevTitle;
-    let ok = false;
-    try {
-      ok = vrRender.ffmpegPlay(ffUri, Math.max(0, Math.floor(startPosMs)), this.volume, this.audioMirror);
-    } catch {
-      ok = false;
-    }
-    if (!ok) {
-      this.useFfmpegEngine = false;
-      this.showToast('FFmpeg 软解启动失败');
-      return;
-    }
-    this.isPlaying = true;
-    this.startFfmpegPoll();
-    this.showToast(isAuto ? '系统解码受限，已自动切换 FFmpeg 软解兜底' : '已切换为 FFmpeg 软解');
-    this.wakeChrome();
-  }
-
-  private async switchToSystemEngine(startPosMs: number): Promise<void> {
-    const uri = this.currentMediaUri;
-    const title = this.sourceTitle;
-    this.stopFfmpegPoll();
-    try { vrRender.ffmpegStop(); } catch {}
-    this.useFfmpegEngine = false;
-    if (uri.length === 0) {
-      return;
-    }
-    this.savePref(this.resumeKeyForUri(uri), Math.max(0, Math.floor(startPosMs)));
-    await this.openMediaUrl(uri, title);
-    this.showToast('已切换为系统硬解 (AVPlayer)');
-  }
-
   private async releasePlayer(): Promise<void> {
-    this.stopFfmpegPoll();
-    try { vrRender.ffmpegStop(); } catch {}
     try { vrRender.audioMirrorStop(); } catch {}
-    this.useFfmpegEngine = false;
     this.saveResumePosition(true);
     if (this.avPlayer) {
       try {
@@ -1360,7 +1253,6 @@ struct Index {
     this.projectionUserAdjusted = false;
     this.autoDetectedForCurrent = false;
     this.autoOrientedForCurrent = false;
-    this.ffmpegAutoFallbackTried = false;
     this.lastSavedPosSec = -1;
     this.resumeSeekDone = false;
     this.wakeChrome();
@@ -1450,13 +1342,6 @@ struct Index {
         }
       });
       player.on('error', (err) => {
-        const isFallbackCandidate = (err.code === 5400102 || err.code === 5400103
-          || err.code === 5400104 || err.code === 5400105 || err.code === 5400106);
-        if (isFallbackCandidate && !this.ffmpegAutoFallbackTried && this.currentMediaUri.length > 0) {
-          this.ffmpegAutoFallbackTried = true;
-          this.switchToFfmpegEngine(this.positionMs, true);
-          return;
-        }
         this.showToast(this.describePlaybackError(err.code, err.message || ''));
       });
 
@@ -1589,13 +1474,6 @@ struct Index {
   }
 
   private togglePlayPause(): void {
-    if (this.useFfmpegEngine) {
-      const nextPaused = this.isPlaying;
-      try { vrRender.ffmpegSetPaused(nextPaused); } catch {}
-      this.isPlaying = !nextPaused;
-      this.wakeChrome();
-      return;
-    }
     if (!this.avPlayer) {
       return;
     }
@@ -1612,16 +1490,6 @@ struct Index {
   }
 
   private seekBySeconds(deltaSec: number): void {
-    if (this.useFfmpegEngine && this.hasMedia) {
-      const rawTarget = this.positionMs + deltaSec * 1000;
-      const maxPos = this.durationMs > 0 ? this.durationMs : Math.max(0, rawTarget);
-      const target = Math.max(0, Math.min(maxPos, rawTarget));
-      try { vrRender.ffmpegSeek(target); } catch {}
-      this.positionMs = target;
-      this.showToast(deltaSec > 0 ? `快进 ${deltaSec}s` : `快退 ${Math.abs(deltaSec)}s`);
-      this.wakeChrome();
-      return;
-    }
     if (!this.avPlayer || !this.hasMedia) {
       return;
     }
@@ -1645,9 +1513,7 @@ struct Index {
     if (this.volume > 0.01) {
       this.savedVolumeBeforeMute = this.volume;
     }
-    if (this.useFfmpegEngine) {
-      try { vrRender.ffmpegSetVolume(this.volume); } catch {}
-    } else if (this.avPlayer && !this.audioMirror) {
+    if (this.avPlayer && !this.audioMirror) {
       try { this.avPlayer.setVolume(this.volume); } catch {}
     }
     this.showToast(`音量 ${Math.round(this.volume * 100)}%`);
@@ -1661,9 +1527,7 @@ struct Index {
     } else {
       this.volume = this.savedVolumeBeforeMute > 0.01 ? this.savedVolumeBeforeMute : 0.85;
     }
-    if (this.useFfmpegEngine) {
-      try { vrRender.ffmpegSetVolume(this.volume); } catch {}
-    } else if (this.avPlayer && !this.audioMirror) {
+    if (this.avPlayer && !this.audioMirror) {
       try { this.avPlayer.setVolume(this.volume); } catch {}
     }
     this.showToast(this.volume <= 0.01 ? this.t('vol_mute', '静音') : `音量 ${Math.round(this.volume * 100)}%`);
@@ -1983,7 +1847,7 @@ struct Index {
         // Solid black cinema backdrop & native 2D direct XComponent Surface
         // Conditionally mounted because HarmonyOS XComponent hardware overlay ignores ArkUI opacity(0).
         // When beauty is active in 2D mode, routes through vrSurface GPU shader automatically.
-        if (this.hasMedia && this.projectionMode === '2D' && !this.useFfmpegEngine && !this.hasActiveBeauty() && !this.mirrorH) {
+        if (this.hasMedia && this.projectionMode === '2D' && !this.hasActiveBeauty() && !this.mirrorH) {
           Column()
             .width('100%')
             .height('100%')
@@ -3348,33 +3212,6 @@ struct Index {
                   .backgroundColor('rgba(255,110,110,0.10)')
                   .onClick(() => { this.clearLocalData(); })
               }.width('100%')
-              Text('解码引擎（硬解失败自动兜底）').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
-              Row({ space: 6 }) {
-                Button('系统硬解 (AVPlayer)')
-                  .layoutWeight(1)
-                  .height(30)
-                  .padding(0)
-                  .fontSize(10)
-                  .fontColor(!this.useFfmpegEngine ? ACCENT_ON_COLOR : '#DCE4EF')
-                  .backgroundColor(!this.useFfmpegEngine ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                  .onClick(() => {
-                    if (this.useFfmpegEngine) {
-                      this.switchToSystemEngine(this.positionMs);
-                    }
-                  })
-                Button('FFmpeg 软解')
-                  .layoutWeight(1)
-                  .height(30)
-                  .padding(0)
-                  .fontSize(10)
-                  .fontColor(this.useFfmpegEngine ? ACCENT_ON_COLOR : '#DCE4EF')
-                  .backgroundColor(this.useFfmpegEngine ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                  .onClick(() => {
-                    if (!this.useFfmpegEngine) {
-                      this.switchToFfmpegEngine(this.positionMs, false);
-                    }
-                  })
-              }.width('100%')
               Text($r('app.string.glass_level_label')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 ForEach([
@@ -3446,13 +3283,8 @@ struct Index {
                   .selectedColor(ACCENT_COLOR)
                   .trackColor('rgba(255,255,255,0.24)')
                   .onChange((v, mode) => {
-                    if (mode === SliderChangeMode.End) {
-                      if (this.useFfmpegEngine) {
-                        try { vrRender.ffmpegSeek(Math.floor(v)); } catch {}
-                        this.positionMs = Math.floor(v);
-                      } else if (this.avPlayer) {
-                        this.avPlayer.seek(Math.floor(v));
-                      }
+                    if (mode === SliderChangeMode.End && this.avPlayer) {
+                      this.avPlayer.seek(Math.floor(v));
                     }
                   })
                 Text(formatTimeMs(this.durationMs)).fontSize(10).fontColor('#D4D0E2')
