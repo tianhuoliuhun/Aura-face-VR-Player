@@ -102,3 +102,4 @@ v2.8.1 起用 Omni 2B。旧权重文件会被 `LocalLlmManager.deleteLegacyModel
 | **TinyASR INT4 语言包**（38 个 `.tzf.gz`，覆盖 75 语种） | 否，按需下载（`tinyasr-models-v1`） | **GPL-3.0-or-later** | 源自 `dkaraush/tinyasr` 生态，仅在用户主动下载后落盘至应用私有目录。 |
 | **YOLO11n-seg 640**（NCNN FP16 检测权重） | 否，按需下载（`mosaic-detect-ncnn-v1`） | **AGPL-3.0**（Ultralytics 系） | 用于低码率压缩色块区域检测；**不随 APK 分发**。若需商业闭源集成请另行取得 Ultralytics 授权或替换为 MIT/Apache-2.0 检测器。 |
 | **BasicVSRMobile 256**（NCNN FP16，3 帧双向时序修复权重） | 否，按需下载（`mosaic-detect-ncnn-v1` / `basicvsr_mobile_v1_ncnn.zip`） | **Apache-2.0**（本项目自研网络与自训权重） | 借鉴 `BasicVSR++`（Apache-2.0）双向多尺度传播思想，使用纯 NCNN 原生算子实现，与 `mosaic_ncnn_jni.cpp` 配合在 Vulkan FP16 上运行（0.611M 参数 / 2.38 MB）。 |
+| **Index-Translate Omni 2B（HarmonyOS）** | 否，通过华为应用市场 `llm_ext` HSP 按需分发 | **Apache-2.0**（模型）+ **MIT**（llama.cpp） | 鸿蒙版本地离线字幕翻译模型，ROM 约 1.56GB，首次使用时按需拉取并缓存至应用私有目录；`llama.cpp` 以 OHOS arm64-v8a 预编译库（`harmony/entry/libs/arm64-v8a/`）随包分发。 |

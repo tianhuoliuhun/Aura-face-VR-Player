@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { moduleInstallManager } from '@kit.AppGalleryKit';
 
 export const EXT_MODELS_MODULE = 'models_ext';
+export const EXT_LLM_MODULE = 'llm_ext';
 
 export type ExtModelsProgressCallback = (progress: number, status: string) => void;
 
@@ -143,7 +144,7 @@ export class OnDemandModelsService {
         }
         watchdog = setTimeout(() => {
           finish(false);
-        }, 15 * 60 * 1000);
+        }, 25 * 60 * 1000);
         moduleInstallManager.fetchModules(req).then((state: moduleInstallManager.ModuleInstallSessionState) => {
           if (settled) {
             return;

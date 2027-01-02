@@ -434,7 +434,7 @@
     },
     {
       "name": "privacy_modal_body",
-      "value": "Aura Lens는 로컬 미디어 플레이어이며 어떠한 영상·음성 콘텐츠도 제공·저장·호스팅하지 않습니다. 현지 법령을 준수해 주세요.\n\n• 권한 안내: 온라인 번역에 INTERNET, 선택적 VR 시점 연동에 GYROSCOPE만 요청합니다. 모든 음성 모델 팩은 Huawei AppGallery 주문형 배포로 가져옵니다. 로컬 영상과 자막은 시스템 선택기를 통해 열며 전체 저장소 권한을 요구하지 않습니다.\n• 개인정보 보호: 개인정보나 사용 기록을 수집하지 않습니다. 자막 스타일, 재생 위치, 선택적 API 키는 기기에만 저장되며 「컨트롤 → 전송 → 캐시 삭제」에서 한 번에 지울 수 있습니다.\n• 오픈소스 고지: Aura Lens는 Apache-2.0(github.com/tianhuoliuhun/Aura-face-VR-Player), TinyASR는 GPL-3.0-or-later(github.com/dkaraush/tinyasr), Silero VAD(선택 다운로드)는 MIT(github.com/snakers4/silero-vad) 라이선스입니다.\n• 상표: Bilibili, MyMemory, OpenAI 등은 각 소유자의 상표이며 호환성 설명 목적으로만 표시됩니다.\n• 버전: Aura Lens v1.0.0 (com.liuhun.vrfacegoodplayer)"
+      "value": "Aura Lens는 로컬 미디어 플레이어이며 어떠한 영상·음성 콘텐츠도 제공·저장·호스팅하지 않습니다. 현지 법령을 준수해 주세요.\n\n• 권한 안내: 선택적 VR 시점 연동에 GYROSCOPE만 요청합니다. 본 앱은 네트워크 권한이 없습니다. 모든 음성 모델 팩과 로컬 번역 모델(Index-Translate 2B)은 Huawei AppGallery 주문형 배포로 받으며, 자막 인식과 번역은 모두 기기 내에서 오프라인으로 실행됩니다. 로컬 영상과 자막은 시스템 선택기를 통해 열며 전체 저장소 권한을 요구하지 않습니다.\n• 개인정보 보호: 개인정보나 사용 기록을 수집하지 않습니다. 자막 스타일과 재생 위치는 기기에만 저장되며 「컨트롤 → 전송 → 캐시 삭제」에서 한 번에 지울 수 있습니다.\n• 오픈소스 고지: Aura Lens는 Apache-2.0(github.com/tianhuoliuhun/Aura-face-VR-Player), TinyASR는 GPL-3.0-or-later(github.com/dkaraush/tinyasr), llama.cpp는 MIT, Index-Translate는 Apache-2.0, Silero VAD(AppGallery 주문형 배포)는 MIT(github.com/snakers4/silero-vad) 라이선스입니다.\n• 버전: Aura Lens v1.0.0 (com.liuhun.vrfacegoodplayer)"
     },
     {
       "name": "privacy_disagree_exit",
@@ -483,6 +483,50 @@
     {
       "name": "ext_models_success",
       "value": "오프라인 음성 모델 팩이 준비되었습니다"
+    },
+    {
+      "name": "llm_engine_name",
+      "value": "로컬 Index-Translate 2B (Bilibili 오픈소스 · 오프라인)"
+    },
+    {
+      "name": "llm_download",
+      "value": "로컬 번역 모델 (주문형 · 약 1.5GB)"
+    },
+    {
+      "name": "llm_loaded",
+      "value": "로컬 번역 모델: 준비됨 ✓"
+    },
+    {
+      "name": "llm_preparing",
+      "value": "로컬 번역 모델을 준비 중…"
+    },
+    {
+      "name": "llm_downloading",
+      "value": "AppGallery에서 로컬 번역 모델 다운로드 중 (약 1.5GB)…"
+    },
+    {
+      "name": "llm_download_failed",
+      "value": "로컬 번역 모델 다운로드에 실패했습니다. 잠시 후 다시 시도하세요"
+    },
+    {
+      "name": "llm_extracting",
+      "value": "로컬 번역 모델을 압축 해제 중 (약 1.5GB)…"
+    },
+    {
+      "name": "llm_extract_failed",
+      "value": "로컬 번역 모델 압축 해제 실패"
+    },
+    {
+      "name": "llm_loading",
+      "value": "로컬 번역 모델 로딩 중 (Index-Translate 2B)…"
+    },
+    {
+      "name": "llm_load_failed",
+      "value": "로컬 번역 모델을 불러오지 못했습니다 (메모리 부족 가능성)"
+    },
+    {
+      "name": "llm_ready_toast",
+      "value": "로컬 번역 모델이 준비되었습니다"
     }
   ]
 }

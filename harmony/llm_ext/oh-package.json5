@@ -1,0 +1,7 @@
+{
+  "name": "llm_ext",
+  "version": "1.0.0",
+  "description": "Aura Lens on-demand local translation model HSP (Index-Translate Omni 2B, AppGallery deliveryWithInstall: false)",
+  "main": "src/main/ets/Index.ets",
+  "dependencies": {}
+}

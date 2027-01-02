@@ -12,6 +12,8 @@
 |---|---|---|---|
 | **TinyASR**（`libtinyasr_napi.so` + 按需分发 `zh`/`ja`/`ko`/`yue`/`en-es-it-pt`/`en-ru-uk`/`fr-de`/`vi`/`tinylid`） | 离线多语种语音转字幕（端侧推理） | **GPL-3.0-or-later** | Copyright (c) dkaraush / TelegramMessenger TinyASR contributors<br>https://github.com/dkaraush/tinyasr |
 | **Silero VAD**（按需分发 `silero_vad.onnx`） | 语音活动检测（端侧离线） | **MIT License** | Copyright (c) Silero Team<br>https://github.com/snakers4/silero-vad |
+| **llama.cpp**（`libllama.so` / `libggml*.so` / `libllm_napi.so`） | 本地大语言模型推理（端侧离线翻译） | **MIT License** | Copyright (c) ggml-org / llama.cpp contributors<br>https://github.com/ggml-org/llama.cpp |
+| **Index-Translate Omni 2B**（`Index-Translate-omni-2B.Q4_K_M.gguf`，按需分发） | 本地字幕翻译模型 | **Apache License 2.0** | Copyright (c) IndexTeam / Bilibili<br>https://huggingface.co/IndexTeam/Index-Translate-omni-2B-GGUF |
 
 ### GPL-3.0-or-later 合规说明（TinyASR）
 - `TinyASR` 以独立原生静态/N-API 桥接库（`libtinyasr_napi.so`）参与本地离线语音识别；本项目自有源码与构建脚本均已在 GitHub 公开。
@@ -20,5 +22,5 @@
 
 ## 第三方商标与服务声明
 - **HarmonyOS / ArkUI / OpenHarmony** 相关 API 为华为 / 开放原子开源基金会商标。
-- **Bilibili（B站 Index-Translate）、MyMemory、OpenAI** 等名称与商标均归其各自所有者所有，仅用于描述可选在线翻译兼容性，不代表隶属、授权或背书。
+- **Index-Translate / Bilibili（B站）** 名称与商标归其各自所有者所有，仅用于说明本地翻译模型来源与许可信息，不代表隶属、授权或背书。
 - 完整的全平台第三方组件清单见根目录 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 与 [`NOTICE`](../NOTICE)。

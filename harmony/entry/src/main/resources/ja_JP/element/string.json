@@ -434,7 +434,7 @@
     },
     {
       "name": "privacy_modal_body",
-      "value": "Aura Lens はローカルメディアプレーヤーであり、映像・音声コンテンツの提供・保存・配信は行いません。お住まいの地域の法令を遵守してご利用ください。\n\n• 権限：オンライン翻訳に「INTERNET」、VR 視点連動に「GYROSCOPE」のみを使用します。音声モデルパックはすべて Huawei AppGallery のオンデマンド配信で取得します。ローカル動画・字幕はシステムピッカー経由で読み込み、広範なストレージ権限は要求しません。\n• プライバシー：個人情報や行動履歴は一切収集しません。字幕設定、再生位置、任意の API キーは端末内にのみ保存され、「コントロール → 転送 → キャッシュ削除」で一括消去できます。\n• オープンソース表記：Aura Lens 本体は Apache-2.0（github.com/tianhuoliuhun/Aura-face-VR-Player）、TinyASR は GPL-3.0-or-later（github.com/dkaraush/tinyasr）、Silero VAD（任意ダウンロード）は MIT（github.com/snakers4/silero-vad）です。\n• 商標：Bilibili、MyMemory、OpenAI 等は各所有者の商標であり、互換性の説明目的でのみ記載しています。\n• バージョン：Aura Lens v1.0.0 (com.liuhun.vrfacegoodplayer)"
+      "value": "Aura Lens はローカルメディアプレーヤーであり、映像・音声コンテンツの提供・保存・配信は行いません。お住まいの地域の法令を遵守してご利用ください。\n\n• 権限：VR 視点連動に「GYROSCOPE」のみを使用します。本アプリにネットワーク権限はありません。音声モデルパックとローカル翻訳モデル（Index-Translate 2B）はすべて Huawei AppGallery のオンデマンド配信で取得し、字幕の認識と翻訳はすべて端末内でオフライン実行されます。ローカル動画・字幕はシステムピッカー経由で読み込み、広範なストレージ権限は要求しません。\n• プライバシー：個人情報や行動履歴は一切収集しません。字幕設定と再生位置は端末内にのみ保存され、「コントロール → 転送 → キャッシュ削除」で一括消去できます。\n• オープンソース表記：Aura Lens 本体は Apache-2.0（github.com/tianhuoliuhun/Aura-face-VR-Player）、TinyASR は GPL-3.0-or-later（github.com/dkaraush/tinyasr）、llama.cpp は MIT、Index-Translate は Apache-2.0、Silero VAD（AppGallery オンデマンド配信）は MIT（github.com/snakers4/silero-vad）です。\n• バージョン：Aura Lens v1.0.0 (com.liuhun.vrfacegoodplayer)"
     },
     {
       "name": "privacy_disagree_exit",
@@ -483,6 +483,50 @@
     {
       "name": "ext_models_success",
       "value": "オフライン音声モデルパックの準備ができました"
+    },
+    {
+      "name": "llm_engine_name",
+      "value": "ローカル Index-Translate 2B（Bilibili オープンソース・オフライン）"
+    },
+    {
+      "name": "llm_download",
+      "value": "ローカル翻訳モデル（オンデマンド・約1.5GB）"
+    },
+    {
+      "name": "llm_loaded",
+      "value": "ローカル翻訳モデル：準備完了 ✓"
+    },
+    {
+      "name": "llm_preparing",
+      "value": "ローカル翻訳モデルを準備中…"
+    },
+    {
+      "name": "llm_downloading",
+      "value": "AppGallery からローカル翻訳モデルをダウンロード中（約1.5GB）…"
+    },
+    {
+      "name": "llm_download_failed",
+      "value": "ローカル翻訳モデルのダウンロードに失敗しました。後でもう一度お試しください"
+    },
+    {
+      "name": "llm_extracting",
+      "value": "ローカル翻訳モデルを展開中（約1.5GB）…"
+    },
+    {
+      "name": "llm_extract_failed",
+      "value": "ローカル翻訳モデルの展開に失敗しました"
+    },
+    {
+      "name": "llm_loading",
+      "value": "ローカル翻訳モデルを読み込み中（Index-Translate 2B）…"
+    },
+    {
+      "name": "llm_load_failed",
+      "value": "ローカル翻訳モデルの読み込みに失敗しました（メモリ不足の可能性）"
+    },
+    {
+      "name": "llm_ready_toast",
+      "value": "ローカル翻訳モデルが準備できました"
     }
   ]
 }

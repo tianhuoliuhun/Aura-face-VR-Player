@@ -33,35 +33,38 @@
     <div class="meta">生效日期：2027-01-02 · 包名：<code>com.liuhun.vrfacegoodplayer</code> · 平台：HarmonyOS NEXT</div>
 
     <h2>1. 概述</h2>
-    <p>Aura Lens 是一款本地与网络媒体播放工具（支持 2D / VR360 / VR180 / EAC / 鱼眼视频播放、外挂字幕、可选离线语音识别与可选实时翻译）。本应用<strong>不提供、存储或托管任何视听内容</strong>，<strong>不要求注册账号</strong>，也<strong>不内置任何广告或第三方统计 SDK</strong>。</p>
+    <p>Aura Lens 是一款<strong>纯本地离线</strong>媒体播放工具（支持 2D / VR360 / VR180 / EAC / 鱼眼视频播放、外挂字幕、离线语音识别与离线字幕翻译）。本应用<strong>不提供、存储或托管任何视听内容</strong>，<strong>不要求注册账号</strong>，<strong>不申请网络权限</strong>，也<strong>不内置任何广告或第三方统计 SDK</strong>。</p>
 
     <h2>2. 权限使用说明</h2>
     <table>
       <tr><th>权限</th><th>用途</th><th>是否必需</th></tr>
-      <tr><td><code>ohos.permission.INTERNET</code></td><td>在开启在线翻译时请求翻译服务（所有语音模型包均通过华为应用市场官方按需分发通道获取，不额外占用应用网络）</td><td>仅在使用在线翻译时</td></tr>
-      <tr><td><code>ohos.permission.GYROSCOPE</code></td><td>在 VR360 / VR180 模式下提供可选的陀螺仪视角联动（可随时在「控制台 → 投影」关闭）</td><td>否（可选）</td></tr>
+      <tr><td><code>ohos.permission.GYROSCOPE</code></td><td>在 VR360 / VR180 模式下提供可选的陀螺仪视角联动（可在「控制台 → 投影」关闭）</td><td>否（可选）</td></tr>
     </table>
+    <p><strong>无网络权限</strong>：本应用未声明 <code>ohos.permission.INTERNET</code>，不具备访问互联网的能力。</p>
+    <p><strong>模型按需分发</strong>：语音模型包（<code>models_ext</code>）与本地翻译模型（<code>llm_ext</code>）通过华为应用市场（AppGallery）原生按需分发（HSP 动态共享包）获取，由系统应用市场服务完成下载与安装，本应用不接入任何第三方下载服务器。</p>
     <p>本地视频与外挂字幕（<code>.srt / .vtt / .ass / .ssa</code>）均通过系统安全选择器（<code>PhotoViewPicker</code> / <code>DocumentViewPicker</code>）访问，不申请全局存储或相册读写权限。</p>
 
     <h2>3. 信息收集与本地存储</h2>
     <ul>
-      <li><strong>不收集个人信息</strong>：不收集姓名、手机号、位置、通讯录、设备唯一识别码或使用行为数据。</li>
-      <li><strong>仅保存在设备本地</strong>：字幕样式偏好、断点续播进度、隐私协议同意状态，以及您主动填写的可选自定义 API 配置，均仅保存在本地 <code>Preferences</code> 中。</li>
-      <li><strong>一键清除</strong>：可随时在应用内「控制台 → 传输 → 清除缓存记录」清空历史记录、翻译缓存与可选 API 配置。</li>
+      <li><strong>不收集个人信息</strong>：不收集姓名、手机号、位置、通讯录、设备唯一识别码或使用行为数据，也不会向任何服务器上传视频、音频或字幕文本。</li>
+      <li><strong>仅保存在设备本地</strong>：字幕样式偏好、断点续播进度、隐私协议同意状态均仅保存在本地 <code>Preferences</code> 中。</li>
+      <li><strong>一键清除</strong>：可随时在应用内「控制台 → 传输 → 清除缓存记录」清空历史记录与翻译缓存。</li>
     </ul>
 
-    <h2>4. 第三方服务与数据传输</h2>
+    <h2>4. 本地处理与第三方服务</h2>
     <ul>
-      <li><strong>在线翻译（可选）</strong>：仅在开启字幕翻译时，将当前字幕文本发送至您选择的翻译服务（B站 Index-Translate / MyMemory / 您自定义的 OpenAI 兼容 API），不会上传视频或音频。</li>
-      <li><strong>离线语音识别（可选）</strong>：音频解码与语音识别均在设备本地通过 <code>TinyASR</code> 完成，音频不上传至任何服务器。安装包不内置模型权重；首次使用任一语言包（含中文 zh、日语 ja 等）时，通过华为应用市场（AppGallery）原生按需分发（动态共享包 <code>models_ext</code>）获取全部语音模型，下载安装后仅在设备本地解压与识别。</li>
-      <li><strong>按需模型分发（AppGallery HSP）</strong>：所有语音模型文件（zh / ja / ko / yue / en-es-it-pt / en-ru-uk / fr-de / vi、silero_vad、tinylid）均打包在华为应用市场动态共享包 <code>models_ext</code> 中，由系统应用市场服务完成下载与安装，本应用不接入任何第三方模型下载服务器。</li>
+      <li><strong>完全离线</strong>：本应用不包含在线翻译服务或联网上传功能，字幕识别与翻译均在设备本地完成。</li>
+      <li><strong>离线语音识别（可选）</strong>：音频解码与语音识别均在设备本地通过 <code>TinyASR</code> 完成，音频不上传至任何服务器。所有语音模型（zh / ja / ko / yue / en-es-it-pt / en-ru-uk / fr-de / vi、silero_vad、tinylid）打包在动态共享包 <code>models_ext</code> 中，首次使用时通过华为应用市场按需获取并解压至应用私有目录。</li>
+      <li><strong>离线字幕翻译（本地模型）</strong>：字幕翻译由设备本地的 <code>llama.cpp</code> 推理引擎运行 <strong>Index-Translate Omni 2B（Q4_K_M）</strong> 翻译模型完成，模型权重打包在动态共享包 <code>llm_ext</code> 中，首次使用时通过华为应用市场按需获取并解压至应用私有目录，字幕文本不会发送至任何服务器。</li>
     </ul>
 
     <h2>5. 开源组件许可</h2>
     <ul>
       <li><strong>Aura Lens</strong>：Apache-2.0</li>
       <li><strong>TinyASR</strong>：GPL-3.0-or-later</li>
-      <li><strong>silero-vad</strong>：MIT License</li>
+      <li><strong>Silero VAD</strong>：MIT License</li>
+      <li><strong>llama.cpp</strong>：MIT License</li>
+      <li><strong>Index-Translate Omni 2B</strong>：Apache License 2.0</li>
     </ul>
 
     <h2>6. 联系我们</h2>

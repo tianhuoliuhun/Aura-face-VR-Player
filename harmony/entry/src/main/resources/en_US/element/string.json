@@ -434,7 +434,7 @@
     },
     {
       "name": "privacy_modal_body",
-      "value": "Aura Lens is a local media player only. It does not provide, store, or host any audiovisual content. Please comply with local laws.\n\n• Permissions: Requests INTERNET only for optional online translation, and GYROSCOPE for optional VR view tracking; all speech model packs are delivered on demand via Huawei AppGallery. Local videos and subtitles use system pickers with no global storage permission.\n• Privacy: No personal data or analytics are collected. Subtitle styles, resume positions, and optional API keys are stored locally and can be wiped in Console → Transfer → Clear Cache.\n• Open-Source Notices: Aura Lens is licensed under Apache-2.0 (github.com/tianhuoliuhun/Aura-face-VR-Player); TinyASR under GPL-3.0-or-later (github.com/dkaraush/tinyasr); Silero VAD (on-demand download) under MIT (github.com/snakers4/silero-vad).\n• Trademarks: Bilibili, MyMemory, and OpenAI belong to their respective owners and are mentioned solely for compatibility.\n• Version: Aura Lens v1.0.0 (com.liuhun.vrfacegoodplayer)"
+      "value": "Aura Lens is a local media player only. It does not provide, store, or host any audiovisual content. Please comply with local laws.\n\n• Permissions: Requests only GYROSCOPE for optional VR view tracking. The app has no network permission; all speech model packs and the local translation model (Index-Translate 2B) are delivered on demand via Huawei AppGallery, and all subtitle recognition and translation run offline on device. Local videos and subtitles use system pickers with no global storage permission.\n• Privacy: No personal data or analytics are collected. Subtitle styles and resume positions are stored locally and can be wiped in Console → Transfer → Clear Cache.\n• Open-Source Notices: Aura Lens is licensed under Apache-2.0 (github.com/tianhuoliuhun/Aura-face-VR-Player); TinyASR under GPL-3.0-or-later (github.com/dkaraush/tinyasr); llama.cpp under MIT; Index-Translate under Apache-2.0; Silero VAD (on-demand via AppGallery) under MIT (github.com/snakers4/silero-vad).\n• Version: Aura Lens v1.0.0 (com.liuhun.vrfacegoodplayer)"
     },
     {
       "name": "privacy_disagree_exit",
@@ -483,6 +483,50 @@
     {
       "name": "ext_models_success",
       "value": "Offline speech models are ready"
+    },
+    {
+      "name": "llm_engine_name",
+      "value": "Local Index-Translate 2B (Bilibili open-source · Offline)"
+    },
+    {
+      "name": "llm_download",
+      "value": "Local Translation Model (On-Demand · ~1.5GB)"
+    },
+    {
+      "name": "llm_loaded",
+      "value": "Local Translation Model: Ready ✓"
+    },
+    {
+      "name": "llm_preparing",
+      "value": "Preparing local translation model…"
+    },
+    {
+      "name": "llm_downloading",
+      "value": "Downloading local translation model from AppGallery (~1.5 GB)…"
+    },
+    {
+      "name": "llm_download_failed",
+      "value": "Failed to download local translation model, please try again"
+    },
+    {
+      "name": "llm_extracting",
+      "value": "Extracting local translation model (~1.5 GB)…"
+    },
+    {
+      "name": "llm_extract_failed",
+      "value": "Failed to extract local translation model"
+    },
+    {
+      "name": "llm_loading",
+      "value": "Loading local translation model (Index-Translate 2B)…"
+    },
+    {
+      "name": "llm_load_failed",
+      "value": "Failed to load local translation model (insufficient memory?)"
+    },
+    {
+      "name": "llm_ready_toast",
+      "value": "Local translation model is ready"
     }
   ]
 }

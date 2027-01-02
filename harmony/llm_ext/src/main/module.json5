@@ -1,0 +1,13 @@
+{
+  "module": {
+    "name": "llm_ext",
+    "type": "shared",
+    "description": "$string:llm_ext_desc",
+    "deviceTypes": [
+      "phone",
+      "tablet"
+    ],
+    "deliveryWithInstall": false,
+    "installationFree": false
+  }
+}

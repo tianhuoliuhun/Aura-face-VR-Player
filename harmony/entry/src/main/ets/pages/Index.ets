@@ -22,8 +22,9 @@ import {
   extractTitleFromUrl,
   formatTimeMs
 } from '../model/PlayerModels';
-import { SubtitleTranslator, TranslateEngine } from '../services/SubtitleTranslator';
-import { EXT_MODELS_MODULE, OnDemandModelsService } from '../services/OnDemandModels';
+import { SubtitleTranslator } from '../services/SubtitleTranslator';
+import { EXT_LLM_MODULE, EXT_MODELS_MODULE, OnDemandModelsService } from '../services/OnDemandModels';
+import { LocalLlmService } from '../services/LocalLlmService';
 import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
 import { SubtitleCue, findCueAt, findUpcomingCues, parseExternalSubtitle } from '../services/ExternalSubtitle';
 import { common } from '@kit.AbilityKit';
@@ -82,10 +83,13 @@ struct Index {
   @State subTopPct: number = 70;
   @State subBold: boolean = false;
   @State hideSubPunctuation: boolean = true;
-  @State translateEngine: TranslateEngine = 'bilibili';
-  @State openaiEndpoint: string = '';
-  @State openaiModel: string = 'gpt-4o-mini';
-  @State openaiApiKey: string = '';
+  @State llmHspInstalled: boolean = false;
+  @State llmModelReady: boolean = false;
+  @State llmLoaded: boolean = false;
+  @State llmBusy: boolean = false;
+  @State llmProgress: number = 0;
+  @State llmStatus: string = '';
+  private llmAutoRequested: boolean = false;
   @State tinyAsrVersion: number = 0;
   @State asrPack: string = 'zh';
   @State asrStatus: string = '空闲';
@@ -161,6 +165,9 @@ struct Index {
         this.modelMgr = new TinyAsrModelManager(ctx.filesDir);
       }
       if (ctx) {
+        this.refreshLlmState(ctx);
+      }
+      if (ctx) {
         preferences.getPreferences(ctx, 'aura_lens_prefs').then((p) => {
           this.prefs = p;
           const fs = p.getSync('subFontSize', 18) as number;
@@ -169,19 +176,6 @@ struct Index {
           if (dm === 'bilingual' || dm === 'translated' || dm === 'original') {
             this.subDisplayMode = dm as SubtitleDisplayMode;
           }
-          const eng = p.getSync('translateEngine', 'bilibili') as string;
-          if (eng === 'bilibili' || eng === 'mymemory' || eng === 'openai') {
-            this.translateEngine = eng as TranslateEngine;
-          } else {
-            this.translateEngine = 'bilibili';
-          }
-          this.translator.engine = this.translateEngine;
-          this.openaiEndpoint = p.getSync('openaiEndpoint', '') as string;
-          this.openaiModel = p.getSync('openaiModel', 'gpt-4o-mini') as string;
-          this.openaiApiKey = p.getSync('openaiApiKey', '') as string;
-          this.translator.openaiEndpoint = this.openaiEndpoint;
-          this.translator.openaiModel = this.openaiModel;
-          this.translator.openaiApiKey = this.openaiApiKey;
           this.hideSubPunctuation = p.getSync('hideSubPunctuation', true) as boolean;
           const sc = p.getSync('subTextColor', '#FFFFFF') as string;
           if (sc.startsWith('#')) { this.subTextColor = sc; }
@@ -347,6 +341,103 @@ struct Index {
     }
   }
 
+  private refreshLlmState(ctx: common.UIAbilityContext): void {
+    this.llmHspInstalled = OnDemandModelsService.isInstalled(EXT_LLM_MODULE);
+    this.llmModelReady = LocalLlmService.isModelFileReady(ctx.filesDir);
+    this.llmLoaded = LocalLlmService.isLoaded();
+    if (this.llmLoaded) {
+      this.llmStatus = this.t('llm_loaded', '本地翻译模型：已就绪 ✓');
+    }
+  }
+
+  private async prepareLocalLlm(): Promise<void> {
+    if (this.llmBusy) {
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) {
+      return;
+    }
+    if (this.llmLoaded || LocalLlmService.isLoaded()) {
+      this.llmLoaded = true;
+      this.llmStatus = this.t('llm_loaded', '本地翻译模型：已就绪 ✓');
+      return;
+    }
+    this.llmBusy = true;
+    this.llmProgress = 0;
+    try {
+      let ready = LocalLlmService.isModelFileReady(ctx.filesDir);
+      this.llmModelReady = ready;
+      if (!ready) {
+        if (!OnDemandModelsService.isInstalled(EXT_LLM_MODULE)) {
+          if (!OnDemandModelsService.isSupported()) {
+            this.llmStatus = this.t('ext_models_unsupported', '当前设备不支持应用市场按需分发');
+            this.showToast(this.llmStatus);
+            return;
+          }
+          this.llmStatus = this.t('llm_downloading', '正从应用市场按需下载本地翻译模型（约 1.5 GB）…');
+          const fetched = await OnDemandModelsService.fetch(ctx, EXT_LLM_MODULE, (pct: number, status: string) => {
+            this.llmProgress = Math.round(pct * 0.75);
+            if (status === 'done' || status === 'installed') {
+              this.llmHspInstalled = true;
+            }
+          });
+          this.llmHspInstalled = fetched || OnDemandModelsService.isInstalled(EXT_LLM_MODULE);
+          if (!this.llmHspInstalled) {
+            this.llmStatus = this.t('llm_download_failed', '本地翻译模型下载失败，请稍后重试');
+            this.showToast(this.llmStatus);
+            return;
+          }
+        }
+        this.llmStatus = this.t('llm_extracting', '正在解压本地翻译模型（约 1.5 GB）…');
+        this.llmProgress = 78;
+        ready = await LocalLlmService.extractModelFromHsp(ctx, (pct: number, text: string) => {
+          this.llmProgress = 78 + Math.floor(pct * 0.1);
+          if (text.length > 0) {
+            this.llmStatus = text;
+          }
+        });
+        this.llmModelReady = ready;
+        if (!ready) {
+          this.llmStatus = this.t('llm_extract_failed', '本地翻译模型解压失败');
+          this.showToast(this.llmStatus);
+          return;
+        }
+      }
+      this.llmStatus = this.t('llm_loading', '正在加载本地翻译模型（Index-Translate 2B）…');
+      this.llmProgress = 88;
+      const loaded = await LocalLlmService.initModel(ctx.filesDir);
+      this.llmLoaded = loaded;
+      if (loaded) {
+        this.llmProgress = 100;
+        this.llmStatus = this.t('llm_loaded', '本地翻译模型：已就绪 ✓');
+        this.showToast(this.t('llm_ready_toast', '本地翻译模型已就绪'));
+        this.retryCurrentSubtitleTranslation();
+      } else {
+        this.llmStatus = this.t('llm_load_failed', '本地翻译模型加载失败（可能内存不足）');
+        this.showToast(this.llmStatus);
+      }
+    } finally {
+      this.llmBusy = false;
+    }
+  }
+
+  private retryCurrentSubtitleTranslation(): void {
+    const sub = this.currentSubtitle;
+    if (sub.length === 0 || this.subDisplayMode === 'original') {
+      return;
+    }
+    const looksChinese = /[\u4e00-\u9fff]/.test(sub) && !/[\u3040-\u30ff\uac00-\ud7af]/.test(sub);
+    if (looksChinese && this.asrPack === 'zh') {
+      return;
+    }
+    this.translator.translate(sub).then((t: string) => {
+      if (this.currentSubtitle === sub && t !== sub) {
+        this.currentTranslation = t;
+      }
+    }).catch(() => {});
+  }
+
   private async ensurePackReady(pack: AsrPackInfo): Promise<boolean> {
     if (!this.modelMgr) {
       return false;
@@ -458,6 +549,10 @@ struct Index {
         // Translate whenever text is non-Chinese (handles tinylid auto-detected English/Japanese/Korean even if asrPack is 'zh')
         const looksChinese = /[\u4e00-\u9fff]/.test(sub) && !/[\u3040-\u30ff\uac00-\ud7af]/.test(sub);
         if (sub.length > 0 && (!looksChinese || this.asrPack !== 'zh')) {
+          if (!this.llmLoaded && !this.llmBusy && !this.llmAutoRequested) {
+            this.llmAutoRequested = true;
+            this.prepareLocalLlm();
+          }
           this.translator.translate(sub).then((t) => {
             if (this.currentSubtitle === sub && t !== sub) {
               this.currentTranslation = t;
@@ -468,7 +563,7 @@ struct Index {
         }
       }
       // Always prefetch upcoming recognized ASR cues so translations appear instantaneously
-      if (this.asrCueCount > 0 && this.subDisplayMode !== 'original') {
+      if (this.llmLoaded && this.asrCueCount > 0 && this.subDisplayMode !== 'original') {
         const upcoming = tinyAsr.getUpcomingSubtitles(this.positionMs, 10);
         const toPrefetch: string[] = [];
         for (let i = 0; i < upcoming.length; i++) {
@@ -706,6 +801,8 @@ struct Index {
     this.stopGyro();
     this.clearHideTimer();
     this.releasePlayer();
+    LocalLlmService.freeModel();
+    this.llmLoaded = false;
   }
 
   onPageHide(): void {
@@ -721,6 +818,14 @@ struct Index {
     this.updateScreenRotation();
     this.extModelsInstalled = OnDemandModelsService.isInstalled();
     this.readyPacksKey++;
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (ctx) {
+        this.refreshLlmState(ctx);
+      }
+    } catch {
+      // Ignore
+    }
     if (this.gyroEnabled && this.projectionMode !== '2D') {
       this.startGyro();
     }
@@ -802,13 +907,7 @@ struct Index {
     this.extSubCueCount = 0;
     this.extSubName = '';
     this.translator.clearCache();
-    this.openaiEndpoint = '';
-    this.openaiApiKey = '';
-    this.translator.openaiEndpoint = '';
-    this.translator.openaiApiKey = '';
-    this.savePref('openaiEndpoint', '');
-    this.savePref('openaiApiKey', '');
-    this.showToast('已清除历史记录、翻译缓存与 API 配置');
+    this.showToast('已清除历史记录与翻译缓存');
   }
 
   private updateScreenRotation(): void {
@@ -950,14 +1049,20 @@ struct Index {
     if (text !== this.currentSubtitle) {
       this.currentSubtitle = text;
       if (text.length > 0 && this.subDisplayMode !== 'original') {
+        if (!this.llmLoaded && !this.llmBusy && !this.llmAutoRequested) {
+          this.llmAutoRequested = true;
+          this.prepareLocalLlm();
+        }
         this.translator.translate(text).then((t) => {
           if (this.currentSubtitle === text && t !== text) {
             this.currentTranslation = t;
           }
         }).catch(() => {});
         // Prefetch upcoming cues aggressively to eliminate translation latency
-        const upcoming = findUpcomingCues(this.extCues, this.positionMs + 300, 10);
-        this.translator.prefetch(upcoming);
+        if (this.llmLoaded) {
+          const upcoming = findUpcomingCues(this.extCues, this.positionMs + 300, 10);
+          this.translator.prefetch(upcoming);
+        }
       } else {
         this.currentTranslation = '';
       }
@@ -1719,7 +1824,6 @@ struct Index {
       return false;
     }
     const code = event.keyCode;
-    const isTypingOpenAi = this.drawerOpen && this.activeTab === 'subtitle' && this.translateEngine === 'openai';
 
     // Always-available cancel / menu / gamepad back
     if (code === KeyCode.KEYCODE_ESCAPE || code === KeyCode.KEYCODE_BUTTON_B) {
@@ -1835,7 +1939,7 @@ struct Index {
         try { vrRender.pan(4.5, 0); } catch {}
         return true;
       }
-      if (!isTypingOpenAi && this.hasMedia) {
+      if (this.hasMedia) {
         this.seekBySeconds(-10);
         return true;
       }
@@ -1845,7 +1949,7 @@ struct Index {
         try { vrRender.pan(-4.5, 0); } catch {}
         return true;
       }
-      if (!isTypingOpenAi && this.hasMedia) {
+      if (this.hasMedia) {
         this.seekBySeconds(10);
         return true;
       }
@@ -1855,7 +1959,7 @@ struct Index {
         try { vrRender.pan(0, 4.0); } catch {}
         return true;
       }
-      if (!isTypingOpenAi && this.hasMedia) {
+      if (this.hasMedia) {
         this.adjustVolume(0.10);
         return true;
       }
@@ -1865,14 +1969,10 @@ struct Index {
         try { vrRender.pan(0, -4.0); } catch {}
         return true;
       }
-      if (!isTypingOpenAi && this.hasMedia) {
+      if (this.hasMedia) {
         this.adjustVolume(-0.10);
         return true;
       }
-    }
-
-    if (isTypingOpenAi) {
-      return false;
     }
 
     // Keyboard shortcuts
@@ -3052,34 +3152,32 @@ struct Index {
                 .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                 .onClick(() => { this.aiSubEnabled = !this.aiSubEnabled; })
               Text($r('app.string.translate_engine')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
-              Row({ space: 4 }) {
-                ForEach(['bilibili', 'mymemory', 'openai'], (eng: string) => {
-                  Button(eng === 'bilibili' ? 'B站 Index' : (eng === 'mymemory' ? 'MyMem' : 'API'))
-                    .layoutWeight(1)
-                    .height(26)
-                    .padding(0)
-                    .fontSize(10)
-                    .fontColor(this.translateEngine === eng ? '#081016' : '#DCE4EF')
-                    .backgroundColor(this.translateEngine === eng ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                    .onClick(() => {
-                      this.translateEngine = eng as TranslateEngine;
-                      this.translator.engine = this.translateEngine;
-                      this.translator.clearCache();
-                      this.savePref('translateEngine', eng);
-                      const label = eng === 'bilibili' ? 'B站 Index-Translate' : (eng === 'mymemory' ? 'MyMemory' : '自定义 API');
-                      this.showToast(`已切换翻译引擎：${label}`);
-                      if (this.currentSubtitle.length > 0 && this.subDisplayMode !== 'original') {
-                        const sub = this.currentSubtitle;
-                        this.currentTranslation = '';
-                        this.translator.translate(sub).then((t) => {
-                          if (this.currentSubtitle === sub && t !== sub) {
-                            this.currentTranslation = t;
-                          }
-                        }).catch(() => {});
-                      }
-                    })
+              Text(this.t('llm_engine_name', '本地 Index-Translate 2B（B站开源 · 离线）'))
+                .fontSize(11)
+                .fontColor('#DCE4EF')
+                .alignSelf(ItemAlign.Start)
+              Button(this.llmLoaded
+                ? this.t('llm_loaded', '本地翻译模型：已就绪 ✓')
+                : (this.llmBusy
+                  ? `${this.llmStatus.length > 0 ? this.llmStatus : this.t('llm_preparing', '正在准备本地翻译模型…')} ${this.llmProgress}%`
+                  : this.t('llm_download', '本地翻译模型（按需下载 · 约 1.5GB）')))
+                .width('100%')
+                .height(30)
+                .padding(0)
+                .fontSize(10)
+                .fontColor(this.llmLoaded ? ACCENT_ON_COLOR : '#DCE4EF')
+                .backgroundColor(this.llmLoaded ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                .enabled(!this.llmBusy)
+                .onClick(() => {
+                  this.llmAutoRequested = true;
+                  this.prepareLocalLlm();
                 })
-              }.width('100%')
+              if (!this.llmBusy && this.llmStatus.length > 0 && !this.llmLoaded) {
+                Text(this.llmStatus)
+                  .fontSize(10)
+                  .fontColor(ACCENT_COLOR)
+                  .alignSelf(ItemAlign.Start)
+              }
               Button(this.extModelsInstalled
                 ? this.t('ext_models_installed', '离线扩展模型包：已安装 ✓')
                 : (this.extModelsBusy
@@ -3093,49 +3191,6 @@ struct Index {
                 .backgroundColor(this.extModelsInstalled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                 .enabled(!this.extModelsBusy && !this.extModelsInstalled)
                 .onClick(() => { this.fetchExtModelsPack(); })
-              if (this.translateEngine === 'openai') {
-                TextInput({ text: this.openaiEndpoint, placeholder: 'OpenAI 兼容接口（如 https://api.openai.com/v1）' })
-                  .height(30)
-                  .fontSize(10)
-                  .fontColor('#E8EFF7')
-                  .placeholderColor('#708098')
-                  .backgroundColor('#151C28')
-                  .borderRadius(6)
-                  .onChange((v) => {
-                    this.openaiEndpoint = v;
-                    this.translator.openaiEndpoint = v;
-                    this.savePref('openaiEndpoint', v);
-                  })
-                Row({ space: 4 }) {
-                  TextInput({ text: this.openaiModel, placeholder: '模型名' })
-                    .layoutWeight(1)
-                    .height(30)
-                    .fontSize(10)
-                    .fontColor('#E8EFF7')
-                    .placeholderColor('#708098')
-                    .backgroundColor('#151C28')
-                    .borderRadius(6)
-                    .onChange((v) => {
-                      this.openaiModel = v;
-                      this.translator.openaiModel = v;
-                      this.savePref('openaiModel', v);
-                    })
-                  TextInput({ text: this.openaiApiKey, placeholder: 'API Key' })
-                    .layoutWeight(1)
-                    .height(30)
-                    .fontSize(10)
-                    .type(InputType.Password)
-                    .fontColor('#E8EFF7')
-                    .placeholderColor('#708098')
-                    .backgroundColor('#151C28')
-                    .borderRadius(6)
-                    .onChange((v) => {
-                      this.openaiApiKey = v;
-                      this.translator.openaiApiKey = v;
-                      this.savePref('openaiApiKey', v);
-                    })
-                }.width('100%')
-              }
               Text(`字幕样式（字号 ${this.subFontSize}）`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 Button('A-')

@@ -1,0 +1,17 @@
+{
+  "module": "llm_ext",
+  "schema": 1,
+  "version": "1.0.0",
+  "delivery": "AppGallery HSP on-demand",
+  "models": [
+    {
+      "id": "index-translate-omni-2b-q4km",
+      "name": "Index-Translate Omni 2B (Q4_K_M)",
+      "file": "llm/Index-Translate-omni-2B.Q4_K_M.gguf",
+      "sizeBytes": 1560461056,
+      "contextSize": 1024,
+      "license": "Apache-2.0",
+      "source": "IndexTeam/Index-Translate-omni-2B-GGUF@41eb7bb3ad13308d2c2c07be76775d2fa31c43a5"
+    }
+  ]
+}

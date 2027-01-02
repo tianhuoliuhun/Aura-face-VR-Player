@@ -1,0 +1,6 @@
+{
+  "name": "libllm_napi.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "Aura Lens HarmonyOS local llama.cpp N-API bridge"
+}

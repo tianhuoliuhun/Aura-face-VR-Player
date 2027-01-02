@@ -62,3 +62,31 @@ else()
     )
     message(STATUS "TinyASR stub build for ${OHOS_ARCH} (no libtinyasr.a)")
 endif()
+
+# Local LLM (llama.cpp CPU) N-API module for offline subtitle translation
+add_library(llm_napi SHARED
+    llm_napi.cpp
+)
+set(LLAMA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/llama")
+set(LLAMA_PREBUILT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../libs/${OHOS_ARCH}")
+if(EXISTS "${LLAMA_PREBUILT_DIR}/libllama.so" AND EXISTS "${LLAMA_ROOT}/include/llama.h")
+    target_compile_definitions(llm_napi PRIVATE AURA_HAS_LLAMA=1)
+    target_include_directories(llm_napi PRIVATE "${LLAMA_ROOT}/include")
+    target_link_directories(llm_napi PRIVATE "${LLAMA_PREBUILT_DIR}")
+    target_link_libraries(llm_napi PUBLIC
+        llama
+        ace_napi.z
+        hilog_ndk.z
+        dl
+        m
+    )
+    message(STATUS "Local LLM (llama.cpp) enabled for ${OHOS_ARCH}: ${LLAMA_PREBUILT_DIR}")
+else()
+    target_link_libraries(llm_napi PUBLIC
+        ace_napi.z
+        hilog_ndk.z
+        dl
+        m
+    )
+    message(STATUS "Local LLM stub build for ${OHOS_ARCH} (no libllama.so / headers)")
+endif()

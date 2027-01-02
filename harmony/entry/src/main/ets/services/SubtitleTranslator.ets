@@ -1,221 +1,174 @@
-import { http } from '@kit.NetworkKit';
+import { LocalLlmService } from './LocalLlmService';
 
-export type TranslateEngine = 'bilibili' | 'mymemory' | 'openai';
-
-interface ChatMessage {
-  role: string;
-  content: string;
+interface TranslateTask {
+  text: string;
+  key: string;
+  priority: number;
+  seq: number;
+  resolve: (value: string) => void;
 }
 
-interface ChatRequest {
-  model: string;
-  temperature: number;
-  messages: ChatMessage[];
-}
+const PRIORITY_LIVE = 3;
+const PRIORITY_PREFETCH = 1;
 
+/**
+ * Offline subtitle translator backed by Index-Translate Omni 2B (llama.cpp CPU),
+ * ported from the Android local-LLM prompt / ChatML / greedy decoding scheme.
+ */
 export class SubtitleTranslator {
-  engine: TranslateEngine = 'bilibili';
   targetLang: string = 'zh-CN';
-  openaiEndpoint: string = '';
-  openaiModel: string = 'gpt-4o-mini';
-  openaiApiKey: string = '';
   private cache: Map<string, string> = new Map();
   private inflight: Map<string, Promise<string>> = new Map();
+  private queue: TranslateTask[] = [];
+  private seq: number = 0;
+  private draining: boolean = false;
 
   clearCache(): void {
     this.cache.clear();
   }
 
+  private targetLanguageName(): string {
+    if (this.targetLang === 'zh-TW' || this.targetLang === 'zh-Hant') {
+      return '繁体中文';
+    }
+    if (this.targetLang === 'en') {
+      return '英语';
+    }
+    if (this.targetLang === 'ja') {
+      return '日语';
+    }
+    if (this.targetLang === 'ko') {
+      return '韩语';
+    }
+    return '简体中文';
+  }
+
+  private buildUserPrompt(text: string): string {
+    const langName = this.targetLanguageName();
+    const prefix = `请将以下文本翻译为${langName}，直接输出翻译结果，不要进行任何解释。\n\n`;
+    const budget = 600;
+    let body = text;
+    if (body.length > budget) {
+      body = body.substring(body.length - budget);
+    }
+    return prefix + body;
+  }
+
+  /**
+   * ChatML template matching Android LocalLlmManager.buildChatML (Qwen3.5),
+   * with empty <think> block to suppress reasoning output.
+   */
+  private buildChatML(system: string, user: string): string {
+    return '<|im_start|>system\n' + system +
+      '<|im_end|>\n<|im_start|>user\n<think>\n\n</think>\n\n' + user +
+      '<|im_end|>\n<|im_start|>assistant\n';
+  }
+
+  private cleanOutput(out: string): string {
+    if (out.length === 0) {
+      return '';
+    }
+    const cleaned = out.replace(/<think>[\s\S]*?(<\/think>|$)/gi, '').trim();
+    if (cleaned.length === 0) {
+      return '';
+    }
+    const lines = cleaned.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (line.length > 0) {
+        return line;
+      }
+    }
+    return '';
+  }
+
+  private enqueue(raw: string, priority: number): Promise<string> {
+    const text = raw.trim();
+    if (text.length === 0) {
+      return Promise.resolve('');
+    }
+    const key = `${this.targetLang}:${text}`;
+    const hit = this.cache.get(key);
+    if (hit !== undefined) {
+      return Promise.resolve(hit);
+    }
+    const existing = this.inflight.get(key);
+    if (existing) {
+      return existing;
+    }
+    const job = new Promise<string>((resolve: (value: string) => void) => {
+      this.queue.push({
+        text: text,
+        key: key,
+        priority: priority,
+        seq: this.seq++,
+        resolve: resolve
+      });
+    });
+    this.inflight.set(key, job);
+    this.queue.sort((a: TranslateTask, b: TranslateTask) => {
+      if (b.priority !== a.priority) {
+        return b.priority - a.priority;
+      }
+      return a.seq - b.seq;
+    });
+    this.drain();
+    return job;
+  }
+
+  private async drain(): Promise<void> {
+    if (this.draining) {
+      return;
+    }
+    this.draining = true;
+    try {
+      while (this.queue.length > 0) {
+        this.queue.sort((a: TranslateTask, b: TranslateTask) => {
+          if (b.priority !== a.priority) {
+            return b.priority - a.priority;
+          }
+          return a.seq - b.seq;
+        });
+        const task = this.queue.shift() as TranslateTask;
+        let result = '';
+        try {
+          if (LocalLlmService.isLoaded()) {
+            const system = '你是专业的字幕翻译。只输出译文本身，不要解释、不要引号、不要任何多余文字。';
+            const user = this.buildUserPrompt(task.text);
+            const chatml = this.buildChatML(system, user);
+            // Match Android native's system + "\n\n" + prompt (prompt empty) behavior
+            const out = await LocalLlmService.complete(`${chatml}\n\n`, 128);
+            result = this.cleanOutput(out);
+          }
+        } catch {
+          result = '';
+        }
+        if (result.length > 0) {
+          this.cache.set(task.key, result);
+        }
+        this.inflight.delete(task.key);
+        task.resolve(result);
+      }
+    } finally {
+      this.draining = false;
+    }
+  }
+
+  translate(text: string): Promise<string> {
+    return this.enqueue(text, PRIORITY_LIVE);
+  }
+
   prefetch(texts: string[]): void {
-    const limit = Math.min(texts.length, 12);
+    const limit = Math.min(texts.length, 4);
     for (let i = 0; i < limit; i++) {
       const t = texts[i].trim();
       if (t.length === 0) {
         continue;
       }
-      const key = `${this.engine}:${this.targetLang}:${t}`;
+      const key = `${this.targetLang}:${t}`;
       if (!this.cache.has(key) && !this.inflight.has(key)) {
-        this.translate(t).catch(() => {});
+        this.enqueue(t, PRIORITY_PREFETCH).catch(() => {});
       }
-    }
-  }
-
-  async translate(text: string): Promise<string> {
-    const trimmed = text.trim();
-    if (trimmed.length === 0) {
-      return '';
-    }
-    const key = `${this.engine}:${this.targetLang}:${trimmed}`;
-    const hit = this.cache.get(key);
-    if (hit !== undefined) {
-      return hit;
-    }
-    const existing = this.inflight.get(key);
-    if (existing) {
-      return await existing;
-    }
-    const job = this.doTranslate(trimmed, key);
-    this.inflight.set(key, job);
-    try {
-      return await job;
-    } finally {
-      this.inflight.delete(key);
-    }
-  }
-
-  private async doTranslate(trimmed: string, key: string): Promise<string> {
-    let result = '';
-    try {
-      if (this.engine === 'bilibili') {
-        result = await this.translateBilibili(trimmed);
-      } else if (this.engine === 'openai') {
-        result = await this.translateOpenAi(trimmed);
-      } else {
-        result = await this.translateMyMemory(trimmed);
-      }
-    } catch {
-      result = '';
-    }
-
-    if (result.length === 0 && this.engine !== 'mymemory' && this.engine !== 'openai') {
-      try {
-        result = await this.translateMyMemory(trimmed);
-      } catch {
-        result = '';
-      }
-    }
-
-    if (result.length > 0) {
-      this.cache.set(key, result);
-    }
-    return result;
-  }
-
-  private async translateOpenAi(text: string): Promise<string> {
-    const base = this.openaiEndpoint.trim();
-    const apiKey = this.openaiApiKey.trim();
-    if (base.length === 0 || apiKey.length === 0) {
-      return '';
-    }
-    const endpoint = base.endsWith('/chat/completions')
-      ? base
-      : `${base.replace(/\/+$/, '')}/chat/completions`;
-    const model = this.openaiModel.trim().length > 0 ? this.openaiModel.trim() : 'gpt-4o-mini';
-    const req = http.createHttp();
-    try {
-      const payload: ChatRequest = {
-        model: model,
-        temperature: 0.2,
-        messages: [
-          {
-            role: 'system',
-            content: `Translate the subtitle cleanly into ${this.targetLang}. Output only the translation.`
-          },
-          { role: 'user', content: text }
-        ]
-      };
-      const resp = await req.request(endpoint, {
-        method: http.RequestMethod.POST,
-        header: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`
-        },
-        extraData: JSON.stringify(payload),
-        readTimeout: 12000,
-        connectTimeout: 6000
-      });
-      if (resp.responseCode === 200 && typeof resp.result === 'string') {
-        const obj = JSON.parse(resp.result) as Record<string, Object>;
-        const choices = obj['choices'] as Array<Record<string, Object>> | undefined;
-        if (choices && choices.length > 0) {
-          const msg = choices[0]['message'] as Record<string, Object> | undefined;
-          if (msg && typeof msg['content'] === 'string') {
-            return (msg['content'] as string).trim();
-          }
-        }
-      }
-      return '';
-    } catch {
-      return '';
-    } finally {
-      req.destroy();
-    }
-  }
-
-  private async translateBilibili(text: string): Promise<string> {
-    const req = http.createHttp();
-    try {
-      const targetName = this.targetLang === 'zh-CN' ? '简体中文' : this.targetLang;
-      const payload: ChatRequest = {
-        model: 'Index-Translate-35B-A3B',
-        temperature: 0,
-        messages: [
-          {
-            role: 'user',
-            content: `请将以下文本翻译为${targetName}，直接输出翻译结果，不要进行任何解释。\n${text}`
-          }
-        ]
-      };
-      const resp = await req.request('https://index-translate.bilibili.com/v1/chat/completions', {
-        method: http.RequestMethod.POST,
-        header: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'Index-Translate-Client/1.0'
-        },
-        extraData: JSON.stringify(payload),
-        readTimeout: 10000,
-        connectTimeout: 5000
-      });
-      if (resp.responseCode === 200 && typeof resp.result === 'string') {
-        const obj = JSON.parse(resp.result) as Record<string, Object>;
-        const choices = obj['choices'] as Array<Record<string, Object>> | undefined;
-        if (choices && choices.length > 0) {
-          const msg = choices[0]['message'] as Record<string, Object> | undefined;
-          if (msg && typeof msg['content'] === 'string') {
-            return (msg['content'] as string).trim();
-          }
-        }
-      }
-      return '';
-    } catch {
-      return '';
-    } finally {
-      req.destroy();
-    }
-  }
-
-  private async translateMyMemory(text: string): Promise<string> {
-    const req = http.createHttp();
-    try {
-      const q = encodeURIComponent(text);
-      const url = `https://api.mymemory.translated.net/get?q=${q}&langpair=autodetect|${this.targetLang}`;
-      const resp = await req.request(url, {
-        method: http.RequestMethod.GET,
-        readTimeout: 8000,
-        connectTimeout: 5000
-      });
-      if (resp.responseCode === 200 && typeof resp.result === 'string') {
-        const obj = JSON.parse(resp.result) as Record<string, Object>;
-        const rd = obj['responseData'] as Record<string, Object> | undefined;
-        const translated = rd ? rd['translatedText'] : '';
-        if (typeof translated !== 'string') {
-          return '';
-        }
-        const cleaned = translated.trim();
-        const upper = cleaned.toUpperCase();
-        // Filter MyMemory error strings returned as HTTP 200 text
-        if (upper.includes('PLEASE SELECT TWO DISTINCT LANGUAGES')
-          || upper.includes('MYMEMORY WARNING')
-          || upper.includes('QUERY LENGTH LIMIT')) {
-          return '';
-        }
-        return cleaned;
-      }
-      return '';
-    } catch {
-      return '';
-    } finally {
-      req.destroy();
     }
   }
 }
