@@ -24,7 +24,6 @@ import {
 import { SubtitleTranslator, TranslateEngine } from '../services/SubtitleTranslator';
 import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
 import { SubtitleCue, findCueAt, findUpcomingCues, parseExternalSubtitle } from '../services/ExternalSubtitle';
-import { HuaweiAiService } from '../services/HuaweiAiService';
 import { common } from '@kit.AbilityKit';
 import { window, display } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
@@ -469,73 +468,6 @@ struct Index {
     }
   }
 
-  private async runPanoramaSuperResolution(): Promise<void> {
-    if (this.aiSrBusy) {
-      return;
-    }
-    if (!this.lastPanoRgba || this.lastPanoW <= 0 || this.lastPanoH <= 0) {
-      this.showToast('请先加载 3D 环绕演示图');
-      return;
-    }
-    if (!HuaweiAiService.isSuperResolutionSupported()) {
-      this.huaweiAiStatus = '当前设备不支持 CoreVisionKit AI 超分';
-      this.showToast(this.huaweiAiStatus);
-      return;
-    }
-    this.aiSrBusy = true;
-    this.huaweiAiStatus = '正在调用华为 AI 超分…';
-    let srcPm: image.PixelMap | undefined = undefined;
-    let outPm: image.PixelMap | undefined = undefined;
-    try {
-      const bufCopy = this.lastPanoRgba.slice().buffer as ArrayBuffer;
-      srcPm = await image.createPixelMap(bufCopy, {
-        size: { width: this.lastPanoW, height: this.lastPanoH },
-        pixelFormat: image.PixelMapFormat.RGBA_8888,
-        editable: true
-      });
-      outPm = await HuaweiAiService.enhancePixelMap(srcPm);
-      if (!outPm) {
-        this.huaweiAiStatus = '当前环境未启用 AI 超分引擎';
-        this.showToast(this.huaweiAiStatus);
-        return;
-      }
-      const info = await outPm.getImageInfo();
-      const nw = info.size.width;
-      const nh = info.size.height;
-      const outBuf = new ArrayBuffer(nw * nh * 4);
-      await outPm.readPixelsToBuffer(outBuf);
-      const outU8 = new Uint8Array(outBuf);
-      vrRender.setPanoramaRgba(outU8, nw, nh);
-      this.lastPanoRgba = outU8;
-      this.lastPanoW = nw;
-      this.lastPanoH = nh;
-      this.huaweiAiStatus = `AI 超分完成：${nw}×${nh}`;
-      this.showToast(this.huaweiAiStatus);
-    } catch {
-      this.huaweiAiStatus = 'AI 超分调用失败（模拟器通常不支持 NPU）';
-      this.showToast(this.huaweiAiStatus);
-    } finally {
-      if (srcPm) { try { await srcPm.release(); } catch {} }
-      if (outPm) { try { await outPm.release(); } catch {} }
-      this.aiSrBusy = false;
-    }
-  }
-
-  private async probeHuaweiSpeech(): Promise<void> {
-    if (!HuaweiAiService.isSystemSpeechSupported()) {
-      this.huaweiAiStatus = '当前设备不支持 CoreSpeechKit';
-      this.showToast(this.huaweiAiStatus);
-      return;
-    }
-    const langs = await HuaweiAiService.probeSystemSpeechLanguages();
-    if (langs.length > 0) {
-      this.huaweiAiStatus = `系统离线语音可用：${langs.join(', ')}`;
-    } else {
-      this.huaweiAiStatus = '系统离线语音暂不可用（请使用 TinyASR）';
-    }
-    this.showToast(this.huaweiAiStatus);
-  }
-
   private applyBeautyPreset(smooth: number, whiten: number, rosy: number, sharpen: number, label: string): void {
     this.beautySmooth = smooth;
     this.beautyWhiten = whiten;
@@ -872,11 +804,6 @@ struct Index {
   @State beautyWhiten: number = 0.0;
   @State beautyRosy: number = 0.0;
   @State beautySharpen: number = 0.0;
-  @State aiSrBusy: boolean = false;
-  @State huaweiAiStatus: string = '';
-  private lastPanoRgba?: Uint8Array;
-  private lastPanoW: number = 0;
-  private lastPanoH: number = 0;
   @State floatingBallsEnabled: boolean = true;
   @State ballOn: boolean[] = [true, true, true, true, true, true, true, true];
   @State ballDx: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -1144,9 +1071,6 @@ struct Index {
       }
 
       vrRender.setPanoramaRgba(panoBuf, panoW, panoH);
-      this.lastPanoRgba = panoBuf;
-      this.lastPanoW = panoW;
-      this.lastPanoH = panoH;
       vrRender.setView(0, 0, this.fov);
       this.showToast('已加载美颜环绕画廊（拖动环视 / 双指缩放）');
     } catch (e) {
@@ -2330,6 +2254,7 @@ struct Index {
             .border({ width: 1, color: GLASS_BORDER })
             .borderRadius(10)
             .position({ x: '8%', y: 92 })
+            .zIndex(120)
         }
 
         // Floating Subtitle Overlay (centered cleanly above bottom controls)
@@ -3058,37 +2983,6 @@ struct Index {
                 .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
                 .onChange((v) => { this.beautySharpen = v / 100; this.savePref('beautySharpen', this.beautySharpen); this.syncBeauty(); })
               Text($r('app.string.beauty_note')).fontSize(9).fontColor('#7D889B').alignSelf(ItemAlign.Start)
-              Text('鸿蒙原生 AI（CoreVisionKit / CoreSpeechKit）')
-                .fontSize(11)
-                .fontWeight(FontWeight.Bold)
-                .fontColor('#E6E1E5')
-                .alignSelf(ItemAlign.Start)
-                .margin({ top: 6 })
-              Row({ space: 6 }) {
-                Button(this.aiSrBusy ? 'AI 超分中…' : 'AI 超分画廊')
-                  .layoutWeight(1)
-                  .height(30)
-                  .padding(0)
-                  .fontSize(10)
-                  .enabled(!this.aiSrBusy)
-                  .fontColor('#081016')
-                  .backgroundColor(ACCENT_COLOR)
-                  .onClick(() => { this.runPanoramaSuperResolution(); })
-                Button('检测原生语音')
-                  .layoutWeight(1)
-                  .height(30)
-                  .padding(0)
-                  .fontSize(10)
-                  .fontColor('#DCE4EF')
-                  .backgroundColor('rgba(255,255,255,0.08)')
-                  .onClick(() => { this.probeHuaweiSpeech(); })
-              }.width('100%')
-              if (this.huaweiAiStatus.length > 0) {
-                Text(this.huaweiAiStatus)
-                  .fontSize(9)
-                  .fontColor(ACCENT_COLOR)
-                  .alignSelf(ItemAlign.Start)
-              }
             } else {
               Text($r('app.string.local_media_privacy')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
@@ -3151,17 +3045,22 @@ struct Index {
               .width('100%')
             }
             .scrollBar(BarState.Auto)
-            .constraintSize({ maxHeight: this.isLandscape() ? '66%' : '52%' })
+            .constraintSize({
+              maxHeight: this.isLandscape()
+                ? (this.stageH > 0 ? Math.max(180, this.stageH - 110) : '74%')
+                : (this.stageH > 0 ? Math.max(260, this.stageH * 0.56) : '56%')
+            })
           }
           .width(296)
-          .padding(16)
+          .padding(this.isLandscape() ? 12 : 16)
           .backgroundBlurStyle(this.getGlassBlurStyle('panel'), this.getGlassOptions())
           .backgroundColor(this.getGlassFallbackBg())
           .shadow(ShadowStyle.OUTER_FLOATING_SM)
           .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(16)
-          .position({ x: '100%', y: this.isLandscape() ? 58 : 88 })
+          .position({ x: '100%', y: this.isLandscape() ? 12 : 84 })
           .translate({ x: -312 })
+          .zIndex(100)
         }
 
         // Bottom Rounded Frosted Glass Control Dock (1:1 Android PlayerControlBar)
@@ -3300,17 +3199,6 @@ struct Index {
                     this.activeTab = 'subtitle';
                     this.drawerOpen = true;
                   })
-
-                Button({ type: ButtonType.Circle }) {
-                  SymbolGlyph($r('sys.symbol.gearshape'))
-                    .fontSize(17)
-                    .fontColor([this.drawerOpen ? ACCENT_ON_COLOR : '#FFFFFF'])
-                }
-                  .width(36)
-                  .height(36)
-                  .padding(0)
-                  .backgroundColor(this.drawerOpen ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
-                  .onClick(() => { this.drawerOpen = !this.drawerOpen; })
               }
             }.width('100%').alignItems(VerticalAlign.Center)
           }
@@ -3323,6 +3211,7 @@ struct Index {
           .borderRadius(24)
           .position({ x: this.isLandscape() ? '13%' : '3%', y: '100%' })
           .translate({ y: this.isLandscape() ? -124 : -158 })
+          .zIndex(20)
         }
         if (this.disclaimerOpen) {
           Column({ space: 10 }) {
@@ -3377,6 +3266,7 @@ struct Index {
           .shadow(ShadowStyle.OUTER_FLOATING_SM)
           .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(16)
+          .zIndex(150)
         }
       }
       .width('100%')
