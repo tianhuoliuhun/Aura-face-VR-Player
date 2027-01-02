@@ -20,5 +20,5 @@
 
 ## 第三方商标与服务声明
 - **HarmonyOS / ArkUI / OpenHarmony** 相关 API 为华为 / 开放原子开源基金会商标。
-- **Bilibili（B站）、Bing、MyMemory、OpenAI** 等名称与商标均归其各自所有者所有，仅用于描述可选在线翻译兼容性，不代表隶属、授权或背书。
+- **Bilibili（B站 Index-Translate）、MyMemory、OpenAI** 等名称与商标均归其各自所有者所有，仅用于描述可选在线翻译兼容性，不代表隶属、授权或背书。
 - 完整的全平台第三方组件清单见根目录 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 与 [`NOTICE`](../NOTICE)。

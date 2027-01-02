@@ -1,14 +1,6 @@
 import { http } from '@kit.NetworkKit';
 
-export type TranslateEngine = 'bilibili' | 'bing' | 'mymemory' | 'openai';
-
-interface BingToken {
-  ig: string;
-  iid: string;
-  key: string;
-  token: string;
-  expireAt: number;
-}
+export type TranslateEngine = 'bilibili' | 'mymemory' | 'openai';
 
 interface ChatMessage {
   role: string;
@@ -29,8 +21,6 @@ export class SubtitleTranslator {
   openaiApiKey: string = '';
   private cache: Map<string, string> = new Map();
   private inflight: Map<string, Promise<string>> = new Map();
-  private bingToken?: BingToken;
-  private bingTokenInflight?: Promise<BingToken | undefined>;
 
   clearCache(): void {
     this.cache.clear();
@@ -78,8 +68,6 @@ export class SubtitleTranslator {
     try {
       if (this.engine === 'bilibili') {
         result = await this.translateBilibili(trimmed);
-      } else if (this.engine === 'bing') {
-        result = await this.translateBing(trimmed);
       } else if (this.engine === 'openai') {
         result = await this.translateOpenAi(trimmed);
       } else {
@@ -185,94 +173,6 @@ export class SubtitleTranslator {
           const msg = choices[0]['message'] as Record<string, Object> | undefined;
           if (msg && typeof msg['content'] === 'string') {
             return (msg['content'] as string).trim();
-          }
-        }
-      }
-      return '';
-    } catch {
-      return '';
-    } finally {
-      req.destroy();
-    }
-  }
-
-  private async getBingToken(): Promise<BingToken | undefined> {
-    if (this.bingToken && Date.now() < this.bingToken.expireAt) {
-      return this.bingToken;
-    }
-    if (this.bingTokenInflight) {
-      return await this.bingTokenInflight;
-    }
-    this.bingTokenInflight = this.fetchBingToken();
-    const res = await this.bingTokenInflight;
-    this.bingTokenInflight = undefined;
-    return res;
-  }
-
-  private async fetchBingToken(): Promise<BingToken | undefined> {
-    const req = http.createHttp();
-    try {
-      const resp = await req.request('https://cn.bing.com/translator', {
-        method: http.RequestMethod.GET,
-        header: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-        },
-        readTimeout: 8000,
-        connectTimeout: 5000
-      });
-      if (resp.responseCode === 200 && typeof resp.result === 'string') {
-        const html = resp.result;
-        const igMatch = html.match(/IG:"([^"]+)"/);
-        const iidMatch = html.match(/data-iid="([^"]+)"/);
-        const paramsMatch = html.match(/params_AbusePreventionHelper\s*=\s*\[(\d+),"([^"]+)"/);
-        if (igMatch && iidMatch && paramsMatch) {
-          const tok: BingToken = {
-            ig: igMatch[1],
-            iid: iidMatch[1],
-            key: paramsMatch[1],
-            token: paramsMatch[2],
-            expireAt: Date.now() + 8 * 60 * 1000
-          };
-          this.bingToken = tok;
-          return tok;
-        }
-      }
-      return undefined;
-    } catch {
-      return undefined;
-    } finally {
-      req.destroy();
-    }
-  }
-
-  private async translateBing(text: string): Promise<string> {
-    const tok = await this.getBingToken();
-    if (!tok) {
-      return '';
-    }
-    const req = http.createHttp();
-    try {
-      const toLang = this.targetLang === 'zh-CN' ? 'zh-Hans' : this.targetLang;
-      const url = `https://cn.bing.com/ttranslatev3?isVertical=1&&IG=${encodeURIComponent(tok.ig)}&IID=${encodeURIComponent(tok.iid)}.1`;
-      const body = `fromLang=auto-detect&text=${encodeURIComponent(text)}&to=${encodeURIComponent(toLang)}&token=${encodeURIComponent(tok.token)}&key=${encodeURIComponent(tok.key)}`;
-      const resp = await req.request(url, {
-        method: http.RequestMethod.POST,
-        header: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Origin': 'https://cn.bing.com',
-          'Referer': 'https://cn.bing.com/translator',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-        },
-        extraData: body,
-        readTimeout: 8000,
-        connectTimeout: 5000
-      });
-      if (resp.responseCode === 200 && typeof resp.result === 'string') {
-        const arr = JSON.parse(resp.result) as Array<Record<string, Object>>;
-        if (arr.length > 0) {
-          const trans = arr[0]['translations'] as Array<Record<string, Object>> | undefined;
-          if (trans && trans.length > 0 && typeof trans[0]['text'] === 'string') {
-            return (trans[0]['text'] as string).trim();
           }
         }
       }

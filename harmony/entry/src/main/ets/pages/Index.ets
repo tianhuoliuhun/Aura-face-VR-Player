@@ -171,10 +171,12 @@ struct Index {
             this.subDisplayMode = dm as SubtitleDisplayMode;
           }
           const eng = p.getSync('translateEngine', 'bilibili') as string;
-          if (eng === 'bilibili' || eng === 'bing' || eng === 'mymemory' || eng === 'openai') {
+          if (eng === 'bilibili' || eng === 'mymemory' || eng === 'openai') {
             this.translateEngine = eng as TranslateEngine;
-            this.translator.engine = this.translateEngine;
+          } else {
+            this.translateEngine = 'bilibili';
           }
+          this.translator.engine = this.translateEngine;
           this.openaiEndpoint = p.getSync('openaiEndpoint', '') as string;
           this.openaiModel = p.getSync('openaiModel', 'gpt-4o-mini') as string;
           this.openaiApiKey = p.getSync('openaiApiKey', '') as string;
@@ -2950,8 +2952,8 @@ struct Index {
                 .onClick(() => { this.aiSubEnabled = !this.aiSubEnabled; })
               Text($r('app.string.translate_engine')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
-                ForEach(['bilibili', 'bing', 'mymemory', 'openai'], (eng: string) => {
-                  Button(eng === 'bilibili' ? 'B站 Index' : (eng === 'bing' ? 'Bing' : (eng === 'mymemory' ? 'MyMem' : 'API')))
+                ForEach(['bilibili', 'mymemory', 'openai'], (eng: string) => {
+                  Button(eng === 'bilibili' ? 'B站 Index' : (eng === 'mymemory' ? 'MyMem' : 'API'))
                     .layoutWeight(1)
                     .height(26)
                     .padding(0)
@@ -2963,7 +2965,7 @@ struct Index {
                       this.translator.engine = this.translateEngine;
                       this.translator.clearCache();
                       this.savePref('translateEngine', eng);
-                      const label = eng === 'bilibili' ? 'B站 Index-Translate' : (eng === 'bing' ? 'Bing' : (eng === 'mymemory' ? 'MyMemory' : '自定义 API'));
+                      const label = eng === 'bilibili' ? 'B站 Index-Translate' : (eng === 'mymemory' ? 'MyMemory' : '自定义 API');
                       this.showToast(`已切换翻译引擎：${label}`);
                       if (this.currentSubtitle.length > 0 && this.subDisplayMode !== 'original') {
                         const sub = this.currentSubtitle;
