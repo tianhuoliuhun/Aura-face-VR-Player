@@ -30,6 +30,7 @@ public:
     void ClearPanorama();
     void SetBeauty(float smooth, float whiten, float rosy, float sharpen);
     void SetLensOptions(float fisheyeFovDeg, bool mirrorH, bool splitScreen, float ipdOffset, bool distortion);
+    void SetLock60Fps(bool lock);
     void RenderFrame();
 
 private:
@@ -124,4 +125,5 @@ private:
     int m_splitScreen = 0;
     float m_ipdOffset = 0.0f;
     int m_distortion = 0;
+    bool m_lock60Fps = false; // Default false = full/unlimited screen refresh rate
 };

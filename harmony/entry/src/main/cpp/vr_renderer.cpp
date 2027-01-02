@@ -328,15 +328,18 @@ void VrRenderer::RenderThreadMain() {
             continue;
         }
 
-        // Coalesce high-frequency gyro/pan updates into ~60fps frames
-        const auto now = std::chrono::steady_clock::now();
-        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastDraw).count();
-        if (elapsed < 14) {
-            lock.unlock();
-            std::this_thread::sleep_for(std::chrono::milliseconds(14 - elapsed));
-            lock.lock();
-            if (!m_running) {
-                break;
+        // Default (m_lock60Fps == false): run at full screen refresh rate (120Hz/144Hz).
+        // When m_lock60Fps == true: cap at ~60fps (16ms frame interval) to save battery.
+        if (m_lock60Fps) {
+            const auto now = std::chrono::steady_clock::now();
+            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastDraw).count();
+            if (elapsed < 16) {
+                lock.unlock();
+                std::this_thread::sleep_for(std::chrono::milliseconds(16 - elapsed));
+                lock.lock();
+                if (!m_running) {
+                    break;
+                }
             }
         }
         DrawLocked();
@@ -635,6 +638,11 @@ void VrRenderer::SetLensOptions(float fisheyeFovDeg, bool mirrorH, bool splitScr
 void VrRenderer::RenderFrame() {
     std::lock_guard<std::mutex> lock(m_mutex);
     RequestDrawLocked();
+}
+
+void VrRenderer::SetLock60Fps(bool lock) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    m_lock60Fps = lock;
 }
 
 void VrRenderer::DrawLocked() {

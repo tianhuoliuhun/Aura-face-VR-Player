@@ -166,6 +166,16 @@ napi_value RenderFrame(napi_env, napi_callback_info) {
     return nullptr;
 }
 
+napi_value SetLock60Fps(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    bool locked = false;
+    if (argc >= 1) napi_get_value_bool(env, args[0], &locked);
+    VrRenderer::Instance().SetLock60Fps(locked);
+    return nullptr;
+}
+
 napi_value AudioMirrorStart(napi_env env, napi_callback_info info) {
     size_t argc = 3;
     napi_value args[3]{};
@@ -242,6 +252,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "setBeauty", nullptr, SetBeauty, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "setLensOptions", nullptr, SetLensOptions, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "renderFrame", nullptr, RenderFrame, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "setLock60Fps", nullptr, SetLock60Fps, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "audioMirrorStart", nullptr, AudioMirrorStart, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "audioMirrorStop", nullptr, AudioMirrorStop, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "audioMirrorSetPaused", nullptr, AudioMirrorSetPaused, nullptr, nullptr, nullptr, napi_default, nullptr },

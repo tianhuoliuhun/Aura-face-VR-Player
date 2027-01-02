@@ -10,6 +10,7 @@ export const clearPanorama: () => void;
 export const setBeauty: (smooth: number, whiten: number, rosy: number, sharpen: number) => void;
 export const setLensOptions: (fisheyeFovDeg: number, mirrorH: boolean, splitScreen: boolean, ipdOffset: number, distortion: boolean) => void;
 export const renderFrame: () => void;
+export const setLock60Fps: (locked: boolean) => void;
 export const audioMirrorStart: (uri: string, startPosMs: number, volume: number) => boolean;
 export const audioMirrorStop: () => void;
 export const audioMirrorSetPaused: (paused: boolean) => void;

@@ -70,6 +70,7 @@ struct Index {
   @State lensDistortion: boolean = false;
   @State gyroInverted: boolean = false;
   @State glassLevel: number = 0; // 0=跟随系统, 1=超薄, 2=常规, 3=加厚, 4=关闭
+  @State lock60Fps: boolean = false; // 默认跑满刷新率，可选锁定 60fps
   @State aiSubEnabled: boolean = false;
   @State autoAsrEnabled: boolean = false;
   @State autoLangDetect: boolean = true;
@@ -230,6 +231,8 @@ struct Index {
           this.gyroInverted = p.getSync('gyroInverted', false) as boolean;
           const gl = Number(p.getSync('glassLevel', 0));
           if (gl >= 0 && gl <= 4) { this.glassLevel = Math.floor(gl); }
+          this.lock60Fps = p.getSync('lock60Fps', false) as boolean;
+          try { vrRender.setLock60Fps(this.lock60Fps); } catch {}
           this.syncBeauty();
           this.syncLensOptions();
           const accepted = p.getSync('privacyAccepted', false) as boolean;
@@ -3282,6 +3285,19 @@ struct Index {
                   .backgroundColor('rgba(255,110,110,0.10)')
                   .onClick(() => { this.clearLocalData(); })
               }.width('100%')
+              Button(this.lock60Fps ? '帧率限制：锁定 60fps ✓' : '帧率限制：跑满刷新率（默认）')
+                .width('100%')
+                .height(30)
+                .padding(0)
+                .fontSize(11)
+                .fontColor(this.lock60Fps ? ACCENT_ON_COLOR : '#DCE4EF')
+                .backgroundColor(this.lock60Fps ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                .onClick(() => {
+                  this.lock60Fps = !this.lock60Fps;
+                  this.savePref('lock60Fps', this.lock60Fps);
+                  try { vrRender.setLock60Fps(this.lock60Fps); } catch {}
+                  this.showToast(this.lock60Fps ? '已锁定 60fps（更省电）' : '已解除限制，跑满屏幕刷新率');
+                })
               Text($r('app.string.glass_level_label')).fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 ForEach([
