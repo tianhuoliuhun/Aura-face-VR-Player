@@ -981,12 +981,18 @@ struct Index {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const rm = ctx.resourceManager;
 
-      // 1:1 port of Android DemoMediaProvider.kt (4096x2048 high-res equirectangular)
+      // 1:1 port of Android DemoMediaProvider.kt (4096x2048 physical pixels)
+      // IMPORTANT: HarmonyOS OffscreenCanvas uses vp units, NOT px!
+      // Convert with vp2px(1) so a 3x screen allocates 4096x2048 px (32MB), not 12288x6144 px (302MB).
       const panoW = 4096;
       const panoH = 2048;
+      const dpr = Math.max(1, this.getUIContext().vp2px(1));
+      const canvasVpW = panoW / dpr;
+      const canvasVpH = panoH / dpr;
       const s = panoW / 2048.0; // 2.0 scale factor matching BASE_W
-      const offscreen = new OffscreenCanvas(panoW, panoH);
+      const offscreen = new OffscreenCanvas(canvasVpW, canvasVpH);
       const gc = offscreen.getContext('2d');
+      gc.scale(1 / dpr, 1 / dpr);
 
       // 1. Deep-space aurora night gradient
       const bgGrad = gc.createLinearGradient(0, 0, 0, panoH);
@@ -1185,16 +1191,20 @@ struct Index {
       drawCalibCard(panoW * 0.06, panoH * 0.52);
       drawCalibCard(panoW * 0.94, panoH * 0.52);
 
-      // Extract full 4096x2048 RGBA buffer and upload to GLES3 sphere texture
-      const finalPm = gc.getPixelMap(0, 0, panoW, panoH);
-      const panoBuf = new ArrayBuffer(panoW * panoH * 4);
+      // Extract actual physical pixel buffer (matches vp*dpr) and upload to GLES3 sphere texture
+      const finalPm = gc.getPixelMap(0, 0, canvasVpW, canvasVpH);
+      const info = await finalPm.getImageInfo();
+      const outW = info.size.width;
+      const outH = info.size.height;
+      const panoBuf = new ArrayBuffer(outW * outH * 4);
       await finalPm.readPixelsToBuffer(panoBuf);
       await finalPm.release();
-      vrRender.setPanoramaRgba(new Uint8Array(panoBuf), panoW, panoH);
+      vrRender.setPanoramaRgba(new Uint8Array(panoBuf), outW, outH);
       vrRender.setView(0, 0, this.fov);
-      this.showToast('已加载 4096×2048 美颜环绕画廊（拖动环视 / 双指缩放）');
+      this.showToast(`已加载 ${outW}×${outH} 美颜环绕画廊（拖动环视 / 双指缩放）`);
     } catch (e) {
-      this.showToast(`加载全景图失败：${JSON.stringify(e)}`);
+      const msg = e instanceof Error ? e.message : JSON.stringify(e);
+      this.showToast(`加载全景图失败：${msg}`);
     }
   }
 
