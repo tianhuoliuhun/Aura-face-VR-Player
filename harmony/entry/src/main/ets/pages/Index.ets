@@ -56,6 +56,7 @@ struct Index {
   @State stageH: number = 0;
   private projectionUserAdjusted: boolean = false;
   private autoDetectedForCurrent: boolean = false;
+  private autoOrientedForCurrent: boolean = false;
   @State volume: number = 0.85;
   @State projectionMode: ProjectionMode = '2D';
   @State stereoMode: StereoMode = 'MONO';
@@ -1157,6 +1158,7 @@ struct Index {
     this.videoAspect = 0;
     this.projectionUserAdjusted = false;
     this.autoDetectedForCurrent = false;
+    this.autoOrientedForCurrent = false;
     this.lastSavedPosSec = -1;
     this.resumeSeekDone = false;
     this.wakeChrome();
@@ -1190,6 +1192,7 @@ struct Index {
           if (player.width > 0 && player.height > 0) {
             this.videoAspect = player.width / player.height;
             this.applyAutoProjectionFromSize(player.width, player.height);
+            this.applyAutoOrientation(player.width, player.height);
           }
           player.setVolume(this.audioMirror ? 0 : this.volume);
           if (!this.resumeSeekDone) {
@@ -1241,6 +1244,7 @@ struct Index {
         if (width > 0 && height > 0) {
           this.videoAspect = width / height;
           this.applyAutoProjectionFromSize(width, height);
+          this.applyAutoOrientation(width, height);
         }
       });
       player.on('error', (err) => {
@@ -1306,6 +1310,32 @@ struct Index {
       }
     } catch {
       this.showToast('未选择视频文件');
+    }
+  }
+
+  private applyAutoOrientation(width: number, height: number): void {
+    if (this.autoOrientedForCurrent || width <= 0 || height <= 0) {
+      return;
+    }
+    this.autoOrientedForCurrent = true;
+    if (width <= height || this.isLandscape()) {
+      return;
+    }
+    if (deviceInfo.deviceType !== 'phone' && deviceInfo.deviceType !== 'tablet') {
+      return;
+    }
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      window.getLastWindow(ctx).then((win) => {
+        win.setPreferredOrientation(window.Orientation.LANDSCAPE).then(() => {
+          setTimeout(() => {
+            this.updateScreenRotation();
+            this.applyImmersiveSystemBars();
+          }, 150);
+        }).catch(() => {});
+      }).catch(() => {});
+    } catch {
+      // Ignore on unsupported devices
     }
   }
 
