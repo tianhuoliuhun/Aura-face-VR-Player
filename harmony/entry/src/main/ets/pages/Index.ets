@@ -29,6 +29,7 @@ import { window, display } from '@kit.ArkUI';
 import { preferences } from '@kit.ArkData';
 import { sensor } from '@kit.SensorServiceKit';
 import { resourceManager } from '@kit.LocalizationKit';
+import { KeyCode } from '@kit.InputKit';
 
 @Entry
 @Component
@@ -774,6 +775,7 @@ struct Index {
   private isPanning: boolean = false;
   private lastPanEndMs: number = 0;
   private pinchBaseFov: number = 90;
+  private savedVolumeBeforeMute: number = 0.85;
   @State playbackSpeed: number = 1.0;
   @State beautySmooth: number = 0.0;
   @State beautyWhiten: number = 0.0;
@@ -1271,6 +1273,327 @@ struct Index {
     this.wakeChrome();
   }
 
+  private seekBySeconds(deltaSec: number): void {
+    if (!this.avPlayer || !this.hasMedia) {
+      return;
+    }
+    const deltaMs = deltaSec * 1000;
+    const rawTarget = this.positionMs + deltaMs;
+    const maxPos = this.durationMs > 0 ? this.durationMs : Math.max(0, rawTarget);
+    const target = Math.max(0, Math.min(maxPos, rawTarget));
+    try {
+      this.avPlayer.seek(target);
+      this.positionMs = target;
+      this.showToast(deltaSec > 0 ? `快进 ${deltaSec}s` : `快退 ${Math.abs(deltaSec)}s`);
+    } catch {
+      // Ignore
+    }
+    this.wakeChrome();
+  }
+
+  private adjustVolume(delta: number): void {
+    const next = Math.max(0, Math.min(1, this.volume + delta));
+    this.volume = Math.round(next * 100) / 100;
+    if (this.volume > 0.01) {
+      this.savedVolumeBeforeMute = this.volume;
+    }
+    if (this.avPlayer && !this.audioMirror) {
+      try { this.avPlayer.setVolume(this.volume); } catch {}
+    }
+    this.showToast(`音量 ${Math.round(this.volume * 100)}%`);
+    this.wakeChrome();
+  }
+
+  private toggleMute(): void {
+    if (this.volume > 0.01) {
+      this.savedVolumeBeforeMute = this.volume;
+      this.volume = 0;
+    } else {
+      this.volume = this.savedVolumeBeforeMute > 0.01 ? this.savedVolumeBeforeMute : 0.85;
+    }
+    if (this.avPlayer && !this.audioMirror) {
+      try { this.avPlayer.setVolume(this.volume); } catch {}
+    }
+    this.showToast(this.volume <= 0.01 ? this.t('vol_mute', '静音') : `音量 ${Math.round(this.volume * 100)}%`);
+    this.wakeChrome();
+  }
+
+  private adjustFov(delta: number): void {
+    if (this.projectionMode === '2D') {
+      return;
+    }
+    this.fov = Math.max(45, Math.min(140, this.fov + delta));
+    try {
+      vrRender.setView(0, 0, this.fov);
+    } catch {
+      // Ignore
+    }
+  }
+
+  private stepSpeed(dir: number): void {
+    const steps: number[] = [0.75, 1.0, 1.25, 1.5, 2.0];
+    let idx = steps.indexOf(this.playbackSpeed);
+    if (idx < 0) { idx = 1; }
+    const next = steps[Math.max(0, Math.min(steps.length - 1, idx + dir))];
+    this.applyPlaybackSpeed(next);
+    this.showToast(`${this.t('playback_speed', '倍速')} ${next}x`);
+    this.wakeChrome();
+  }
+
+  private handleInputKeyEvent(event: KeyEvent): boolean {
+    if (event.type !== KeyType.Down) {
+      return false;
+    }
+    if (this.disclaimerOpen) {
+      return false;
+    }
+    const code = event.keyCode;
+    const isTypingOpenAi = this.drawerOpen && this.activeTab === 'subtitle' && this.translateEngine === 'openai';
+
+    // Always-available cancel / menu / gamepad back
+    if (code === KeyCode.KEYCODE_ESCAPE || code === KeyCode.KEYCODE_BUTTON_B) {
+      if (this.drawerOpen) {
+        this.drawerOpen = false;
+        this.wakeChrome();
+        return true;
+      }
+      if (this.isUiLocked) {
+        this.isUiLocked = false;
+        this.wakeChrome();
+        return true;
+      }
+      return false;
+    }
+
+    if (code === KeyCode.KEYCODE_BUTTON_START || code === KeyCode.KEYCODE_MENU) {
+      this.drawerOpen = !this.drawerOpen;
+      this.wakeChrome();
+      return true;
+    }
+
+    if (code === KeyCode.KEYCODE_BUTTON_SELECT) {
+      this.isUiLocked = !this.isUiLocked;
+      if (this.isUiLocked) {
+        this.drawerOpen = false;
+      }
+      this.wakeChrome();
+      return true;
+    }
+
+    // Media & Gamepad Play / Pause
+    if (code === KeyCode.KEYCODE_MEDIA_PLAY_PAUSE || code === KeyCode.KEYCODE_BUTTON_A
+      || code === KeyCode.KEYCODE_DPAD_CENTER) {
+      if (this.hasMedia) {
+        this.togglePlayPause();
+        return true;
+      }
+    }
+    if (code === KeyCode.KEYCODE_MEDIA_PLAY && this.hasMedia && !this.isPlaying) {
+      this.togglePlayPause();
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_MEDIA_PAUSE && this.hasMedia && this.isPlaying) {
+      this.togglePlayPause();
+      return true;
+    }
+
+    // Media / Gamepad bumpers / PageUp / PageDown -> Seek
+    if (code === KeyCode.KEYCODE_MEDIA_REWIND || code === KeyCode.KEYCODE_BUTTON_L1
+      || code === KeyCode.KEYCODE_PAGE_UP) {
+      this.seekBySeconds(-this.seekStepSec);
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_MEDIA_FAST_FORWARD || code === KeyCode.KEYCODE_BUTTON_R1
+      || code === KeyCode.KEYCODE_PAGE_DOWN) {
+      this.seekBySeconds(this.seekStepSec);
+      return true;
+    }
+
+    // Gamepad L2 / R2 -> Zoom FOV in VR or Speed step in 2D
+    if (code === KeyCode.KEYCODE_BUTTON_L2) {
+      if (this.projectionMode !== '2D') {
+        this.adjustFov(6);
+      } else {
+        this.stepSpeed(-1);
+      }
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_BUTTON_R2) {
+      if (this.projectionMode !== '2D') {
+        this.adjustFov(-6);
+      } else {
+        this.stepSpeed(1);
+      }
+      return true;
+    }
+
+    // Gamepad X / Y / Thumb buttons
+    if (code === KeyCode.KEYCODE_BUTTON_X || code === KeyCode.KEYCODE_BUTTON_THUMBL) {
+      if (this.projectionMode !== '2D') {
+        this.resetVrView();
+        return true;
+      }
+    }
+    if (code === KeyCode.KEYCODE_BUTTON_Y) {
+      this.toggleGyro();
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_BUTTON_THUMBR) {
+      this.aiSubEnabled = !this.aiSubEnabled;
+      this.wakeChrome();
+      return true;
+    }
+
+    // Volume hardware keys
+    if (code === KeyCode.KEYCODE_VOLUME_UP) {
+      this.adjustVolume(0.05);
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_VOLUME_DOWN) {
+      this.adjustVolume(-0.05);
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_VOLUME_MUTE) {
+      this.toggleMute();
+      return true;
+    }
+
+    // D-pad / Arrow keys: VR camera pan OR 2D seek/volume
+    if (code === KeyCode.KEYCODE_DPAD_LEFT) {
+      if (this.projectionMode !== '2D' && !this.drawerOpen) {
+        try { vrRender.pan(4.5, 0); } catch {}
+        return true;
+      }
+      if (!isTypingOpenAi && this.hasMedia) {
+        this.seekBySeconds(-10);
+        return true;
+      }
+    }
+    if (code === KeyCode.KEYCODE_DPAD_RIGHT) {
+      if (this.projectionMode !== '2D' && !this.drawerOpen) {
+        try { vrRender.pan(-4.5, 0); } catch {}
+        return true;
+      }
+      if (!isTypingOpenAi && this.hasMedia) {
+        this.seekBySeconds(10);
+        return true;
+      }
+    }
+    if (code === KeyCode.KEYCODE_DPAD_UP) {
+      if (this.projectionMode !== '2D' && !this.drawerOpen) {
+        try { vrRender.pan(0, 4.0); } catch {}
+        return true;
+      }
+      if (!isTypingOpenAi && this.hasMedia) {
+        this.adjustVolume(0.10);
+        return true;
+      }
+    }
+    if (code === KeyCode.KEYCODE_DPAD_DOWN) {
+      if (this.projectionMode !== '2D' && !this.drawerOpen) {
+        try { vrRender.pan(0, -4.0); } catch {}
+        return true;
+      }
+      if (!isTypingOpenAi && this.hasMedia) {
+        this.adjustVolume(-0.10);
+        return true;
+      }
+    }
+
+    if (isTypingOpenAi) {
+      return false;
+    }
+
+    // Keyboard shortcuts
+    if (code === KeyCode.KEYCODE_SPACE || code === KeyCode.KEYCODE_ENTER || code === KeyCode.KEYCODE_K) {
+      if (this.hasMedia) {
+        this.togglePlayPause();
+        return true;
+      }
+    }
+    if (code === KeyCode.KEYCODE_J) {
+      this.seekBySeconds(-this.seekStepSec);
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_L) {
+      this.seekBySeconds(this.seekStepSec);
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_A && this.projectionMode !== '2D') {
+      try { vrRender.pan(4.5, 0); } catch {}
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_D && this.projectionMode !== '2D') {
+      try { vrRender.pan(-4.5, 0); } catch {}
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_W && this.projectionMode !== '2D') {
+      try { vrRender.pan(0, 4.0); } catch {}
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_S && this.projectionMode !== '2D') {
+      try { vrRender.pan(0, -4.0); } catch {}
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_R && this.projectionMode !== '2D') {
+      this.resetVrView();
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_G) {
+      this.toggleGyro();
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_M) {
+      this.toggleMute();
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_C) {
+      this.aiSubEnabled = !this.aiSubEnabled;
+      this.wakeChrome();
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_B) {
+      this.floatingBallsEnabled = !this.floatingBallsEnabled;
+      this.savePref('floatingBallsEnabled', this.floatingBallsEnabled);
+      this.wakeChrome();
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_F || code === KeyCode.KEYCODE_F11) {
+      this.toggleOrientation();
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_TAB) {
+      this.drawerOpen = !this.drawerOpen;
+      this.wakeChrome();
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_PLUS || code === KeyCode.KEYCODE_EQUALS) {
+      if (this.projectionMode !== '2D') {
+        this.adjustFov(-5);
+      } else {
+        this.adjustVolume(0.05);
+      }
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_MINUS) {
+      if (this.projectionMode !== '2D') {
+        this.adjustFov(5);
+      } else {
+        this.adjustVolume(-0.05);
+      }
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_LEFT_BRACKET) {
+      this.stepSpeed(-1);
+      return true;
+    }
+    if (code === KeyCode.KEYCODE_RIGHT_BRACKET) {
+      this.stepSpeed(1);
+      return true;
+    }
+    return false;
+  }
+
   private calcDirectWidth(): Length {
     if (this.videoAspect <= 0 || this.stageW <= 0 || this.stageH <= 0) {
       return '100%';
@@ -1375,8 +1698,9 @@ struct Index {
                     const dy = event.offsetY - this.lastPanY;
                     this.lastPanX = event.offsetX;
                     this.lastPanY = event.offsetY;
+                    const sens = event.sourceTool === SourceTool.Pen ? 0.22 : 0.25;
                     try {
-                      vrRender.pan(dx * 0.25, dy * 0.25);
+                      vrRender.pan(dx * sens, dy * sens);
                     } catch {
                       // Ignore
                     }
@@ -1406,6 +1730,33 @@ struct Index {
                 })
             )
           )
+          .onHover((isHover: boolean) => {
+            if (isHover && this.hasMedia && !this.isUiLocked) {
+              this.wakeChrome();
+            }
+          })
+          .onMouse((event: MouseEvent) => {
+            if (event.action === MouseAction.Press) {
+              if (event.button === MouseButton.Right) {
+                this.drawerOpen = !this.drawerOpen;
+                this.wakeChrome();
+              } else if (event.button === MouseButton.Middle && this.projectionMode !== '2D') {
+                this.resetVrView();
+              }
+            }
+          })
+          .onAxisEvent((event: AxisEvent) => {
+            const v = event.getVerticalAxisValue();
+            if (Math.abs(v) < 0.01) {
+              return;
+            }
+            if (this.projectionMode !== '2D') {
+              this.adjustFov(v > 0 ? 4 : -4);
+            } else if (this.hasMedia) {
+              this.adjustVolume(v > 0 ? -0.05 : 0.05);
+            }
+            this.wakeChrome();
+          })
 
         // Home Empty State
         if (!this.hasMedia) {
@@ -2901,6 +3252,9 @@ struct Index {
       .width('100%')
       .height('100%')
       .backgroundColor(BG_DARK)
+      .focusable(true)
+      .defaultFocus(true)
+      .onKeyEvent((event: KeyEvent): boolean => this.handleInputKeyEvent(event))
       .onAreaChange((_oldArea: Area, newArea: Area) => {
         this.stageW = Number(newArea.width);
         this.stageH = Number(newArea.height);
