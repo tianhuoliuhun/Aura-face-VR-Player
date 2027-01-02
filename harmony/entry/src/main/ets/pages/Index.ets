@@ -213,8 +213,8 @@ struct Index {
           } catch {
             // Ignore corrupt prefs
           }
-          const ss = p.getSync('seekStepSec', 30) as number;
-          if (ss === 10 || ss === 15 || ss === 30 || ss === 60) { this.seekStepSec = ss; }
+          const ss = p.getSync('seekStepSec', 10) as number;
+          if (ss === 5 || ss === 10 || ss === 15 || ss === 30) { this.seekStepSec = ss; }
           this.autoAsrEnabled = p.getSync('autoAsrEnabled', false) as boolean;
           this.autoLangDetect = p.getSync('autoLangDetect', true) as boolean;
           this.beautySmooth = Number(p.getSync('beautySmooth', 0));
@@ -552,8 +552,10 @@ struct Index {
   }
 
   private cycleSeekStep(): void {
-    const steps: number[] = [10, 15, 30, 60];
-    const next = steps[(steps.indexOf(this.seekStepSec) + 1) % steps.length];
+    // Match Android SeekFloatingBall.kt: 5 -> 10 -> 15 -> 30 -> 5
+    const steps: number[] = [5, 10, 15, 30];
+    const idx = steps.indexOf(this.seekStepSec);
+    const next = idx < 0 ? steps[0] : steps[(idx + 1) % steps.length];
     this.seekStepSec = next;
     this.savePref('seekStepSec', next);
     this.showToast(`快进/快退步长：${next}s`);
@@ -2392,26 +2394,23 @@ struct Index {
               .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
-                .onClick(() => {
-                  if (this.avPlayer) {
-                    const delta = this.seekStepSec * 1000;
-                    const target = Math.min(this.durationMs > 0 ? this.durationMs : this.positionMs + delta, this.positionMs + delta);
-                    this.avPlayer.seek(target);
-                    this.showToast(`快进 ${this.seekStepSec}s`);
-                  }
-                  this.wakeChrome();
-                })
                 .gesture(
                   GestureGroup(GestureMode.Parallel,
-                    PanGesture({ distance: 4 })
+                    PanGesture({ distance: 6 })
                       .onActionStart(() => this.startBallDrag(5))
                       .onActionUpdate((e: GestureEvent) => this.updateBallDrag(5, e.offsetX, e.offsetY))
                       .onActionEnd(() => this.endBallDrag()),
-                    LongPressGesture()
-                      .onAction(() => {
-                        this.cycleSeekStep();
-                        this.wakeChrome();
-                      })
+                    GestureGroup(GestureMode.Exclusive,
+                      TapGesture({ count: 2 })
+                        .onAction(() => {
+                          this.cycleSeekStep();
+                          this.wakeChrome();
+                        }),
+                      TapGesture({ count: 1 })
+                        .onAction(() => {
+                          this.seekBySeconds(this.seekStepSec);
+                        })
+                    )
                   )
                 )
             }
@@ -2431,26 +2430,23 @@ struct Index {
               .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
-                .onClick(() => {
-                  if (this.avPlayer) {
-                    const delta = this.seekStepSec * 1000;
-                    const target = Math.max(0, this.positionMs - delta);
-                    this.avPlayer.seek(target);
-                    this.showToast(`快退 ${this.seekStepSec}s`);
-                  }
-                  this.wakeChrome();
-                })
                 .gesture(
                   GestureGroup(GestureMode.Parallel,
-                    PanGesture({ distance: 4 })
+                    PanGesture({ distance: 6 })
                       .onActionStart(() => this.startBallDrag(6))
                       .onActionUpdate((e: GestureEvent) => this.updateBallDrag(6, e.offsetX, e.offsetY))
                       .onActionEnd(() => this.endBallDrag()),
-                    LongPressGesture()
-                      .onAction(() => {
-                        this.cycleSeekStep();
-                        this.wakeChrome();
-                      })
+                    GestureGroup(GestureMode.Exclusive,
+                      TapGesture({ count: 2 })
+                        .onAction(() => {
+                          this.cycleSeekStep();
+                          this.wakeChrome();
+                        }),
+                      TapGesture({ count: 1 })
+                        .onAction(() => {
+                          this.seekBySeconds(-this.seekStepSec);
+                        })
+                    )
                   )
                 )
             }
