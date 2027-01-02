@@ -25,6 +25,7 @@ import { SubtitleTranslator, TranslateEngine } from '../services/SubtitleTransla
 import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
 import { SubtitleCue, findCueAt, findUpcomingCues, parseExternalSubtitle } from '../services/ExternalSubtitle';
 import { common } from '@kit.AbilityKit';
+import { window } from '@kit.ArkUI';
 import { preferences } from '@kit.ArkData';
 import { sensor } from '@kit.SensorServiceKit';
 
@@ -517,6 +518,20 @@ struct Index {
       // Ignore
     }
     this.showToast('视角已回正');
+  }
+
+  private async toggleOrientation(): Promise<void> {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const win = await window.getLastWindow(ctx);
+      const toLandscape = !this.isLandscape();
+      const target = toLandscape ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT;
+      await win.setPreferredOrientation(target);
+      this.showToast(toLandscape ? '已切换横屏' : '已切换竖屏');
+    } catch {
+      this.showToast('当前设备不支持屏幕旋转');
+    }
+    this.wakeChrome();
   }
 
   aboutToDisappear(): void {
@@ -2585,7 +2600,7 @@ struct Index {
 
             // Single 3-group Android PlayerControlBar row (Left: Gyro/Lock · Center: Play · Right: Reset/VR/CC/Settings)
             Row() {
-              // Left group (Gyroscope + Lock)
+              // Left group (Gyroscope + Orientation + Lock)
               Row({ space: 6 }) {
                 Button({ type: ButtonType.Circle }) {
                   SymbolGlyph($r('sys.symbol.compass'))
@@ -2600,6 +2615,17 @@ struct Index {
                     this.toggleGyro();
                     this.wakeChrome();
                   })
+
+                Button({ type: ButtonType.Circle }) {
+                  SymbolGlyph($r('sys.symbol.screen_rotation'))
+                    .fontSize(17)
+                    .fontColor(['#FFFFFF'])
+                }
+                  .width(36)
+                  .height(36)
+                  .padding(0)
+                  .backgroundColor('rgba(255,255,255,0.12)')
+                  .onClick(() => { this.toggleOrientation(); })
 
                 Button({ type: ButtonType.Circle }) {
                   SymbolGlyph(this.isUiLocked ? $r('sys.symbol.lock_fill') : $r('sys.symbol.lock_open_fill'))
