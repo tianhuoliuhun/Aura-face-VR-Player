@@ -89,6 +89,7 @@ struct Index {
   @State llmBusy: boolean = false;
   @State llmProgress: number = 0;
   @State llmStatus: string = '';
+  @State translateTargetLang: string = 'zh-CN';
   private llmAutoRequested: boolean = false;
   @State tinyAsrVersion: number = 0;
   @State asrPack: string = 'zh';
@@ -177,6 +178,11 @@ struct Index {
             this.subDisplayMode = dm as SubtitleDisplayMode;
           }
           this.hideSubPunctuation = p.getSync('hideSubPunctuation', true) as boolean;
+          const tl = p.getSync('translateTargetLang', 'zh-CN') as string;
+          if (tl === 'zh-CN' || tl === 'zh-TW' || tl === 'en' || tl === 'ja' || tl === 'ko') {
+            this.translateTargetLang = tl;
+            this.translator.targetLang = tl;
+          }
           const sc = p.getSync('subTextColor', '#FFFFFF') as string;
           if (sc.startsWith('#')) { this.subTextColor = sc; }
           const tc = p.getSync('subTransColor', ACCENT_COLOR) as string;
@@ -3178,6 +3184,26 @@ struct Index {
                   .fontColor(ACCENT_COLOR)
                   .alignSelf(ItemAlign.Start)
               }
+              Text($r('app.string.translate_target_lang')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 4 }) {
+                ForEach(['zh-CN', 'zh-TW', 'en', 'ja', 'ko'], (lang: string) => {
+                  Button(lang === 'zh-CN' ? '简中' : (lang === 'zh-TW' ? '繁中' : (lang === 'en' ? 'EN' : (lang === 'ja' ? '日本語' : '한국어'))))
+                    .layoutWeight(1)
+                    .height(26)
+                    .padding(0)
+                    .fontSize(10)
+                    .fontColor(this.translateTargetLang === lang ? ACCENT_ON_COLOR : '#DCE4EF')
+                    .backgroundColor(this.translateTargetLang === lang ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                    .onClick(() => {
+                      this.translateTargetLang = lang;
+                      this.translator.targetLang = lang;
+                      this.translator.clearCache();
+                      this.savePref('translateTargetLang', lang);
+                      this.currentTranslation = '';
+                      this.retryCurrentSubtitleTranslation();
+                    })
+                })
+              }.width('100%')
               Button(this.extModelsInstalled
                 ? this.t('ext_models_installed', '离线扩展模型包：已安装 ✓')
                 : (this.extModelsBusy

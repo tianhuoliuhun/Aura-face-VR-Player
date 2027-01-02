@@ -527,6 +527,10 @@
     {
       "name": "llm_ready_toast",
       "value": "로컬 번역 모델이 준비되었습니다"
+    },
+    {
+      "name": "translate_target_lang",
+      "value": "번역 대상 언어"
     }
   ]
 }
