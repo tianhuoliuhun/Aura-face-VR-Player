@@ -8,6 +8,19 @@ const TAG = 'AuraLensAbility';
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(0x0000, TAG, 'EntryAbility onCreate');
+    this.handleIncomingWant(want);
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    hilog.info(0x0000, TAG, 'EntryAbility onNewWant');
+    this.handleIncomingWant(want);
+  }
+
+  private handleIncomingWant(want: Want): void {
+    if (want && want.uri && want.uri.length > 0) {
+      hilog.info(0x0000, TAG, 'Incoming open-with uri=%{public}s', want.uri);
+      AppStorage.setOrCreate('pendingOpenUri', want.uri);
+    }
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {

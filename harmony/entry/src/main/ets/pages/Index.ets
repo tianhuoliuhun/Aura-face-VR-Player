@@ -105,6 +105,16 @@ struct Index {
   @State activeTab: InspectorTab = 'projection';
   @State toastText: string = '';
   @State recentItems: RecentMediaItem[] = [];
+  @StorageLink('pendingOpenUri') @Watch('onPendingOpenUri') pendingOpenUri: string = '';
+
+  private onPendingOpenUri(): void {
+    if (this.pendingOpenUri.length === 0) {
+      return;
+    }
+    const uri = this.pendingOpenUri;
+    this.pendingOpenUri = '';
+    this.openMediaUrl(uri);
+  }
 
   aboutToAppear(): void {
     this.updateClockText();
@@ -114,6 +124,11 @@ struct Index {
         this.watchSec++;
       }
     }, 1000);
+    if (this.pendingOpenUri.length > 0) {
+      setTimeout(() => {
+        this.onPendingOpenUri();
+      }, 250);
+    }
     try {
       this.tinyAsrVersion = tinyAsr.getVersion();
     } catch {

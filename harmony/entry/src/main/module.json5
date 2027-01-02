@@ -30,6 +30,21 @@
           {
             "entities": ["entity.system.home"],
             "actions": ["action.system.home"]
+          },
+          {
+            "actions": ["ohos.want.action.viewData"],
+            "uris": [
+              {
+                "scheme": "file",
+                "utd": "general.video",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "content",
+                "utd": "general.video",
+                "maxFileSupported": 1
+              }
+            ]
           }
         ]
       }
