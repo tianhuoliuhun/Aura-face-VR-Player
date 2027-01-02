@@ -65,3 +65,6 @@ jed2k/build/
 windows/build/
 windows/dist/
 windows/third_party/
+
+# Bundled HarmonyOS TinyASR model weights (local packaging only)
+harmony/entry/src/main/resources/rawfile/tinyasr/

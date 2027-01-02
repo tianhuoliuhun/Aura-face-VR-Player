@@ -152,6 +152,13 @@ struct Index {
       }
       if (ctx && ctx.filesDir) {
         this.modelMgr = new TinyAsrModelManager(ctx.filesDir);
+        if (this.resMgr) {
+          this.modelMgr.installBundledModels(this.resMgr).then((changed) => {
+            if (changed) {
+              this.readyPacksKey++;
+            }
+          }).catch(() => {});
+        }
       }
       if (ctx) {
         preferences.getPreferences(ctx, 'aura_lens_prefs').then((p) => {

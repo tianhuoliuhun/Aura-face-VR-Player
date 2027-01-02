@@ -1,5 +1,6 @@
 import { http } from '@kit.NetworkKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
+import { resourceManager } from '@kit.LocalizationKit';
 import tinyAsr from 'libtinyasr_napi.so';
 
 export interface AsrPackInfo {
@@ -20,10 +21,9 @@ export const ASR_PACKS: AsrPackInfo[] = [
   { id: 'vi', label: '越南', gzName: 'vi.tzf.gz', sizeLabel: '35M' }
 ];
 
-// Prioritize mainland-China-accessible hf-mirror first for AppGallery review reliability;
-// fall back to GitHub Releases when hf-mirror is unreachable.
-const PRIMARY_BASE = 'https://hf-mirror.com/dkaraush/tinyasr/resolve/main/';
-const MIRROR_BASE = 'https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/tinyasr-models-v1/';
+// Primary: project GitHub Release (verified 200 OK). Fallback: hf-mirror (currently returns 401 on upstream).
+const PRIMARY_BASE = 'https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/tinyasr-models-v1/';
+const MIRROR_BASE = 'https://hf-mirror.com/dkaraush/tinyasr/resolve/main/';
 
 export class TinyAsrModelManager {
   readonly modelsDir: string;
@@ -75,6 +75,44 @@ export class TinyAsrModelManager {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Extracts bundled rawfile/tinyasr/*.gz models (silero_vad, tinylid, zh, ja)
+   * into filesDir/tinyasr_models/ on first launch so offline ASR works out of the box.
+   */
+  async installBundledModels(rm: resourceManager.ResourceManager): Promise<boolean> {
+    let anyInstalled = false;
+    const entries: Array<[string, string, () => boolean]> = [
+      ['tinyasr/silero_vad.onnx.gz', 'silero_vad.onnx', () => this.isVadReady()],
+      ['tinyasr/tinylid.bin.gz', 'tinylid.bin', () => this.isLidReady()],
+      ['tinyasr/zh.tzf.gz', 'zh.tzf', () => this.isPackReady('zh')],
+      ['tinyasr/ja.tzf.gz', 'ja.tzf', () => this.isPackReady('ja')]
+    ];
+    for (let i = 0; i < entries.length; i++) {
+      const rawPath = entries[i][0];
+      const outName = entries[i][1];
+      const checkReady = entries[i][2];
+      if (checkReady()) {
+        continue;
+      }
+      const gzDst = `${this.modelsDir}/${outName}.gz`;
+      const finalDst = `${this.modelsDir}/${outName}`;
+      try {
+        const rawBytes = await rm.getRawFileContent(rawPath);
+        const f = fs.openSync(gzDst, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+        fs.writeSync(f.fd, rawBytes.buffer as ArrayBuffer);
+        fs.closeSync(f);
+        const ok = tinyAsr.gunzipFile(gzDst, finalDst);
+        try { fs.unlinkSync(gzDst); } catch {}
+        if (ok) {
+          anyInstalled = true;
+        }
+      } catch {
+        try { fs.unlinkSync(gzDst); } catch {}
+      }
+    }
+    return anyInstalled;
   }
 
   async downloadPack(pack: AsrPackInfo, onProgress: (pct: number, text: string) => void): Promise<boolean> {
