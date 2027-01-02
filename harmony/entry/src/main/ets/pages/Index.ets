@@ -2846,6 +2846,7 @@ struct Index {
                   Button(`${spd}x`)
                     .layoutWeight(1)
                     .height(28)
+                    .padding(0)
                     .fontSize(10)
                     .fontColor(this.playbackSpeed === spd ? '#081016' : '#DCE4EF')
                     .backgroundColor(this.playbackSpeed === spd ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
