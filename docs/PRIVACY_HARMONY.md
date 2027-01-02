@@ -15,7 +15,7 @@ Aura Lens 是一款本地与网络媒体播放工具（支持 2D / VR360 / VR180
 
 | 权限 | 用途 | 是否必需 |
 |---|---|---|
-| `ohos.permission.INTERNET` | 播放您主动输入的网络视频直链、按需下载开源语音模型包、以及在您开启在线翻译时请求翻译服务 | 仅在使用网络功能时 |
+| `ohos.permission.INTERNET` | 按需下载开源语音模型包，以及在您开启在线翻译时请求翻译服务 | 仅在使用在线字幕/翻译功能时 |
 | `ohos.permission.GYROSCOPE` | 在 VR360 / VR180 模式下提供可选的陀螺仪视角联动（可在「控制台 → 投影」随时关闭） | 否（可选） |
 
 - **本地文件访问**：选择本地视频与外挂字幕（`.srt / .vtt / .ass / .ssa`）均通过 HarmonyOS 系统安全选择器（`PhotoViewPicker` / `DocumentViewPicker`）完成，本应用**不申请**全局存储或相册读写权限。

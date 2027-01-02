@@ -101,7 +101,6 @@ struct Index {
   @State isUiLocked: boolean = false;
   @State drawerOpen: boolean = false;
   @State activeTab: InspectorTab = 'projection';
-  @State streamInput: string = '';
   @State toastText: string = '';
   @State recentItems: RecentMediaItem[] = [];
 
@@ -1209,7 +1208,7 @@ struct Index {
               .letterSpacing(4)
               .fontColor(ACCENT_COLOR)
 
-            Text('打开本地 VR 视频，或输入网络视频直链播放')
+            Text('本地沉浸式 VR / 2D 媒体播放器')
               .fontSize(13)
               .fontColor('#B4C0D0')
 
@@ -1688,12 +1687,24 @@ struct Index {
         // Right Glass Inspector Drawer
         if (this.drawerOpen) {
           Column({ space: 12 }) {
-            Row() {
+            Row({ space: 6 }) {
               Text('控制台')
                 .fontSize(15)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#E8EFF7')
               Blank()
+              Button(this.floatingBallsEnabled ? '悬浮球：开' : '悬浮球：关')
+                .height(28)
+                .padding({ left: 10, right: 10 })
+                .fontSize(10)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.floatingBallsEnabled ? ACCENT_ON_COLOR : '#DCE4EF')
+                .backgroundColor(this.floatingBallsEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.10)')
+                .onClick(() => {
+                  this.floatingBallsEnabled = !this.floatingBallsEnabled;
+                  this.savePref('floatingBallsEnabled', this.floatingBallsEnabled);
+                  this.showToast(this.floatingBallsEnabled ? '已显示悬浮球' : '已隐藏悬浮球');
+                })
               Button({ type: ButtonType.Circle }) {
                 SymbolGlyph($r('sys.symbol.xmark'))
                   .fontSize(15)
@@ -2306,22 +2317,7 @@ struct Index {
                 .onChange((v) => { this.beautySharpen = v / 100; this.savePref('beautySharpen', this.beautySharpen); this.syncBeauty(); })
               Text('注：当前仅在 VR / 3D 环绕画廊模式下生效。').fontSize(9).fontColor('#7D889B').alignSelf(ItemAlign.Start)
             } else {
-              Text('网络视频直链').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
-              TextInput({ text: this.streamInput, placeholder: '输入视频直链（.mp4 / .m3u8）…' })
-                .height(36)
-                .fontSize(12)
-                .fontColor('#E8EFF7')
-                .placeholderColor('#708098')
-                .backgroundColor('#151C28')
-                .borderRadius(8)
-                .onChange((v) => { this.streamInput = v; })
-              Button('直接播放')
-                .width('100%')
-                .height(34)
-                .fontSize(12)
-                .fontColor('#081016')
-                .backgroundColor(ACCENT_COLOR)
-                .onClick(() => this.openMediaUrl(this.streamInput))
+              Text('本地媒体与隐私').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
                 Button($r('app.string.open_local_video'))
                   .layoutWeight(1)
