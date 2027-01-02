@@ -531,6 +531,14 @@
     {
       "name": "translate_target_lang",
       "value": "翻訳先言語"
+    },
+    {
+      "name": "auto_translate_on",
+      "value": "自動翻訳：オン ✓"
+    },
+    {
+      "name": "auto_translate_off",
+      "value": "自動翻訳：オフ"
     }
   ]
 }

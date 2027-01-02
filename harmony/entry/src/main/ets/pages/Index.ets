@@ -90,6 +90,7 @@ struct Index {
   @State llmProgress: number = 0;
   @State llmStatus: string = '';
   @State translateTargetLang: string = 'zh-CN';
+  @State autoTranslateEnabled: boolean = false;
   private llmAutoRequested: boolean = false;
   @State tinyAsrVersion: number = 0;
   @State asrPack: string = 'zh';
@@ -179,6 +180,11 @@ struct Index {
             || tl === 'fr' || tl === 'de' || tl === 'es' || tl === 'ru') {
             this.translateTargetLang = tl;
             this.translator.targetLang = tl;
+          }
+          if (p.hasSync('autoTranslateEnabled')) {
+            this.autoTranslateEnabled = p.getSync('autoTranslateEnabled', false) as boolean;
+          } else {
+            this.autoTranslateEnabled = this.llmModelReady;
           }
           const sc = p.getSync('subTextColor', '#FFFFFF') as string;
           if (sc.startsWith('#')) { this.subTextColor = sc; }
@@ -387,6 +393,9 @@ struct Index {
       if (loaded) {
         this.llmProgress = 100;
         this.llmStatus = this.t('llm_loaded', '本地翻译模型：已就绪 ✓');
+        if (!this.prefs || !this.prefs.hasSync('autoTranslateEnabled')) {
+          this.autoTranslateEnabled = true;
+        }
         this.showToast(this.t('llm_ready_toast', '本地翻译模型已就绪'));
         this.retryCurrentSubtitleTranslation();
       } else {
@@ -412,7 +421,7 @@ struct Index {
 
   private retryCurrentSubtitleTranslation(): void {
     const sub = this.currentSubtitle;
-    if (sub.length === 0 || this.subDisplayMode === 'original') {
+    if (!this.autoTranslateEnabled || sub.length === 0 || this.subDisplayMode === 'original') {
       return;
     }
     const looksChinese = /[\u4e00-\u9fff]/.test(sub) && !/[\u3040-\u30ff\uac00-\ud7af]/.test(sub);
@@ -541,7 +550,7 @@ struct Index {
         this.currentSubtitle = sub;
         // Translate whenever text is non-Chinese (handles tinylid auto-detected English/Japanese/Korean even if asrPack is 'zh')
         const looksChinese = /[\u4e00-\u9fff]/.test(sub) && !/[\u3040-\u30ff\uac00-\ud7af]/.test(sub);
-        if (sub.length > 0 && (!looksChinese || this.asrPack !== 'zh')) {
+        if (this.autoTranslateEnabled && sub.length > 0 && (!looksChinese || this.asrPack !== 'zh' || this.translateTargetLang !== 'zh-CN')) {
           if (!this.llmLoaded && !this.llmBusy && !this.llmAutoRequested) {
             this.llmAutoRequested = true;
             this.prepareLocalLlm();
@@ -556,7 +565,7 @@ struct Index {
         }
       }
       // Always prefetch upcoming recognized ASR cues so translations appear instantaneously
-      if (this.llmLoaded && this.asrCueCount > 0 && this.subDisplayMode !== 'original') {
+      if (this.autoTranslateEnabled && this.llmLoaded && this.asrCueCount > 0 && this.subDisplayMode !== 'original') {
         const upcoming = tinyAsr.getUpcomingSubtitles(this.positionMs, 10);
         const toPrefetch: string[] = [];
         for (let i = 0; i < upcoming.length; i++) {
@@ -1040,7 +1049,7 @@ struct Index {
     const text = findCueAt(this.extCues, this.positionMs);
     if (text !== this.currentSubtitle) {
       this.currentSubtitle = text;
-      if (text.length > 0 && this.subDisplayMode !== 'original') {
+      if (this.autoTranslateEnabled && text.length > 0 && this.subDisplayMode !== 'original') {
         if (!this.llmLoaded && !this.llmBusy && !this.llmAutoRequested) {
           this.llmAutoRequested = true;
           this.prepareLocalLlm();
@@ -3149,10 +3158,34 @@ struct Index {
                 .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                 .onClick(() => { this.aiSubEnabled = !this.aiSubEnabled; })
               Text($r('app.string.translate_engine')).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
-              Text(this.t('llm_engine_name', '本地 Index-Translate 2B（B站开源 · 离线）'))
-                .fontSize(11)
-                .fontColor('#DCE4EF')
-                .alignSelf(ItemAlign.Start)
+              Row({ space: 6 }) {
+                Text(this.t('llm_engine_name', '本地 Index-Translate 2B（B站开源 · 离线）'))
+                  .fontSize(11)
+                  .fontColor('#DCE4EF')
+                  .layoutWeight(1)
+                Button(this.autoTranslateEnabled
+                  ? this.t('auto_translate_on', '自动翻译：开 ✓')
+                  : this.t('auto_translate_off', '自动翻译：关'))
+                  .height(26)
+                  .padding({ left: 10, right: 10 })
+                  .fontSize(10)
+                  .fontColor(this.autoTranslateEnabled ? ACCENT_ON_COLOR : '#DCE4EF')
+                  .backgroundColor(this.autoTranslateEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.autoTranslateEnabled = !this.autoTranslateEnabled;
+                    this.savePref('autoTranslateEnabled', this.autoTranslateEnabled);
+                    if (this.autoTranslateEnabled) {
+                      if (!this.llmLoaded && !this.llmBusy) {
+                        this.llmAutoRequested = true;
+                        this.prepareLocalLlm();
+                      } else {
+                        this.retryCurrentSubtitleTranslation();
+                      }
+                    } else {
+                      this.currentTranslation = '';
+                    }
+                  })
+              }.width('100%').alignItems(VerticalAlign.Center)
               Button(this.llmLoaded
                 ? this.t('llm_loaded', '本地翻译模型：已就绪 ✓')
                 : (this.llmBusy

@@ -531,6 +531,14 @@
     {
       "name": "translate_target_lang",
       "value": "Target Language"
+    },
+    {
+      "name": "auto_translate_on",
+      "value": "Auto-Translate: ON ✓"
+    },
+    {
+      "name": "auto_translate_off",
+      "value": "Auto-Translate: OFF"
     }
   ]
 }
