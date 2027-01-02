@@ -55,6 +55,8 @@ struct Index {
   @State swapEyes: boolean = false;
   @State fov: number = 90;
   @State aiSubEnabled: boolean = false;
+  @State autoAsrEnabled: boolean = false;
+  @State autoLangDetect: boolean = true;
   @State subFontSize: number = 18;
   @State subTextColor: string = '#FFFFFF';
   @State subTransColor: string = ACCENT_COLOR;
@@ -148,6 +150,8 @@ struct Index {
           this.floatingBallsEnabled = p.getSync('floatingBallsEnabled', true) as boolean;
           const ss = p.getSync('seekStepSec', 30) as number;
           if (ss === 10 || ss === 15 || ss === 30 || ss === 60) { this.seekStepSec = ss; }
+          this.autoAsrEnabled = p.getSync('autoAsrEnabled', false) as boolean;
+          this.autoLangDetect = p.getSync('autoLangDetect', true) as boolean;
           const accepted = p.getSync('privacyAccepted', false) as boolean;
           this.privacyAccepted = accepted;
           if (!accepted) {
@@ -251,7 +255,7 @@ struct Index {
     }
     try {
       const asrUri = this.openFile ? `fd://${this.openFile.fd}` : this.currentMediaUri;
-      tinyAsr.startAudioAsr(asrUri, this.modelMgr.modelsDir, this.asrPack, true);
+      tinyAsr.startAudioAsr(asrUri, this.modelMgr.modelsDir, this.asrPack, this.autoLangDetect);
       this.asrStatus = tinyAsr.getAsrStatus();
     } catch {
       this.asrStatus = '启动识别失败';
@@ -898,7 +902,8 @@ struct Index {
         this.openFile = f;
         player.url = `fd://${f.fd}`;
       }
-      if (this.aiSubEnabled) {
+      if (this.aiSubEnabled || this.autoAsrEnabled) {
+        this.aiSubEnabled = true;
         this.startAsrForCurrent();
       }
       this.showToast(`已打开：${title} (${this.projectionMode} · ${this.stereoMode})`);
@@ -1656,6 +1661,37 @@ struct Index {
                 .fontSize(10)
                 .fontColor('#8A99B0')
                 .alignSelf(ItemAlign.Start)
+              Row({ space: 6 }) {
+                Button(this.autoAsrEnabled ? '自动识别：开 ✓' : '自动识别：关')
+                  .layoutWeight(1)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(10)
+                  .fontColor(this.autoAsrEnabled ? ACCENT_ON_COLOR : '#DCE4EF')
+                  .backgroundColor(this.autoAsrEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.autoAsrEnabled = !this.autoAsrEnabled;
+                    this.savePref('autoAsrEnabled', this.autoAsrEnabled);
+                    if (this.autoAsrEnabled && this.hasMedia && this.currentMediaUri.length > 0) {
+                      this.aiSubEnabled = true;
+                      this.startAsrForCurrent();
+                    }
+                  })
+                Button(this.autoLangDetect ? '自动语种：开 ✓' : '自动语种：关')
+                  .layoutWeight(1)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(10)
+                  .fontColor(this.autoLangDetect ? ACCENT_ON_COLOR : '#DCE4EF')
+                  .backgroundColor(this.autoLangDetect ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.autoLangDetect = !this.autoLangDetect;
+                    this.savePref('autoLangDetect', this.autoLangDetect);
+                    this.showToast(this.autoLangDetect
+                      ? ((this.modelMgr && this.modelMgr.isLidReady()) ? '已开启自动识别语言 (tinylid 就绪)' : '已开启自动识别语言（下载任意语言包时自动拉取 tinylid）')
+                      : '已关闭自动识别语言，将直接使用当前选中语种');
+                  })
+              }.width('100%')
               Row({ space: 6 }) {
                 Button('开始识别')
                   .layoutWeight(1)
