@@ -26,11 +26,14 @@ export interface PlaybackPayload {
 export const DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+// Synced 1:1 with Android UiThemes[0] (Material 3 Violet)
 export const ACCENT_COLOR = '#D0BCFF';
-export const ACCENT_ON_COLOR = '#2A1E46';
-export const BG_DARK = '#080B10';
-export const GLASS_BG = 'rgba(34, 36, 44, 0.78)';
-export const GLASS_BORDER = 'rgba(255, 255, 255, 0.24)';
+export const ACCENT_ON_COLOR = '#381E72';
+export const BG_DARK = '#1C1B1F';
+export const GLASS_BG = 'rgba(43, 41, 48, 0.92)';
+export const GLASS_BORDER = 'rgba(255, 255, 255, 0.16)';
+export const TEXT_LIGHT = '#E6E1E5';
+export const TEXT_SOFT = '#9095A6';
 
 export function autoDetectVrFromName(nameOrUrl: string): DetectedVrFormat {
   const s = nameOrUrl.toLowerCase();

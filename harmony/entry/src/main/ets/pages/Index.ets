@@ -6,9 +6,12 @@ import vrRender from 'libvr_render.so';
 import tinyAsr from 'libtinyasr_napi.so';
 import {
   ACCENT_COLOR,
+  ACCENT_ON_COLOR,
   BG_DARK,
   GLASS_BG,
   GLASS_BORDER,
+  TEXT_LIGHT,
+  TEXT_SOFT,
   InspectorTab,
   ProjectionMode,
   RecentMediaItem,
@@ -1075,7 +1078,7 @@ struct Index {
           .padding({ left: 16, right: 16, top: this.isLandscape() ? 14 : 42, bottom: this.isLandscape() ? 14 : 26 })
           .linearGradient({
             direction: GradientDirection.Bottom,
-            colors: [['rgba(20, 20, 26, 0.85)', 0.0], ['rgba(20, 20, 26, 0.35)', 0.7], ['rgba(20, 20, 26, 0.0)', 1.0]]
+            colors: [['rgba(28, 27, 31, 0.88)', 0.0], ['rgba(28, 27, 31, 0.62)', 0.55], ['rgba(28, 27, 31, 0.0)', 1.0]]
           })
           .position({ x: 0, y: 0 })
         }
@@ -1087,8 +1090,8 @@ struct Index {
               .fontSize(20)
               .fontColor([this.isUiLocked ? '#FF6B6B' : ACCENT_COLOR])
           }
-            .width(46)
-            .height(46)
+            .width(54)
+            .height(54)
             .padding(0)
             .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
             .shadow(ShadowStyle.OUTER_FLOATING_SM)
@@ -1755,13 +1758,61 @@ struct Index {
               }.width('100%')
             }
 
-            // Single 3-group Android control bar row
+            // Single 3-group Android PlayerControlBar row (Left: Gyro/Lock · Center: Play · Right: Reset/VR/CC/Settings)
             Row() {
-              // Left group
+              // Left group (Gyroscope + Lock)
+              Row({ space: 6 }) {
+                Button({ type: ButtonType.Circle }) {
+                  SymbolGlyph($r('sys.symbol.compass'))
+                    .fontSize(17)
+                    .fontColor([this.gyroEnabled ? ACCENT_ON_COLOR : '#FFFFFF'])
+                }
+                  .width(36)
+                  .height(36)
+                  .padding(0)
+                  .backgroundColor(this.gyroEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
+                  .onClick(() => {
+                    this.toggleGyro();
+                    this.wakeChrome();
+                  })
+
+                Button({ type: ButtonType.Circle }) {
+                  SymbolGlyph(this.isUiLocked ? $r('sys.symbol.lock_fill') : $r('sys.symbol.lock_open_fill'))
+                    .fontSize(16)
+                    .fontColor([this.isUiLocked ? ACCENT_ON_COLOR : '#FFFFFF'])
+                }
+                  .width(36)
+                  .height(36)
+                  .padding(0)
+                  .backgroundColor(this.isUiLocked ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
+                  .onClick(() => {
+                    this.isUiLocked = true;
+                    this.drawerOpen = false;
+                    this.showToast('已锁定控制界面');
+                  })
+              }
+
+              Blank()
+
+              // Center lavender primary circular play/pause button (54dp Android match)
+              Button({ type: ButtonType.Circle }) {
+                SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
+                  .fontSize(24)
+                  .fontColor([ACCENT_ON_COLOR])
+              }
+                .width(54)
+                .height(54)
+                .padding(0)
+                .backgroundColor(ACCENT_COLOR)
+                .onClick(() => this.togglePlayPause())
+
+              Blank()
+
+              // Right group (Reset View + VR/2D + CC + Settings)
               Row({ space: 6 }) {
                 Button({ type: ButtonType.Circle }) {
                   SymbolGlyph($r('sys.symbol.arrow_counterclockwise'))
-                    .fontSize(17)
+                    .fontSize(16)
                     .fontColor(['#FFFFFF'])
                 }
                   .width(36)
@@ -1775,47 +1826,13 @@ struct Index {
                     this.wakeChrome();
                   })
 
-                Button({ type: ButtonType.Circle }) {
-                  SymbolGlyph($r('sys.symbol.lock_fill'))
-                    .fontSize(16)
-                    .fontColor(['#FFFFFF'])
-                }
-                  .width(36)
-                  .height(36)
-                  .padding(0)
-                  .backgroundColor('rgba(255,255,255,0.12)')
-                  .onClick(() => {
-                    this.isUiLocked = true;
-                    this.drawerOpen = false;
-                    this.showToast('已锁定控制界面');
-                  })
-              }
-
-              Blank()
-
-              // Center lavender primary circular play/pause button
-              Button({ type: ButtonType.Circle }) {
-                SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
-                  .fontSize(22)
-                  .fontColor(['#2A1E46'])
-              }
-                .width(50)
-                .height(50)
-                .padding(0)
-                .backgroundColor(ACCENT_COLOR)
-                .onClick(() => this.togglePlayPause())
-
-              Blank()
-
-              // Right group
-              Row({ space: 6 }) {
                 Button(this.projectionMode === '2D' ? '2D' : 'VR', { type: ButtonType.Circle })
                   .width(36)
                   .height(36)
                   .padding(0)
                   .fontSize(10)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(this.projectionMode !== '2D' ? '#2A1E46' : '#FFFFFF')
+                  .fontColor(this.projectionMode !== '2D' ? ACCENT_ON_COLOR : '#FFFFFF')
                   .backgroundColor(this.projectionMode !== '2D' ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
                   .onClick(() => {
                     this.activeTab = 'projection';
@@ -1828,7 +1845,7 @@ struct Index {
                   .padding(0)
                   .fontSize(10)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(this.aiSubEnabled ? '#2A1E46' : '#FFFFFF')
+                  .fontColor(this.aiSubEnabled ? ACCENT_ON_COLOR : '#FFFFFF')
                   .backgroundColor(this.aiSubEnabled ? ACCENT_COLOR : 'rgba(255,255,255,0.12)')
                   .onClick(() => {
                     this.activeTab = 'subtitle';
@@ -1838,7 +1855,7 @@ struct Index {
                 Button({ type: ButtonType.Circle }) {
                   SymbolGlyph($r('sys.symbol.gearshape'))
                     .fontSize(17)
-                    .fontColor([this.drawerOpen ? '#2A1E46' : '#FFFFFF'])
+                    .fontColor([this.drawerOpen ? ACCENT_ON_COLOR : '#FFFFFF'])
                 }
                   .width(36)
                   .height(36)
