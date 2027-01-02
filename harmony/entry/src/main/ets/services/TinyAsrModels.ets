@@ -20,8 +20,10 @@ export const ASR_PACKS: AsrPackInfo[] = [
   { id: 'vi', label: '越南', gzName: 'vi.tzf.gz', sizeLabel: '35M' }
 ];
 
-const PRIMARY_BASE = 'https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/tinyasr-models-v1/';
-const MIRROR_BASE = 'https://hf-mirror.com/dkaraush/tinyasr/resolve/main/';
+// Prioritize mainland-China-accessible hf-mirror first for AppGallery review reliability;
+// fall back to GitHub Releases when hf-mirror is unreachable.
+const PRIMARY_BASE = 'https://hf-mirror.com/dkaraush/tinyasr/resolve/main/';
+const MIRROR_BASE = 'https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/tinyasr-models-v1/';
 
 export class TinyAsrModelManager {
   readonly modelsDir: string;
