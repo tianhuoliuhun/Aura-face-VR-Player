@@ -29,7 +29,7 @@
 | `versionName` | `0.1.0` | 正式上架建议升至 `1.0.0` |
 | `versionCode` | `1000000` | 每次提审需递增 |
 | `deviceTypes` | `phone`, `tablet`, `2in1` | 若首版仅上架手机，可先保留 `phone` |
-| `app_icon.png` | `256×256` PNG | **AGC 推荐至少 `512×512`（或 `1024×1024`）**，提审前建议替换高清源图 |
+| `app_icon.png` | `1024×1024` PNG | 已从安卓原图 `img_vr_beauty_icon_1784255617741.jpg` 升级为 `1024×1024` 高清 PNG |
 
 ---
 
@@ -42,9 +42,8 @@
    - 必须提供可公网访问的 HTTPS 隐私政策页面链接，并与应用内弹窗表述一致。
 3. **App 备案（中国大陆区必做）**：
    - 在工信部完成 HarmonyOS App 备案后，AGC 审核才可通过。
-4. **高清图标与商店截图**：
-   - 替换 `harmony/AppScope/resources/base/media/app_icon.png` 和 `harmony/entry/src/main/resources/base/media/app_icon.png` 为 `512×512` 或 `1024×1024` PNG；
-   - 准备真机截图（建议竖屏 + 横屏各数张），不要包含第三方版权视频画面。
+4. **商店截图**：
+   - 准备真机截图（建议竖屏 + 横屏各数张），不要包含第三方版权视频画面（`app_icon.png` 已升级为 `1024×1024` PNG）。
 5. **合规说明建议**：
    - 商店描述中突出「本地/网络 VR 播放器」「离线 AI 字幕」「隐私安全」，避免出现敏感嗅探/破解等字眼。
    - 若内置开源组件 `TinyASR`（GPL-3.0-or-later），需确保合规披露并提供对应源码说明。
