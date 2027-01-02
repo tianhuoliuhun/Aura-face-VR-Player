@@ -335,11 +335,31 @@ struct Index {
     }
   }
 
+  private hasActiveBeauty(): boolean {
+    return (this.beautySmooth + this.beautyWhiten + this.beautyRosy + this.beautySharpen) > 0.01;
+  }
+
+  private shouldUseVrSurface(): boolean {
+    return !this.hasMedia || this.projectionMode !== '2D' || this.hasActiveBeauty();
+  }
+
   private syncBeauty(): void {
     try {
       vrRender.setBeauty(this.beautySmooth, this.beautyWhiten, this.beautyRosy, this.beautySharpen);
     } catch {
       // Ignore in previewer
+    }
+    // Automatically route 2D video through GPU shader when beauty is active,
+    // and back to hardware direct XComponent when beauty is off.
+    if (this.avPlayer && this.hasMedia && this.projectionMode === '2D') {
+      const sid = this.getActiveVideoSurfaceId();
+      if (sid.length > 0) {
+        try {
+          this.avPlayer.surfaceId = sid;
+        } catch {
+          // Ignore
+        }
+      }
     }
   }
 
@@ -631,7 +651,7 @@ struct Index {
   }
 
   private getActiveVideoSurfaceId(): string {
-    if (this.projectionMode === '2D') {
+    if (!this.shouldUseVrSurface()) {
       return this.directSurfaceId;
     }
     try {
@@ -1102,7 +1122,7 @@ struct Index {
         })
           .width('100%')
           .height('100%')
-          .opacity((!this.hasMedia || this.projectionMode !== '2D') ? 1 : 0)
+          .opacity(this.shouldUseVrSurface() ? 1 : 0)
           .onLoad(() => {
             this.surfaceId = this.xComponentController.getXComponentSurfaceId();
             this.syncVrParams();
@@ -1110,7 +1130,8 @@ struct Index {
 
         // Solid black cinema backdrop & native 2D direct XComponent Surface
         // Conditionally mounted because HarmonyOS XComponent hardware overlay ignores ArkUI opacity(0).
-        if (this.hasMedia && this.projectionMode === '2D') {
+        // When beauty is active in 2D mode, routes through vrSurface GPU shader automatically.
+        if (this.hasMedia && this.projectionMode === '2D' && !this.hasActiveBeauty()) {
           Column()
             .width('100%')
             .height('100%')
@@ -1127,7 +1148,7 @@ struct Index {
             .hitTestBehavior(HitTestMode.None)
             .onLoad(() => {
               this.directSurfaceId = this.directXComponentController.getXComponentSurfaceId();
-              if (this.avPlayer && this.hasMedia && this.projectionMode === '2D' && this.directSurfaceId.length > 0) {
+              if (this.avPlayer && this.hasMedia && !this.shouldUseVrSurface() && this.directSurfaceId.length > 0) {
                 try {
                   this.avPlayer.surfaceId = this.directSurfaceId;
                 } catch {
@@ -2315,7 +2336,7 @@ struct Index {
               Slider({ value: this.beautySharpen * 100, min: 0, max: 100 })
                 .width('100%').selectedColor(ACCENT_COLOR).trackColor('rgba(255,255,255,0.18)')
                 .onChange((v) => { this.beautySharpen = v / 100; this.savePref('beautySharpen', this.beautySharpen); this.syncBeauty(); })
-              Text('注：当前仅在 VR / 3D 环绕画廊模式下生效。').fontSize(9).fontColor('#7D889B').alignSelf(ItemAlign.Start)
+              Text('实时作用于 2D 视频（自动切换 GPU 着色器）、VR 视频与 3D 环绕画廊。').fontSize(9).fontColor('#7D889B').alignSelf(ItemAlign.Start)
             } else {
               Text('本地媒体与隐私').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
