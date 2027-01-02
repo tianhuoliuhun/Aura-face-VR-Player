@@ -18,6 +18,7 @@ import {
   StereoMode,
   SubtitleDisplayMode,
   autoDetectVrFromName,
+  detectProjectionFromSize,
   extractTitleFromUrl,
   formatTimeMs
 } from '../model/PlayerModels';
@@ -53,6 +54,8 @@ struct Index {
   @State videoAspect: number = 0;
   @State stageW: number = 0;
   @State stageH: number = 0;
+  private projectionUserAdjusted: boolean = false;
+  private autoDetectedForCurrent: boolean = false;
   @State volume: number = 0.85;
   @State projectionMode: ProjectionMode = '2D';
   @State stereoMode: StereoMode = 'MONO';
@@ -1130,6 +1133,8 @@ struct Index {
     this.positionMs = 0;
     this.durationMs = 0;
     this.videoAspect = 0;
+    this.projectionUserAdjusted = false;
+    this.autoDetectedForCurrent = false;
     this.lastSavedPosSec = -1;
     this.resumeSeekDone = false;
     this.wakeChrome();
@@ -1162,6 +1167,7 @@ struct Index {
           this.durationMs = player.duration > 0 ? player.duration : 0;
           if (player.width > 0 && player.height > 0) {
             this.videoAspect = player.width / player.height;
+            this.applyAutoProjectionFromSize(player.width, player.height);
           }
           player.setVolume(this.audioMirror ? 0 : this.volume);
           if (!this.resumeSeekDone) {
@@ -1212,6 +1218,7 @@ struct Index {
       player.on('videoSizeChange', (width: number, height: number) => {
         if (width > 0 && height > 0) {
           this.videoAspect = width / height;
+          this.applyAutoProjectionFromSize(width, height);
         }
       });
       player.on('error', (err) => {
@@ -1277,6 +1284,28 @@ struct Index {
       }
     } catch {
       this.showToast('未选择视频文件');
+    }
+  }
+
+  private applyAutoProjectionFromSize(width: number, height: number): void {
+    if (this.projectionUserAdjusted || this.autoDetectedForCurrent || width <= 0 || height <= 0) {
+      return;
+    }
+    const suggestion = detectProjectionFromSize(width, height, this.sourceTitle);
+    if (!suggestion) {
+      return;
+    }
+    this.autoDetectedForCurrent = true;
+    const changed = suggestion.projection !== this.projectionMode || suggestion.stereo !== this.stereoMode;
+    if (changed) {
+      this.projectionMode = suggestion.projection;
+      this.stereoMode = suggestion.stereo;
+      if (suggestion.fisheyeFovDeg !== undefined) {
+        this.fisheyeFovDeg = suggestion.fisheyeFovDeg;
+      }
+      this.syncVrParams();
+      this.syncLensOptions();
+      this.showToast(`智能识别：${suggestion.reason || suggestion.projection} (${this.stereoLabel(this.stereoMode)})`);
     }
   }
 
@@ -2338,6 +2367,7 @@ struct Index {
                     .fontColor(this.projectionMode === m ? '#081016' : '#DCE4EF')
                     .backgroundColor(this.projectionMode === m ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                     .onClick(() => {
+                      this.projectionUserAdjusted = true;
                       this.projectionMode = m as ProjectionMode;
                       this.syncVrParams();
                     })
@@ -2388,6 +2418,7 @@ struct Index {
                     .fontColor(this.stereoMode === s ? '#081016' : '#DCE4EF')
                     .backgroundColor(this.stereoMode === s ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
                     .onClick(() => {
+                      this.projectionUserAdjusted = true;
                       this.stereoMode = s as StereoMode;
                       this.syncVrParams();
                     })

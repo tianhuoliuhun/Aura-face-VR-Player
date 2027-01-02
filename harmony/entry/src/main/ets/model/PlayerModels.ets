@@ -7,6 +7,46 @@ export interface DetectedVrFormat {
   projection: ProjectionMode;
   stereo: StereoMode;
   fisheyeFovDeg?: number;
+  reason?: string;
+}
+
+// Ported from Android ProjectionAutoDetector.kt (single source of truth)
+export const EQUIRECT_ASPECT_MIN = 1.95;
+export const EQUIRECT_ASPECT_MAX = 2.05;
+export const SBS_360_ASPECT_MIN = 3.90;
+export const SBS_360_ASPECT_MAX = 4.10;
+export const TAB_PANO_ASPECT_MIN = 0.95;
+export const TAB_PANO_ASPECT_MAX = 1.05;
+export const SBS_PLANAR_ASPECT_MIN = 3.20;
+export const SBS_PLANAR_ASPECT_MAX = 3.70;
+export const TAB_PANO_MIN_SIDE = 1024;
+
+export function detectProjectionFromSize(width: number, height: number, mediaName?: string): DetectedVrFormat | undefined {
+  if (width <= 0 || height <= 0) {
+    return undefined;
+  }
+  const byName = mediaName ? autoDetectVrFromName(mediaName) : undefined;
+  // Explicit projection tags in filename (VR180 / VR360 / EAC / Fisheye) always win
+  if (byName && byName.projection !== '2D') {
+    return byName;
+  }
+  const aspect = width / height;
+  if (aspect >= SBS_360_ASPECT_MIN && aspect <= SBS_360_ASPECT_MAX) {
+    return { projection: 'VR360', stereo: 'SBS', reason: '4:1 SBS 360°' };
+  }
+  if (aspect >= TAB_PANO_ASPECT_MIN && aspect <= TAB_PANO_ASPECT_MAX && Math.min(width, height) >= TAB_PANO_MIN_SIDE) {
+    return { projection: 'VR360', stereo: 'TAB', reason: '1:1 TAB 360°' };
+  }
+  if (aspect >= EQUIRECT_ASPECT_MIN && aspect <= EQUIRECT_ASPECT_MAX) {
+    return { projection: 'VR360', stereo: byName && byName.stereo !== 'MONO' ? byName.stereo : 'MONO', reason: '2:1 360°' };
+  }
+  if ((aspect >= SBS_PLANAR_ASPECT_MIN && aspect <= SBS_PLANAR_ASPECT_MAX) || (byName && byName.stereo === 'SBS')) {
+    return { projection: '2D', stereo: 'SBS', reason: 'Full-SBS 3D' };
+  }
+  if (byName && byName.stereo === 'TAB') {
+    return { projection: '2D', stereo: 'TAB', reason: 'TAB 3D' };
+  }
+  return { projection: '2D', stereo: 'MONO', reason: '2D' };
 }
 
 export interface RecentMediaItem {
@@ -83,9 +123,9 @@ export function autoDetectVrFromName(nameOrUrl: string): DetectedVrFormat {
     projection = 'VR360';
   } else if (/\beac\b|cubemap|cube[-_ ]?map|キューブ/.test(s)) {
     projection = 'EAC';
-  } else if (stereo !== 'MONO') {
-    projection = 'VR180';
   }
+  // Note: SBS/TAB alone (without VR180/360 keyword) maps to planar 2D + SBS/TAB,
+  // matching Android ProjectionAutoDetector.kt (avoids forcing flat 3D movies into VR180).
   const result: DetectedVrFormat = { projection, stereo, fisheyeFovDeg };
   return result;
 }

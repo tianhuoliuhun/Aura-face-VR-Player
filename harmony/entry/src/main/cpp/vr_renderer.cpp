@@ -116,22 +116,44 @@ vec2 dirToEquirect(vec3 d) {
     return vec2(lon / (2.0 * PI) + 0.5, lat / PI + 0.5);
 }
 
+// Ported from Android GeometryHelper.kt (JVET / YouTube 3x2 Equi-Angular Cubemap):
+//   face 0 (+X): u=-z/nx, v=-y/nx   face 1 (-X): u= z/nx, v=-y/nx
+//   face 2 (+Y): u= x/ny, v= z/ny   face 3 (-Y): u= x/ny, v=-z/ny
+//   face 4 (+Z): u= x/nz, v=-y/nz   face 5 (-Z): u=-x/nz, v=-y/nz
+// Atlas layout: col = face % 3, row = face / 3.
 vec2 dirToEac(vec3 d) {
     vec3 a = abs(d);
-    float u = 0.0, v = 0.0, col = 0.0, row = 0.0;
-    if (a.z >= a.x && a.z >= a.y) {
-        if (d.z < 0.0) { u = d.x / a.z; v = d.y / a.z; col = 1.0; row = 1.0; }
-        else           { u = -d.x / a.z; v = d.y / a.z; col = 2.0; row = 0.0; }
-    } else if (a.x >= a.y) {
-        if (d.x < 0.0) { u = -d.z / a.x; v = d.y / a.x; col = 0.0; row = 1.0; }
-        else           { u = d.z / a.x; v = d.y / a.x; col = 2.0; row = 1.0; }
+    float face = 0.0;
+    float tu = 0.0;
+    float tv = 0.0;
+    if (a.x >= a.y && a.x >= a.z) {
+        float inv = 1.0 / d.x;
+        tu = -d.z * inv;
+        tv = -d.y * inv;
+        face = (d.x >= 0.0) ? 0.0 : 1.0;
+        if (face == 1.0) { tu = -tu; }
+    } else if (a.y >= a.x && a.y >= a.z) {
+        float inv = 1.0 / d.y;
+        tu = d.x * inv;
+        tv = d.z * inv;
+        face = (d.y >= 0.0) ? 2.0 : 3.0;
+        if (face == 3.0) { tv = -tv; }
     } else {
-        if (d.y > 0.0) { u = d.x / a.y; v = -d.z / a.y; col = 1.0; row = 0.0; }
-        else           { u = d.x / a.y; v = d.z / a.y; col = 0.0; row = 0.0; }
+        float inv = 1.0 / d.z;
+        tu = d.x * inv;
+        tv = -d.y * inv;
+        face = (d.z >= 0.0) ? 4.0 : 5.0;
+        if (face == 5.0) { tu = -tu; }
     }
-    u = atan(u) * (4.0 / PI) * 0.5 + 0.5;
-    v = atan(v) * (4.0 / PI) * 0.5 + 0.5;
-    return vec2((col + u) / 3.0, (row + v) / 2.0);
+    tu = clamp(tu, -1.0, 1.0);
+    tv = clamp(tv, -1.0, 1.0);
+    float k = PI * 0.25;
+    float s = (atan(tu) / k + 1.0) * 0.5;
+    float t = (atan(tv) / k + 1.0) * 0.5;
+    float col = mod(face, 3.0);
+    float row = floor(face / 3.0);
+    // sampleSrc flips V via (1.0 - uv.y), so invert row/t to align with top-down atlas
+    return vec2((col + s) / 3.0, 1.0 - (row + t) / 2.0);
 }
 
 void main() {
@@ -149,9 +171,11 @@ void main() {
         viewUv.x += (eyeIndex == 0.0 ? uIpdOffset : -uIpdOffset);
         effAspect = uAspect * 0.5;
         if (uDistortion == 1) {
+            // Brown-Conrady Cardboard v2 coefficients matching Android VRGLShaders.kt (curv=0.35)
             vec2 p = viewUv * 2.0 - 1.0;
             float r2 = dot(p, p);
-            p *= (1.0 + 0.22 * r2 + 0.10 * r2 * r2);
+            float scaleFactor = clamp(1.0 + 0.34 * r2 + 0.18 * r2 * r2, 1.0, 3.5);
+            p *= scaleFactor;
             viewUv = p * 0.5 + 0.5;
             if (viewUv.x < 0.0 || viewUv.x > 1.0 || viewUv.y < 0.0 || viewUv.y > 1.0) {
                 gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
@@ -162,14 +186,7 @@ void main() {
 
     vec2 uv;
     if (uProjMode == 0) {
-        uv = viewUv;
-        if (uStereoMode == 1) {
-            float ox = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.0 : 0.5;
-            uv = vec2(ox + clamp(uv.x, 0.001, 0.999) * 0.5, clamp(uv.y, 0.001, 0.999));
-        } else if (uStereoMode == 2) {
-            float oy = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.5 : 0.0;
-            uv = vec2(clamp(uv.x, 0.001, 0.999), oy + clamp(uv.y, 0.001, 0.999) * 0.5);
-        }
+        uv = clamp(viewUv, 0.001, 0.999);
     } else {
         vec2 ndc = viewUv * 2.0 - 1.0;
         float tanHalf = tan(radians(uFovDeg) * 0.5);
@@ -198,18 +215,21 @@ void main() {
             float phi = atan(d.y, d.x);
             uv = vec2(0.5 + r * cos(phi), 0.5 + r * sin(phi));
         }
-        if (uStereoMode == 1) {
-            float ox = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.0 : 0.5;
-            uv = vec2(ox + clamp(uv.x, 0.001, 0.999) * 0.5, clamp(uv.y, 0.001, 0.999));
-        } else if (uStereoMode == 2) {
-            float oy = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.5 : 0.0;
-            uv = vec2(clamp(uv.x, 0.001, 0.999), oy + clamp(uv.y, 0.001, 0.999) * 0.5);
-        } else {
-            uv = clamp(uv, 0.001, 0.999);
-        }
+        uv = clamp(uv, 0.001, 0.999);
     }
+
+    // Mirror horizontally WITHIN the active eye segment (matches Android VRGLShaders.kt)
+    // so mirroring never swaps Left/Right SBS eyes.
     if (uMirrorH == 1) {
         uv.x = 1.0 - uv.x;
+    }
+
+    if (uStereoMode == 1) { // SBS
+        float ox = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.0 : 0.5;
+        uv = vec2(ox + uv.x * 0.5, uv.y);
+    } else if (uStereoMode == 2) { // TAB (top = left eye in standard VR convention)
+        float oy = ((uSplitScreen == 1 ? int(eyeIndex) : 0) == uSwapEyes) ? 0.5 : 0.0;
+        uv = vec2(uv.x, oy + uv.y * 0.5);
     }
 
     if (uHasFrame == 1 || uHasPano == 1) {
