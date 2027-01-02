@@ -986,129 +986,223 @@ struct Index {
     this.isPlaying = false;
     this.syncVrParams();
     this.wakeChrome();
+    this.showToast('正在生成 4096×2048 超清美颜环绕画廊…');
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const rm = ctx.resourceManager;
-      // Match Android DemoMediaProvider.kt: -90° Warm Studio, 0° Primary, +90° Golden Hour
-      const files: string[] = ['demo/portrait_warm.webp', 'demo/portrait_primary.webp', 'demo/portrait_golden.webp'];
-      const centers: number[] = [0.25, 0.50, 0.75];
-      const accentsR: number[] = [0xFF, 0x00, 0xB3];
-      const accentsG: number[] = [0xB8, 0xF2, 0x88];
-      const accentsB: number[] = [0x6C, 0xFE, 0xFF];
 
-      const panoW = 1536; // 2:1 equirectangular matching Android 3-booth layout
-      const panoH = 768;
-      // Keep booths 1:1 square inside the equatorial belt (±25° lat) to avoid polar/hourglass distortion
-      const panelW = 220;
-      const panelH = 220;
-      const panoBuf = new Uint8Array(panoW * panoH * 4);
+      // 1:1 port of Android DemoMediaProvider.kt (4096x2048 high-res equirectangular)
+      const panoW = 4096;
+      const panoH = 2048;
+      const s = panoW / 2048.0; // 2.0 scale factor matching BASE_W
+      const offscreen = new OffscreenCanvas(panoW, panoH);
+      const gc = offscreen.getContext('2d');
 
-      // 1. Deep-space aurora night gradient (#050814 -> #0B132B -> #132042 -> #0E1730 -> #070B16)
-      for (let y = 0; y < panoH; y++) {
-        const ny = y / (panoH - 1);
-        let br = 5;
-        let bg = 8;
-        let bb = 20;
-        if (ny < 0.30) {
-          const k = ny / 0.30;
-          br = 5 + (11 - 5) * k;
-          bg = 8 + (19 - 8) * k;
-          bb = 20 + (43 - 20) * k;
-        } else if (ny < 0.50) {
-          const k = (ny - 0.30) / 0.20;
-          br = 11 + (19 - 11) * k;
-          bg = 19 + (32 - 19) * k;
-          bb = 43 + (66 - 43) * k;
-        } else if (ny < 0.70) {
-          const k = (ny - 0.50) / 0.20;
-          br = 19 + (14 - 19) * k;
-          bg = 32 + (23 - 32) * k;
-          bb = 66 + (48 - 66) * k;
+      // 1. Deep-space aurora night gradient
+      const bgGrad = gc.createLinearGradient(0, 0, 0, panoH);
+      bgGrad.addColorStop(0.0, '#050814');
+      bgGrad.addColorStop(0.30, '#0B132B');
+      bgGrad.addColorStop(0.50, '#132042');
+      bgGrad.addColorStop(0.70, '#0E1730');
+      bgGrad.addColorStop(1.0, '#070B16');
+      gc.fillStyle = bgGrad;
+      gc.fillRect(0, 0, panoW, panoH);
+
+      // 2. Seamless radial aurora glows (matching ±180° wrap)
+      const drawGlow = (cx: number, cy: number, rx: number, ry: number, color: string): void => {
+        gc.save();
+        gc.translate(cx, cy);
+        gc.scale(1, ry / rx);
+        const rg = gc.createRadialGradient(0, 0, 0, 0, 0, rx);
+        rg.addColorStop(0, color);
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        gc.fillStyle = rg;
+        gc.beginPath();
+        gc.arc(0, 0, rx, 0, Math.PI * 2);
+        gc.fill();
+        gc.restore();
+      };
+      drawGlow(panoW * 0.50, panoH * 0.44, panoW * 0.34, panoH * 0.24, 'rgba(0,242,254,0.16)');
+      drawGlow(panoW * 0.25, panoH * 0.47, panoW * 0.22, panoH * 0.20, 'rgba(255,184,108,0.13)');
+      drawGlow(panoW * 0.75, panoH * 0.47, panoW * 0.22, panoH * 0.20, 'rgba(179,136,255,0.14)');
+      drawGlow(0, panoH * 0.48, panoW * 0.16, panoH * 0.18, 'rgba(56,189,248,0.11)');
+      drawGlow(panoW, panoH * 0.48, panoW * 0.16, panoH * 0.18, 'rgba(56,189,248,0.11)');
+
+      // 3. Deterministic starfield & bokeh dots (240 stars)
+      let seed = 2026360;
+      const rand = (): number => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let i = 0; i < 240; i++) {
+        const sx = rand() * panoW;
+        const sy = rand() * panoH * 0.72;
+        const sr = (0.7 + rand() * 1.9) * s;
+        const alpha = (70 + Math.floor(rand() * 160)) / 255;
+        if (i % 5 === 0) {
+          gc.fillStyle = `rgba(165,243,252,${alpha.toFixed(2)})`;
+        } else if (i % 5 === 1) {
+          gc.fillStyle = `rgba(253,230,138,${alpha.toFixed(2)})`;
         } else {
-          const k = (ny - 0.70) / 0.30;
-          br = 14 + (7 - 14) * k;
-          bg = 23 + (11 - 23) * k;
-          bb = 48 + (22 - 48) * k;
+          gc.fillStyle = `rgba(235,244,255,${alpha.toFixed(2)})`;
         }
-        const isHorizon = Math.abs(y - panoH * 0.5) <= 1;
-        const isLatGrid = (y % 64 === 0);
-        const rowOff = y * panoW * 4;
-        for (let x = 0; x < panoW; x++) {
-          let r = br;
-          let g = bg;
-          let b = bb;
-          // 2. Seamless aurora glows behind the 3 booths
-          const nx = x / panoW;
-          for (let bi = 0; bi < 3; bi++) {
-            let dx = Math.abs(nx - centers[bi]);
-            if (dx > 0.5) { dx = 1.0 - dx; }
-            const ex = dx / (bi === 1 ? 0.22 : 0.16);
-            const ey = (ny - 0.48) / 0.26;
-            const d2 = ex * ex + ey * ey;
-            if (d2 < 1.0) {
-              const glow = (1.0 - d2) * (1.0 - d2) * 0.20;
-              r = Math.min(255, r + accentsR[bi] * glow);
-              g = Math.min(255, g + accentsG[bi] * glow);
-              b = Math.min(255, b + accentsB[bi] * glow);
-            }
-          }
-          // 3. Subtle studio latitude/longitude grid + horizon line
-          if (isHorizon) {
-            r = Math.min(255, r + 40);
-            g = Math.min(255, g + 70);
-            b = Math.min(255, b + 95);
-          } else if (isLatGrid || (x % 64 === 0)) {
-            r = Math.min(255, r + 14);
-            g = Math.min(255, g + 18);
-            b = Math.min(255, b + 28);
-          }
-          const i = rowOff + x * 4;
-          panoBuf[i] = Math.floor(r);
-          panoBuf[i + 1] = Math.floor(g);
-          panoBuf[i + 2] = Math.floor(b);
-          panoBuf[i + 3] = 255;
+        gc.beginPath();
+        gc.arc(sx, sy, sr, 0, Math.PI * 2);
+        gc.fill();
+        if (i % 18 === 0) {
+          gc.fillStyle = 'rgba(125,211,252,0.09)';
+          gc.beginPath();
+          gc.arc(sx, sy, sr * 4.5, 0, Math.PI * 2);
+          gc.fill();
         }
       }
 
-      // 4. Composite 3 framed beauty booths at -90° / 0° / +90°
-      const yStart = Math.floor((panoH - panelH) / 2);
-      const borderW = 4;
+      // 4. Fine studio longitude/latitude grid + glowing cyan equator
+      const lonStep = panoW / 16;
+      for (let k = 0; k <= 16; k++) {
+        const lx = k * lonStep;
+        gc.lineWidth = 1.2 * s;
+        gc.strokeStyle = (k % 4 === 0) ? 'rgba(0,242,254,0.19)' : 'rgba(148,163,184,0.09)';
+        gc.beginPath();
+        gc.moveTo(lx, 0);
+        gc.lineTo(lx, panoH);
+        gc.stroke();
+      }
+      const latStep = panoH / 8;
+      for (let k = 1; k <= 7; k++) {
+        const ly = k * latStep;
+        const isEq = (k === 4);
+        gc.lineWidth = (isEq ? 2.2 : 1.2) * s;
+        gc.strokeStyle = isEq ? 'rgba(0,242,254,0.34)' : 'rgba(148,163,184,0.10)';
+        gc.beginPath();
+        gc.moveTo(0, ly);
+        gc.lineTo(panoW, ly);
+        gc.stroke();
+      }
+
+      // 5. Top HUD compass header & degree scale
+      gc.textAlign = 'center';
+      gc.textBaseline = 'middle';
+      const rulerY = 230 * s;
+      const degLabels: string[] = ['-180°', '-135°', '-90°', '-45°', '0°', '+45°', '+90°', '+135°', '+180°'];
+      for (let i = 0; i < degLabels.length; i++) {
+        const rx = (i / 8) * panoW;
+        gc.strokeStyle = 'rgba(0,242,254,0.45)';
+        gc.lineWidth = 2 * s;
+        gc.beginPath();
+        gc.moveTo(rx, rulerY - 10 * s);
+        gc.lineTo(rx, rulerY + 10 * s);
+        gc.stroke();
+        gc.font = `bold ${14 * s}px sans-serif`;
+        gc.fillStyle = (i === 4) ? '#00F2FE' : 'rgba(203,213,225,0.78)';
+        gc.fillText(degLabels[i], rx === 0 ? 36 * s : (rx === panoW ? panoW - 36 * s : rx), rulerY - 26 * s);
+      }
+      gc.font = `bold ${26 * s}px sans-serif`;
+      gc.fillStyle = 'rgba(224,242,254,0.92)';
+      gc.fillText('AURA LENS · 360° BEAUTY STUDIO GALLERY (4K)', panoW * 0.5, 162 * s);
+
+      // 6. Three glowing glass gallery booths (-90° / 0° / +90°)
+      const files: string[] = ['demo/portrait_warm.webp', 'demo/portrait_primary.webp', 'demo/portrait_golden.webp'];
+      const centers: number[] = [0.25, 0.50, 0.75];
+      const radii: number[] = [148 * s, 174 * s, 148 * s];
+      const cyOffsets: number[] = [0, -6 * s, 0];
+      const accents: string[] = ['#FFB86C', '#00F2FE', '#B388FF'];
+      const badges: string[] = ['WARM STUDIO', 'PRIMARY 0°', 'GOLDEN HOUR'];
+      const labels: string[] = [
+        '左侧展台 · 暖杏柔光 (B1)',
+        '正前主展台 · 清透冷白 (A0)',
+        '右侧展台 · 蜜糖暖调 (C2)'
+      ];
+      const baseCenterY = panoH * 0.51;
+
       for (let idx = 0; idx < files.length; idx++) {
+        const cx = centers[idx] * panoW;
+        const cy = baseCenterY + cyOffsets[idx];
+        const half = radii[idx];
+        const pad = 16 * s;
+        const frameX = cx - half - pad;
+        const frameY = cy - half - pad;
+        const frameW = (half + pad) * 2;
+        const frameH = (half + pad) * 2;
+
+        // Soft glowing glass frame backdrop
+        gc.save();
+        gc.fillStyle = 'rgba(13,19,38,0.72)';
+        gc.strokeStyle = accents[idx];
+        gc.lineWidth = 4.5 * s;
+        gc.shadowColor = accents[idx];
+        gc.shadowBlur = 24 * s;
+        gc.beginPath();
+        gc.rect(frameX, frameY, frameW, frameH);
+        gc.fill();
+        gc.stroke();
+        gc.restore();
+
+        // Top badge pill
+        const bw = 180 * s;
+        const bh = 30 * s;
+        gc.fillStyle = accents[idx];
+        gc.fillRect(cx - bw / 2, frameY - bh - 12 * s, bw, bh);
+        gc.font = `bold ${14 * s}px sans-serif`;
+        gc.fillStyle = '#0B1020';
+        gc.fillText(badges[idx], cx, frameY - bh / 2 - 12 * s);
+
+        // Portrait image
         const raw = await rm.getRawFileContent(files[idx]);
         const src = image.createImageSource(raw.buffer as ArrayBuffer);
         const pm = await src.createPixelMap({
-          desiredSize: { width: panelW, height: panelH },
+          desiredSize: { width: Math.round(half * 2), height: Math.round(half * 2) },
           desiredPixelFormat: image.PixelMapFormat.RGBA_8888
         });
-        const panelBuf = new ArrayBuffer(panelW * panelH * 4);
-        await pm.readPixelsToBuffer(panelBuf);
-        const panelU8 = new Uint8Array(panelBuf);
-        const xOff = Math.floor(centers[idx] * panoW - panelW / 2);
-        // Glowing booth accent border frame
-        for (let y = yStart - borderW; y < yStart + panelH + borderW; y++) {
-          if (y < 0 || y >= panoH) { continue; }
-          for (let x = xOff - borderW; x < xOff + panelW + borderW; x++) {
-            const wx = ((x % panoW) + panoW) % panoW;
-            const i = (y * panoW + wx) * 4;
-            panoBuf[i] = accentsR[idx];
-            panoBuf[i + 1] = accentsG[idx];
-            panoBuf[i + 2] = accentsB[idx];
-            panoBuf[i + 3] = 255;
-          }
-        }
-        // Portrait pixels
-        for (let y = 0; y < panelH; y++) {
-          const dstRow = ((yStart + y) * panoW + xOff) * 4;
-          const srcRow = y * panelW * 4;
-          panoBuf.set(panelU8.subarray(srcRow, srcRow + panelW * 4), dstRow);
-        }
+        gc.drawImage(pm, cx - half, cy - half, half * 2, half * 2);
         await pm.release();
         await src.release();
+
+        // Bottom label plate
+        const lw = Math.max(280 * s, frameW * 0.92);
+        const lh = 40 * s;
+        gc.fillStyle = 'rgba(10,16,32,0.84)';
+        gc.strokeStyle = 'rgba(255,255,255,0.22)';
+        gc.lineWidth = 1.5 * s;
+        gc.fillRect(cx - lw / 2, frameY + frameH + 14 * s, lw, lh);
+        gc.strokeRect(cx - lw / 2, frameY + frameH + 14 * s, lw, lh);
+        gc.font = `bold ${16 * s}px sans-serif`;
+        gc.fillStyle = '#F1F5F9';
+        gc.fillText(labels[idx], cx, frameY + frameH + 14 * s + lh / 2);
       }
 
-      vrRender.setPanoramaRgba(panoBuf, panoW, panoH);
+      // 7. Back (±180°) color / skin calibration cards
+      const swatches: string[] = ['#FFF0E6', '#FAD4BF', '#E3A882', '#C99E7B', '#E85D75', '#00F2FE', '#B388FF', '#FFB86C'];
+      const drawCalibCard = (cx: number, cy: number): void => {
+        const cw = 150 * s;
+        const ch = 120 * s;
+        gc.fillStyle = 'rgba(13,19,38,0.78)';
+        gc.strokeStyle = 'rgba(148,163,184,0.35)';
+        gc.lineWidth = 1.5 * s;
+        gc.fillRect(cx - cw / 2, cy - ch / 2, cw, ch);
+        gc.strokeRect(cx - cw / 2, cy - ch / 2, cw, ch);
+        gc.font = `bold ${11 * s}px sans-serif`;
+        gc.fillStyle = 'rgba(203,213,225,0.85)';
+        gc.fillText('COLOR CALIB ±180°', cx, cy - ch / 2 + 18 * s);
+        const sw = (cw - 24 * s) / 4;
+        for (let i = 0; i < swatches.length; i++) {
+          const col = i % 4;
+          const row = Math.floor(i / 4);
+          gc.fillStyle = swatches[i];
+          gc.fillRect(cx - cw / 2 + 12 * s + col * sw + 2 * s, cy - 22 * s + row * 34 * s, sw - 4 * s, 26 * s);
+        }
+      };
+      drawCalibCard(panoW * 0.06, panoH * 0.52);
+      drawCalibCard(panoW * 0.94, panoH * 0.52);
+
+      // Extract full 4096x2048 RGBA buffer and upload to GLES3 sphere texture
+      const finalPm = gc.getPixelMap(0, 0, panoW, panoH);
+      const panoBuf = new ArrayBuffer(panoW * panoH * 4);
+      await finalPm.readPixelsToBuffer(panoBuf);
+      await finalPm.release();
+      vrRender.setPanoramaRgba(new Uint8Array(panoBuf), panoW, panoH);
       vrRender.setView(0, 0, this.fov);
-      this.showToast('已加载美颜环绕画廊（拖动环视 / 双指缩放）');
+      this.showToast('已加载 4096×2048 美颜环绕画廊（拖动环视 / 双指缩放）');
     } catch (e) {
       this.showToast(`加载全景图失败：${JSON.stringify(e)}`);
     }
