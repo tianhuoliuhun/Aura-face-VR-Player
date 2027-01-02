@@ -434,7 +434,7 @@
     },
     {
       "name": "privacy_modal_body",
-      "value": "Aura Lens is a local media player and does not provide, store, or host any media content.\n\n• Permissions: INTERNET is used only for on-demand ASR model downloads and optional online translation. GYROSCOPE is used for optional VR head tracking. Local files use the system picker with no broad storage permission.\n• Privacy: No personal data or analytics are collected. Settings, progress, and optional API keys stay locally on your device and can be cleared in Controls → Media → Clear Cache.\n• Open-Source Licenses: TinyASR (GPL-3.0-or-later); silero-vad (MIT).\n• Version: Aura Lens v0.1.0 (com.liuhun.vrfacegoodplayer)"
+      "value": "Aura Lens is a local media player only. It does not provide, store, or host any audiovisual content. Please comply with local laws.\n\n• Permissions: Requests INTERNET only for optional speech model downloads/online translation, and GYROSCOPE for optional VR view tracking. Local videos and subtitles use system pickers with no global storage permission.\n• Privacy: No personal data or analytics are collected. Subtitle styles, resume positions, and optional API keys are stored locally and can be wiped in Console → Transfer → Clear Cache.\n• Open-Source Notices: Aura Lens is licensed under Apache-2.0 (github.com/tianhuoliuhun/Aura-face-VR-Player); TinyASR under GPL-3.0-or-later (github.com/dkaraush/tinyasr); Silero VAD (on-demand download) under MIT (github.com/snakers4/silero-vad).\n• Trademarks: Bilibili, Bing, MyMemory, and OpenAI belong to their respective owners and are mentioned solely for compatibility.\n• Version: Aura Lens v0.1.0 (com.liuhun.vrfacegoodplayer)"
     },
     {
       "name": "privacy_disagree_exit",

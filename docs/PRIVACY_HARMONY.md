@@ -37,8 +37,10 @@ Aura Lens 是一款本地与网络媒体播放工具（支持 2D / VR360 / VR180
 
 ## 5. 开源组件许可说明
 
-- **TinyASR**：GPL-3.0-or-later
-- **silero-vad**：MIT License
+- **Aura Lens**：Apache License 2.0（源码：https://github.com/tianhuoliuhun/Aura-face-VR-Player）
+- **TinyASR**（`libtinyasr_napi.so`）：**GPL-3.0-or-later**（源码：https://github.com/dkaraush/tinyasr）
+- **Silero VAD**（`silero_vad.onnx`，按需下载）：**MIT License**（源码：https://github.com/snakers4/silero-vad）
+- 完整声明见仓库 [`harmony/OPEN_SOURCE_NOTICES.md`](../harmony/OPEN_SOURCE_NOTICES.md) 与 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)。
 
 ## 6. 未成年人保护
 
