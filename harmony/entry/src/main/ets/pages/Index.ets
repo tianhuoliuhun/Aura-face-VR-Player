@@ -697,6 +697,8 @@ struct Index {
 
   private lastPanX: number = 0;
   private lastPanY: number = 0;
+  private isPanning: boolean = false;
+  private lastPanEndMs: number = 0;
   private pinchBaseFov: number = 90;
   @State playbackSpeed: number = 1.0;
   @State beautySmooth: number = 0.0;
@@ -1258,8 +1260,11 @@ struct Index {
           .gesture(
             GestureGroup(GestureMode.Parallel,
               GestureGroup(GestureMode.Exclusive,
-                TapGesture({ count: 2 })
+                TapGesture({ count: 2, distanceThreshold: 24 })
                   .onAction(() => {
+                    if (this.isPanning || (Date.now() - this.lastPanEndMs) < 450) {
+                      return;
+                    }
                     if (this.hasMedia && this.projectionMode !== '2D') {
                       this.resetVrView();
                     } else if (this.hasMedia) {
@@ -1268,11 +1273,15 @@ struct Index {
                   }),
                 TapGesture({ count: 1 })
                   .onAction(() => {
+                    if (this.isPanning || (Date.now() - this.lastPanEndMs) < 250) {
+                      return;
+                    }
                     this.toggleChrome();
                   })
               ),
-              PanGesture()
+              PanGesture({ distance: 10 })
                 .onActionStart(() => {
+                  this.isPanning = true;
                   this.lastPanX = 0;
                   this.lastPanY = 0;
                 })
@@ -1288,6 +1297,14 @@ struct Index {
                       // Ignore
                     }
                   }
+                })
+                .onActionEnd(() => {
+                  this.isPanning = false;
+                  this.lastPanEndMs = Date.now();
+                })
+                .onActionCancel(() => {
+                  this.isPanning = false;
+                  this.lastPanEndMs = Date.now();
                 }),
               PinchGesture()
                 .onActionStart(() => {
