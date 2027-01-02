@@ -26,6 +26,23 @@ target_link_libraries(vr_render PUBLIC
     native_media_core
 )
 
+# Optional LGPL-2.1 FFmpeg software fallback (drop OHOS-built .so files into third_party/ffmpeg/lib/${OHOS_ARCH}/)
+set(FFMPEG_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ffmpeg")
+set(FFMPEG_LIB_DIR "${FFMPEG_ROOT}/lib/${OHOS_ARCH}")
+if(EXISTS "${FFMPEG_LIB_DIR}/libavcodec.so" AND EXISTS "${FFMPEG_LIB_DIR}/libavformat.so"
+    AND EXISTS "${FFMPEG_LIB_DIR}/libavutil.so" AND EXISTS "${FFMPEG_ROOT}/include/libavcodec/avcodec.h")
+    target_compile_definitions(vr_render PRIVATE AURA_HAS_FFMPEG=1)
+    target_include_directories(vr_render PRIVATE "${FFMPEG_ROOT}/include")
+    target_link_libraries(vr_render PUBLIC
+        "${FFMPEG_LIB_DIR}/libavformat.so"
+        "${FFMPEG_LIB_DIR}/libavcodec.so"
+        "${FFMPEG_LIB_DIR}/libavutil.so"
+    )
+    message(STATUS "FFmpeg software fallback enabled for ${OHOS_ARCH}: ${FFMPEG_LIB_DIR}")
+else()
+    message(STATUS "FFmpeg software fallback not bundled for ${OHOS_ARCH} (system AVPlayer only)")
+endif()
+
 # TinyASR + tinylid Rust NAPI module (arm64-v8a links static libtinyasr.a; x86_64 builds stub)
 add_library(tinyasr_napi SHARED
     tinyasr_napi.cpp

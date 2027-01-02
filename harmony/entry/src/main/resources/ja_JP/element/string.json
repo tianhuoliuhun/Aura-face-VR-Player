@@ -443,6 +443,22 @@
     {
       "name": "privacy_agree_continue",
       "value": "同意して続行"
+    },
+    {
+      "name": "err_codec_exceeded",
+      "value": "動画が端末のハードウェアデコード上限（8K/高フレームレート等）を超えています。4K H.264/HEVC版をお試しください。"
+    },
+    {
+      "name": "err_format_unsupported",
+      "value": "未対応のコンテナまたはコーデック形式です。MP4 (H.264/AAC) へ変換してお試しください。"
+    },
+    {
+      "name": "err_io_network",
+      "value": "動画の読み込みに失敗したか権限がありません。ファイルを確認し再度選択してください。"
+    },
+    {
+      "name": "err_decode_generic",
+      "value": "再生に失敗しました。システムのデコード能力を超えている可能性があります。"
     }
   ]
 }

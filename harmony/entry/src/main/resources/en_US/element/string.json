@@ -443,6 +443,22 @@
     {
       "name": "privacy_agree_continue",
       "value": "Agree & Continue"
+    },
+    {
+      "name": "err_codec_exceeded",
+      "value": "Video exceeds hardware decoder limits (e.g. 8K/high FPS). Try a 4K H.264/HEVC version or transcode on PC."
+    },
+    {
+      "name": "err_format_unsupported",
+      "value": "Unsupported container or codec (e.g. WMV/RMVB/special audio). Convert to MP4 (H.264/AAC) and retry."
+    },
+    {
+      "name": "err_io_network",
+      "value": "Failed to read media or permission denied. Check file integrity and re-select."
+    },
+    {
+      "name": "err_decode_generic",
+      "value": "Playback failed. This video may exceed system decoding capability."
     }
   ]
 }

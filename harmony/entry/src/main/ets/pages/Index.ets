@@ -1248,7 +1248,7 @@ struct Index {
         }
       });
       player.on('error', (err) => {
-        this.showToast(`播放失败：${err.message || err.code}`);
+        this.showToast(this.describePlaybackError(err.code, err.message || ''));
       });
 
       const headers: Record<string, string> = {};
@@ -1311,6 +1311,24 @@ struct Index {
     } catch {
       this.showToast('未选择视频文件');
     }
+  }
+
+  private describePlaybackError(code: number, message: string): string {
+    const m = (message || '').toLowerCase();
+    // HarmonyOS AVPlayer error codes & capability messages
+    if (code === 5400104 || m.includes('exceed') || m.includes('capability') || m.includes('resolution')
+      || m.includes('profile') || m.includes('level') || m.includes('timeout')) {
+      return `${this.t('err_codec_exceeded', '视频超出当前设备硬解上限，建议改用 4K H.264/HEVC 版本')} (${code})`;
+    }
+    if (code === 5400106 || code === 5400102 || code === 5400103 || code === 5400105
+      || m.includes('unsupport') || m.includes('format') || m.includes('codec') || m.includes('demux')) {
+      return `${this.t('err_format_unsupported', '暂不支持该视频封装或编码格式，建议转换为 MP4')} (${code})`;
+    }
+    if (code === 5400101 || code === 5400107 || code === 5410001 || code === 5410002 || code === 5410003
+      || m.includes('permission') || m.includes('access') || m.includes('io') || m.includes('network')) {
+      return `${this.t('err_io_network', '读取视频失败或文件权限受限')} (${code})`;
+    }
+    return `${this.t('err_decode_generic', '播放失败，当前视频可能超出系统解码能力')} (${code}${message ? `: ${message}` : ''})`;
   }
 
   private applyAutoOrientation(width: number, height: number): void {

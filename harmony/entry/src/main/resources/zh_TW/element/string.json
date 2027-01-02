@@ -443,6 +443,22 @@
     {
       "name": "privacy_agree_continue",
       "value": "同意並繼續"
+    },
+    {
+      "name": "err_codec_exceeded",
+      "value": "影片超出目前裝置硬解上限（如 8K/高幀率），建議改用 4K H.264/HEVC 版本或電腦端轉碼後播放"
+    },
+    {
+      "name": "err_format_unsupported",
+      "value": "暫不支援該影片封裝或編碼格式（如 WMV/RMVB/特殊音軌），建議轉換為 MP4 (H.264/AAC)"
+    },
+    {
+      "name": "err_io_network",
+      "value": "讀取影片失敗或檔案權限受限，請檢查檔案是否完整或重新選擇"
+    },
+    {
+      "name": "err_decode_generic",
+      "value": "播放失敗，目前影片可能超出系統解碼能力"
     }
   ]
 }
