@@ -5,7 +5,8 @@ export const startAudioAsr: (
   mediaUri: string,
   modelsDir: string,
   preferredLang: string,
-  autoRoute?: boolean
+  autoRoute?: boolean,
+  startPosMs?: number
 ) => boolean;
 export const stopAudioAsr: () => void;
 export const updatePositionMs: (posMs: number) => void;

@@ -311,7 +311,8 @@ struct Index {
     }
     try {
       const asrUri = this.openFile ? `fd://${this.openFile.fd}` : this.currentMediaUri;
-      tinyAsr.startAudioAsr(asrUri, this.modelMgr.modelsDir, this.asrPack, this.autoLangDetect);
+      const startMs = this.positionMs > 1000 ? Math.floor(this.positionMs) : 0;
+      tinyAsr.startAudioAsr(asrUri, this.modelMgr.modelsDir, this.asrPack, this.autoLangDetect, startMs);
       this.asrStatus = tinyAsr.getAsrStatus();
     } catch {
       this.asrStatus = '启动识别失败';

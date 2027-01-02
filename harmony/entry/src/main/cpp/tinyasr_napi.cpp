@@ -96,6 +96,7 @@ struct SentenceAccumulator {
     std::string buf;
     double cueStart = -1.0;
     double cueEnd = -1.0;
+    double baseOffsetSec = 0.0;
 
     static size_t Utf8CharCount(const std::string& s) {
         size_t cnt = 0;
@@ -142,8 +143,8 @@ struct SentenceAccumulator {
         if (!text.empty() && cueStart >= 0.0) {
             std::lock_guard<std::mutex> lock(g_subMtx);
             g_cues.push_back(CueItem{
-                static_cast<int64_t>(cueStart * 1000.0),
-                static_cast<int64_t>(std::max(cueEnd, cueStart + 0.9) * 1000.0),
+                static_cast<int64_t>((baseOffsetSec + cueStart) * 1000.0),
+                static_cast<int64_t>((baseOffsetSec + std::max(cueEnd, cueStart + 0.9)) * 1000.0),
                 text
             });
         }
@@ -266,7 +267,7 @@ void AppendCuesFromEventsJson(const char* json, double fallbackSec, bool flushTa
 }
 
 void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string preferredLang,
-                       bool autoRoute, uint64_t gen) {
+                       bool autoRoute, int64_t startPosMs, uint64_t gen) {
     auto isStale = [&]() { return g_asrCancel.load() || g_asrGen.load() != gen; };
 #ifdef AURA_HAS_TINYASR
     const std::string vadPath = modelsDir + "/silero_vad.onnx";
@@ -357,6 +358,9 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
     }
 
     OH_AVDemuxer_SelectTrackByID(demuxer, static_cast<uint32_t>(audioTrack));
+    if (startPosMs > 0) {
+        OH_AVDemuxer_SeekToTime(demuxer, startPosMs, SEEK_MODE_PREVIOUS_SYNC);
+    }
 
     struct DecoderCtx {
         OH_AVDemuxer* demuxer = nullptr;
@@ -572,6 +576,7 @@ void RunAudioAsrWorker(std::string uri, std::string modelsDir, std::string prefe
         g_activeLang = chosenLang;
     }
     g_acc = SentenceAccumulator{};
+    g_acc.baseOffsetSec = startPosMs > 0 ? static_cast<double>(startPosMs) / 1000.0 : 0.0;
     SetStatus("正在实时识别（" + chosenLang + "）…");
 
     size_t processedSamples = 0;
@@ -672,8 +677,8 @@ napi_value GunzipFile(napi_env env, napi_callback_info info) {
 }
 
 napi_value StartAudioAsr(napi_env env, napi_callback_info info) {
-    size_t argc = 4;
-    napi_value args[4]{};
+    size_t argc = 5;
+    napi_value args[5]{};
     napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     bool started = false;
     if (argc >= 3) {
@@ -682,6 +687,9 @@ napi_value StartAudioAsr(napi_env env, napi_callback_info info) {
         const std::string lang = GetStringArg(env, args[2]);
         bool autoRoute = true;
         if (argc >= 4) napi_get_value_bool(env, args[3], &autoRoute);
+        int64_t startPosMs = 0;
+        if (argc >= 5) napi_get_value_int64(env, args[4], &startPosMs);
+        if (startPosMs < 0) startPosMs = 0;
         StopWorkerLocked();
         {
             std::lock_guard<std::mutex> lock(g_subMtx);
@@ -692,7 +700,7 @@ napi_value StartAudioAsr(napi_env env, napi_callback_info info) {
         g_asrCancel.store(false);
         g_asrRunning.store(true);
         const uint64_t gen = g_asrGen.fetch_add(1) + 1;
-        g_asrThread = std::thread(RunAudioAsrWorker, uri, modelsDir, lang, autoRoute, gen);
+        g_asrThread = std::thread(RunAudioAsrWorker, uri, modelsDir, lang, autoRoute, startPosMs, gen);
         started = true;
     }
     napi_value out = nullptr;
