@@ -326,7 +326,9 @@ struct Index {
       const sub = tinyAsr.getCurrentSubtitle();
       if (sub !== this.currentSubtitle) {
         this.currentSubtitle = sub;
-        if (sub.length > 0 && this.asrPack !== 'zh') {
+        // Translate whenever text is non-Chinese (handles tinylid auto-detected English/Japanese/Korean even if asrPack is 'zh')
+        const looksChinese = /[\u4e00-\u9fff]/.test(sub) && !/[\u3040-\u30ff\uac00-\ud7af]/.test(sub);
+        if (sub.length > 0 && (!looksChinese || this.asrPack !== 'zh')) {
           this.translator.translate(sub).then((t) => {
             if (this.currentSubtitle === sub && t !== sub) {
               this.currentTranslation = t;

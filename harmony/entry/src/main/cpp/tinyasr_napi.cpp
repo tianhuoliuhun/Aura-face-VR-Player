@@ -152,22 +152,47 @@ struct SentenceAccumulator {
         cueEnd = -1.0;
     }
 
+    static bool IsAsciiWordChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '\'';
+    }
+
+    static bool HasLatinLetters(const std::string& s) {
+        size_t latin = 0;
+        for (unsigned char c : s) {
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+                if (++latin >= 3) return true;
+            }
+        }
+        return false;
+    }
+
     void PushToken(const std::string& tok, double st, double en) {
         if (tok.empty()) return;
         if (!buf.empty() && st - cueEnd > 0.55) {
             Flush();
         }
         if (cueStart < 0.0) cueStart = st;
+        // Insert a space between consecutive Latin/ASCII word tokens (e.g. "Site" + "Nightingale" -> "Site Nightingale")
+        if (!buf.empty() && !tok.empty()) {
+            const char prev = buf.back();
+            const char next = tok.front();
+            if (prev != ' ' && next != ' ' &&
+                ((IsAsciiWordChar(prev) && IsAsciiWordChar(next)) ||
+                 ((prev == ',' || prev == ';' || prev == ':' || prev == '.' || prev == '!' || prev == '?') && IsAsciiWordChar(next)))) {
+                buf.push_back(' ');
+            }
+        }
         buf += tok;
         cueEnd = std::max(cueEnd, en);
 
         const size_t chars = Utf8CharCount(buf);
         const double dur = cueEnd - cueStart;
+        const size_t maxChars = HasLatinLetters(buf) ? 56 : 20;
         if (IsHardEnd(buf)) {
             Flush();
-        } else if (IsSoftBreak(buf) && chars >= 8) {
+        } else if (IsSoftBreak(buf) && chars >= (HasLatinLetters(buf) ? 24 : 8)) {
             Flush();
-        } else if (chars >= 20 || dur >= 4.5) {
+        } else if (chars >= maxChars || dur >= 4.5) {
             // Prefer splitting cleanly at the last comma/space if present
             static const char* const kSplits[] = { "，", ",", "、", " " };
             size_t bestPos = std::string::npos;
