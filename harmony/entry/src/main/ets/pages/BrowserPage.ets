@@ -369,7 +369,7 @@ export struct BrowserPageView {
           .width('100%')
           .javaScriptAccess(true)
           .domStorageAccess(true)
-          .mixedMode(MixedMode.All)
+          .mixedMode(MixedMode.Compatible)
           .onControllerAttached(() => {
             try {
               this.controller.setCustomUserAgent(DESKTOP_UA);

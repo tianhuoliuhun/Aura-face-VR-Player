@@ -139,6 +139,11 @@ struct Index {
           const tp = p.getSync('subTopPct', 70) as number;
           if (tp >= 40 && tp <= 84) { this.subTopPct = tp; }
           this.subBold = p.getSync('subBold', false) as boolean;
+          const accepted = p.getSync('privacyAccepted', false) as boolean;
+          this.privacyAccepted = accepted;
+          if (!accepted) {
+            this.disclaimerOpen = true;
+          }
         }).catch(() => {});
       }
     } catch {
@@ -273,6 +278,58 @@ struct Index {
     this.releasePlayer();
   }
 
+  onPageHide(): void {
+    this.stopGyro();
+    this.saveResumePosition(true);
+    if (this.avPlayer && this.isPlaying) {
+      this.avPlayer.pause().catch(() => {});
+    }
+  }
+
+  onPageShow(): void {
+    if (this.gyroEnabled && this.projectionMode !== '2D') {
+      this.startGyro();
+    }
+  }
+
+  onBackPress(): boolean {
+    if (this.disclaimerOpen) {
+      if (this.privacyAccepted) {
+        this.disclaimerOpen = false;
+      }
+      return true;
+    }
+    if (this.drawerOpen) {
+      this.drawerOpen = false;
+      return true;
+    }
+    return false;
+  }
+
+  private exitApp(): void {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      ctx.terminateSelf().catch(() => {});
+    } catch {
+      // Ignore
+    }
+  }
+
+  private clearLocalData(): void {
+    this.recentItems = [];
+    this.extCues = [];
+    this.extSubCueCount = 0;
+    this.extSubName = '';
+    this.translator.clearCache();
+    this.openaiEndpoint = '';
+    this.openaiApiKey = '';
+    this.translator.openaiEndpoint = '';
+    this.translator.openaiApiKey = '';
+    this.savePref('openaiEndpoint', '');
+    this.savePref('openaiApiKey', '');
+    this.showToast('已清除历史记录、翻译缓存与 API 配置');
+  }
+
   private startGyro(): void {
     if (this.gyroActive) {
       return;
@@ -394,6 +451,7 @@ struct Index {
   private pinchBaseFov: number = 90;
   @State playbackSpeed: number = 1.0;
   @State disclaimerOpen: boolean = false;
+  @State privacyAccepted: boolean = false;
 
   private projModeToInt(m: ProjectionMode): number {
     if (m === 'VR360') { return 1; }
@@ -1685,6 +1743,22 @@ struct Index {
                   .backgroundColor('rgba(255,255,255,0.08)')
                   .onClick(() => this.pickDocumentVideo())
               }.width('100%')
+              Row({ space: 6 }) {
+                Button('隐私与许可')
+                  .layoutWeight(1)
+                  .height(30)
+                  .fontSize(11)
+                  .fontColor('#C7D2E0')
+                  .backgroundColor('rgba(255,255,255,0.06)')
+                  .onClick(() => { this.disclaimerOpen = true; })
+                Button('清除缓存记录')
+                  .layoutWeight(1)
+                  .height(30)
+                  .fontSize(11)
+                  .fontColor('#FFAB91')
+                  .backgroundColor('rgba(255,110,110,0.10)')
+                  .onClick(() => { this.clearLocalData(); })
+              }.width('100%')
             }
               }
               .width('100%')
@@ -1839,25 +1913,49 @@ struct Index {
         }
         if (this.disclaimerOpen) {
           Column({ space: 10 }) {
-            Text('免责声明与开源许可')
+            Text(this.privacyAccepted ? '隐私政策、免责声明与开源许可' : '隐私保护指引与免责声明')
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor(ACCENT_COLOR)
-            Text('Aura Lens 仅作为本地与网络媒体播放工具，不提供或托管任何视听内容，请遵守当地法律法规。\n\n语音识别组件 TinyASR 采用 GPL-3.0-or-later 许可；silero-vad 采用 MIT 许可；在线翻译仅在开启实时翻译时将字幕文本发送至所选服务。')
+            Text('Aura Lens 仅作为本地与网络媒体播放工具，不提供、存储或托管任何视听内容，请遵守当地法律法规。\n\n• 权限说明：仅申请「网络访问 (INTERNET)」用于播放您主动输入的网络流/下载语音模型/在线翻译，以及「陀螺仪 (GYROSCOPE)」用于可选的 VR 视角联动。选择本地视频与字幕使用系统安全选择器，不申请全局存储权限。\n• 隐私保护：我们不收集任何个人身份信息或使用轨迹；您的字幕样式、播放进度与可选自定义 API Key 仅保存在设备本地，可在「控制台 → 传输 → 清除缓存记录」中一键清空。\n• 开源许可：语音识别组件 TinyASR 采用 GPL-3.0-or-later 许可；silero-vad 采用 MIT 许可。\n• 版本：Aura Lens v0.1.0 (com.liuhun.vrfacegoodplayer)')
               .fontSize(11)
               .fontColor('#C7D2E0')
-              .lineHeight(18)
-            Button('我已知晓')
-              .width('100%')
-              .height(34)
-              .fontSize(12)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#081016')
-              .backgroundColor(ACCENT_COLOR)
-              .onClick(() => { this.disclaimerOpen = false; })
+              .lineHeight(17)
+            if (this.privacyAccepted) {
+              Button('我已知晓')
+                .width('100%')
+                .height(36)
+                .fontSize(12)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#2A1E46')
+                .backgroundColor(ACCENT_COLOR)
+                .onClick(() => { this.disclaimerOpen = false; })
+            } else {
+              Row({ space: 8 }) {
+                Button('不同意并退出')
+                  .layoutWeight(1)
+                  .height(36)
+                  .fontSize(12)
+                  .fontColor('#E8EFF7')
+                  .backgroundColor('rgba(255,255,255,0.12)')
+                  .onClick(() => { this.exitApp(); })
+                Button('同意并继续')
+                  .layoutWeight(1)
+                  .height(36)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor('#2A1E46')
+                  .backgroundColor(ACCENT_COLOR)
+                  .onClick(() => {
+                    this.privacyAccepted = true;
+                    this.disclaimerOpen = false;
+                    this.savePref('privacyAccepted', true);
+                  })
+              }.width('100%')
+            }
           }
-          .width('84%')
-          .constraintSize({ maxWidth: 400 })
+          .width('86%')
+          .constraintSize({ maxWidth: 420 })
           .padding(20)
           .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
           .shadow(ShadowStyle.OUTER_FLOATING_SM)

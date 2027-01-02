@@ -11,16 +11,22 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
-    if (deviceInfo.deviceType !== '2in1') {
+    if (deviceInfo.deviceType === 'phone' || deviceInfo.deviceType === 'tablet') {
       windowStage.getMainWindow((err, win) => {
         if (!err.code && win) {
           win.setWindowLayoutFullScreen(true).catch(() => {});
-          win.setWindowSystemBarProperties({
-            statusBarColor: '#00000000',
-            statusBarContentColor: '#FFFFFF',
-            navigationBarColor: '#00000000',
-            navigationBarContentColor: '#FFFFFF'
-          }).catch(() => {});
+          try {
+            if (canIUse('SystemCapability.Window.SessionManager')) {
+              win.setWindowSystemBarProperties({
+                statusBarColor: '#00000000',
+                statusBarContentColor: '#FFFFFF',
+                navigationBarColor: '#00000000',
+                navigationBarContentColor: '#FFFFFF'
+              }).catch(() => {});
+            }
+          } catch {
+            // Ignore on unsupported devices
+          }
         }
       });
     }
