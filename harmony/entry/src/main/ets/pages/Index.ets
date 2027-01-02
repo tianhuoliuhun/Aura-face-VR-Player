@@ -320,6 +320,9 @@ struct Index {
     this.llmLoaded = LocalLlmService.isLoaded();
     if (this.llmLoaded) {
       this.llmStatus = this.t('llm_loaded', '本地翻译模型：已就绪 ✓');
+    } else if (this.llmModelReady && !this.llmBusy && !this.llmAutoRequested) {
+      this.llmAutoRequested = true;
+      this.prepareLocalLlm();
     }
   }
 
@@ -3154,7 +3157,9 @@ struct Index {
                 ? this.t('llm_loaded', '本地翻译模型：已就绪 ✓')
                 : (this.llmBusy
                   ? `${this.llmStatus.length > 0 ? this.llmStatus : this.t('llm_preparing', '正在准备本地翻译模型…')} ${this.llmProgress}%`
-                  : this.t('llm_download', '本地翻译模型（按需下载 · 约 1.5GB）')))
+                  : (this.llmModelReady
+                    ? this.t('llm_loading', '正在加载本地翻译模型（Index-Translate 2B）…')
+                    : this.t('llm_download', '本地翻译模型（按需下载 · 约 1.5GB）'))))
                 .width('100%')
                 .height(30)
                 .padding(0)
