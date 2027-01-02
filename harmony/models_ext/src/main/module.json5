@@ -1,0 +1,13 @@
+{
+  "module": {
+    "name": "models_ext",
+    "type": "shared",
+    "description": "$string:models_ext_desc",
+    "deviceTypes": [
+      "phone",
+      "tablet"
+    ],
+    "deliveryWithInstall": false,
+    "installationFree": false
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "models_ext",
+  "version": "1.0.0",
+  "description": "Aura Lens on-demand model extension HSP (Huawei AppGallery deliveryWithInstall: false)",
+  "main": "src/main/ets/Index.ets",
+  "dependencies": {}
+}

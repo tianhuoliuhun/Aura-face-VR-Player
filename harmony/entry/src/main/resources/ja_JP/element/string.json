@@ -459,6 +459,30 @@
     {
       "name": "err_decode_generic",
       "value": "再生に失敗しました。システムのデコード能力を超えている可能性があります。"
+    },
+    {
+      "name": "ext_models_label",
+      "value": "オフライン拡張モデルパック（オンデマンド）"
+    },
+    {
+      "name": "ext_models_installed",
+      "value": "オフライン拡張モデルパック：インストール済み ✓"
+    },
+    {
+      "name": "ext_models_downloading",
+      "value": "AppGallery からダウンロード中…"
+    },
+    {
+      "name": "ext_models_unsupported",
+      "value": "この端末は AppGallery のオンデマンド配信に対応していません"
+    },
+    {
+      "name": "ext_models_failed",
+      "value": "拡張モデルパックの取得に失敗しました。後でもう一度お試しください"
+    },
+    {
+      "name": "ext_models_success",
+      "value": "オフライン拡張モデルパックの準備ができました"
     }
   ]
 }

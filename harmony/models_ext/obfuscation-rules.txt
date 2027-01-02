@@ -1,0 +1,3 @@
+# Release obfuscation rules for models_ext on-demand HSP
+-keep
+./src/main/ets/Index.ets

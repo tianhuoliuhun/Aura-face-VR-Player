@@ -38,7 +38,7 @@
     <h2>2. 权限使用说明</h2>
     <table>
       <tr><th>权限</th><th>用途</th><th>是否必需</th></tr>
-      <tr><td><code>ohos.permission.INTERNET</code></td><td>按需下载开源语音模型包，以及在开启在线翻译时请求翻译服务</td><td>仅在线字幕/翻译</td></tr>
+      <tr><td><code>ohos.permission.INTERNET</code></td><td>按需下载开源语音模型包，以及在开启在线翻译时请求翻译服务（扩展模型包通过华为应用市场官方按需分发通道获取）</td><td>仅在线字幕/翻译</td></tr>
       <tr><td><code>ohos.permission.GYROSCOPE</code></td><td>在 VR360 / VR180 模式下提供可选的陀螺仪视角联动（可随时在「控制台 → 投影」关闭）</td><td>否（可选）</td></tr>
     </table>
     <p>本地视频与外挂字幕（<code>.srt / .vtt / .ass / .ssa</code>）均通过系统安全选择器（<code>PhotoViewPicker</code> / <code>DocumentViewPicker</code>）访问，不申请全局存储或相册读写权限。</p>
@@ -52,12 +52,14 @@
 
     <h2>4. 第三方服务与数据传输</h2>
     <ul>
-      <li><strong>在线翻译（可选）</strong>：仅在开启字幕翻译时，将当前字幕文本发送至您选择的翻译服务（B站翻译 / Bing 翻译 / MyMemory / 您自定义的 OpenAI 兼容 API），不会上传视频或音频。</li>
-      <li><strong>离线语音识别（可选）</strong>：音频解码与语音识别均在设备本地通过 <code>TinyASR</code> 完成，音频不上传至任何服务器。</li>
+      <li><strong>在线翻译（可选）</strong>：仅在开启字幕翻译时，将当前字幕文本发送至您选择的翻译服务（B站 Index-Translate / MyMemory / 您自定义的 OpenAI 兼容 API），不会上传视频或音频。</li>
+      <li><strong>离线语音识别（可选）</strong>：音频解码与语音识别均在设备本地通过 <code>TinyASR</code> 完成，音频不上传至任何服务器。安装包内置默认中文（zh）、日语（ja）、自动语种（tinylid）及 <code>silero_vad</code> 权重，其余语种按需下载。</li>
+      <li><strong>按需模型分发（AppGallery HSP）</strong>：扩展模型包通过华为应用市场（AppGallery）原生按需分发（动态共享包 <code>models_ext</code>）获取，下载与安装由系统应用市场服务完成，本应用不接入任何第三方下载服务器。</li>
     </ul>
 
     <h2>5. 开源组件许可</h2>
     <ul>
+      <li><strong>Aura Lens</strong>：Apache-2.0</li>
       <li><strong>TinyASR</strong>：GPL-3.0-or-later</li>
       <li><strong>silero-vad</strong>：MIT License</li>
     </ul>

@@ -459,6 +459,30 @@
     {
       "name": "err_decode_generic",
       "value": "播放失败，当前视频可能超出系统解码能力"
+    },
+    {
+      "name": "ext_models_label",
+      "value": "离线扩展模型包（按需下载）"
+    },
+    {
+      "name": "ext_models_installed",
+      "value": "离线扩展模型包：已安装 ✓"
+    },
+    {
+      "name": "ext_models_downloading",
+      "value": "正从应用市场按需下载…"
+    },
+    {
+      "name": "ext_models_unsupported",
+      "value": "当前设备不支持应用市场按需分发"
+    },
+    {
+      "name": "ext_models_failed",
+      "value": "扩展模型包获取失败，请稍后重试"
+    },
+    {
+      "name": "ext_models_success",
+      "value": "离线扩展模型包已就绪"
     }
   ]
 }

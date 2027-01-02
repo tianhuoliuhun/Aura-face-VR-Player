@@ -23,6 +23,16 @@
   },
   "modules": [
     {
+      "name": "models_ext",
+      "srcPath": "./models_ext",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": ["default"]
+        }
+      ]
+    },
+    {
       "name": "entry",
       "srcPath": "./entry",
       "targets": [

@@ -459,6 +459,30 @@
     {
       "name": "err_decode_generic",
       "value": "Playback failed. This video may exceed system decoding capability."
+    },
+    {
+      "name": "ext_models_label",
+      "value": "Offline Extension Pack (On-Demand)"
+    },
+    {
+      "name": "ext_models_installed",
+      "value": "Offline Extension Pack: Installed ✓"
+    },
+    {
+      "name": "ext_models_downloading",
+      "value": "Downloading from AppGallery…"
+    },
+    {
+      "name": "ext_models_unsupported",
+      "value": "AppGallery on-demand delivery is not supported on this device"
+    },
+    {
+      "name": "ext_models_failed",
+      "value": "Failed to fetch extension pack, please try again"
+    },
+    {
+      "name": "ext_models_success",
+      "value": "Offline extension pack is ready"
     }
   ]
 }

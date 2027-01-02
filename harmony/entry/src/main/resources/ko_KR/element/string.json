@@ -459,6 +459,30 @@
     {
       "name": "err_decode_generic",
       "value": "재생에 실패했습니다. 시스템 디코딩 능력을 초과했을 수 있습니다."
+    },
+    {
+      "name": "ext_models_label",
+      "value": "오프라인 확장 모델 팩 (주문형)"
+    },
+    {
+      "name": "ext_models_installed",
+      "value": "오프라인 확장 모델 팩: 설치됨 ✓"
+    },
+    {
+      "name": "ext_models_downloading",
+      "value": "AppGallery에서 다운로드 중…"
+    },
+    {
+      "name": "ext_models_unsupported",
+      "value": "이 기기는 AppGallery 주문형 배포를 지원하지 않습니다"
+    },
+    {
+      "name": "ext_models_failed",
+      "value": "확장 모델 팩을 가져오지 못했습니다. 잠시 후 다시 시도하세요"
+    },
+    {
+      "name": "ext_models_success",
+      "value": "오프라인 확장 모델 팩이 준비되었습니다"
     }
   ]
 }

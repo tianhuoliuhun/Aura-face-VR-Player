@@ -459,6 +459,30 @@
     {
       "name": "err_decode_generic",
       "value": "播放失敗，目前影片可能超出系統解碼能力"
+    },
+    {
+      "name": "ext_models_label",
+      "value": "離線擴充模型包（隨選下載）"
+    },
+    {
+      "name": "ext_models_installed",
+      "value": "離線擴充模型包：已安裝 ✓"
+    },
+    {
+      "name": "ext_models_downloading",
+      "value": "正從應用市場隨選下載…"
+    },
+    {
+      "name": "ext_models_unsupported",
+      "value": "目前裝置不支援應用市場隨選分發"
+    },
+    {
+      "name": "ext_models_failed",
+      "value": "擴充模型包取得失敗，請稍後再試"
+    },
+    {
+      "name": "ext_models_success",
+      "value": "離線擴充模型包已就緒"
     }
   ]
 }

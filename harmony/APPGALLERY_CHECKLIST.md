@@ -17,7 +17,12 @@
   - 已彻底移除网页嗅探与内置浏览器页面（`BrowserPage.ets`），仅保留本地文件与用户主动输入的视频直链播放；
   - 无硬编码密钥或私人 API Key。
 - **多设备兼容**：
-  - `EntryAbility` 状态栏 API 已按设备类型保护，避免在 `2in1` 上出现不支持调用。
+  - `EntryAbility` 状态栏 API 已按设备类型保护，避免在 `2in1` 上出现不支持调用；
+  - `deviceTypes` 已收敛为 `phone`、`tablet`，仅保留 `arm64-v8a` ABI。
+- **按需分发（HSP）**：
+  - 新增独立动态共享包模块 `models_ext`（`type: "shared"`、`deliveryWithInstall: false`），随 `.app` 一并上传 AGC，安装时不占用主包体积；
+  - 在 `控制台 → 字幕` 中点击「离线扩展模型包（按需下载）」时，通过 `@kit.AppGalleryKit` 的 `moduleInstallManager.fetchModules()` 从华为应用市场官方通道按需拉取并监听进度；
+  - 后续可将离线翻译模型权重放入 `harmony/models_ext/src/main/resources/rawfile/`（需同步更新 `ext_models_manifest.json`）。
 
 ---
 
@@ -26,9 +31,9 @@
 | 字段 | 当前值 | 备注 |
 |---|---|---|
 | `bundleName` | `com.liuhun.vrfacegoodplayer` | 需与 AGC 创建的应用包名完全一致 |
-| `versionName` | `0.1.0` | 正式上架建议升至 `1.0.0` |
+| `versionName` | `1.0.0` | 已在 `AppScope/app.json5` 升版 |
 | `versionCode` | `1000000` | 每次提审需递增 |
-| `deviceTypes` | `phone`, `tablet`, `2in1` | 若首版仅上架手机，可先保留 `phone` |
+| `deviceTypes` | `phone`, `tablet` | 已移除 `2in1` |
 | `app_icon.png` | `1024×1024` PNG | 已从安卓原图 `img_vr_beauty_icon_1784255617741.jpg` 升级为 `1024×1024` 高清 PNG |
 
 ---
@@ -36,12 +41,14 @@
 ## 3. 你在 AGC（AppGallery Connect）还需手动完成的事项
 
 1. **正式发布签名（Release Signing）**：
-   - 当前本地包为 Debug 调试签名，**无法直接上架**；
-   - 需在 AGC 申请正式发布证书（`.p12` + `.cer`）和 Release Profile（`.p7b`），打 **`.app`**（App Pack）包提审。
+   - 需在 AGC 申请正式发布证书（`.cer`）与 Release Profile（`.p7b`），并在本地 DevEco 配置 `.p12`/`.cer`/`.p7b` 后打 Release 签名的 **`.app`**（App Pack）包提审；
+   - **切勿**将签名配置（密钥库路径/密码）提交到 Git 仓库。
 2. **在线隐私政策 URL（HTTPS）**：
    - 必须提供可公网访问的 HTTPS 隐私政策页面链接，并与应用内弹窗表述一致。
-3. **App 备案（中国大陆区必做）**：
-   - 在工信部完成 HarmonyOS App 备案后，AGC 审核才可通过。
+3. **App 备案与联网场景提示（中国大陆区）**：
+   - 若在 AGC 备案信息中选择「您的APP为单机APP」，审核识别到联网行为将无法通过；
+   - 当前版本仍包含 `ohos.permission.INTERNET`、在线翻译（B站 Index / MyMemory / 自定义 API）与 GitHub/hf-mirror 语音包下载：需完成 ICP 备案（选择服务器所在地）或移除联网能力后再按单机 APP 提交；
+   - AppGallery 原生按需分发（`models_ext` HSP）由系统应用市场服务完成下载，不依赖应用自建服务器。
 4. **商店截图**：
    - 准备真机截图（建议竖屏 + 横屏各数张），不要包含第三方版权视频画面（`app_icon.png` 已升级为 `1024×1024` PNG）。
 5. **合规说明建议**：

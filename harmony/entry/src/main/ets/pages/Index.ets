@@ -23,6 +23,7 @@ import {
   formatTimeMs
 } from '../model/PlayerModels';
 import { SubtitleTranslator, TranslateEngine } from '../services/SubtitleTranslator';
+import { EXT_MODELS_MODULE, OnDemandModelsService } from '../services/OnDemandModels';
 import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
 import { SubtitleCue, findCueAt, findUpcomingCues, parseExternalSubtitle } from '../services/ExternalSubtitle';
 import { common } from '@kit.AbilityKit';
@@ -92,6 +93,9 @@ struct Index {
   @State dlProgress: number = 0;
   @State dlText: string = '';
   @State dlBusy: boolean = false;
+  @State extModelsInstalled: boolean = false;
+  @State extModelsBusy: boolean = false;
+  @State extModelsProgress: number = 0;
   @State readyPacksKey: number = 0;
   @State currentMediaUri: string = '';
   private modelMgr?: TinyAsrModelManager;
@@ -147,6 +151,7 @@ struct Index {
     } catch {
       this.tinyAsrVersion = 0;
     }
+    this.extModelsInstalled = OnDemandModelsService.isInstalled();
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       if (ctx) {
@@ -317,6 +322,33 @@ struct Index {
       .replace(/[。？！?!，,、：:；;……—–·~“”"‘’'「」『』（）()【】\[\]《》<>]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  private async fetchExtModelsPack(): Promise<void> {
+    if (this.extModelsBusy || this.extModelsInstalled) {
+      return;
+    }
+    if (!OnDemandModelsService.isSupported()) {
+      this.showToast(this.t('ext_models_unsupported', '当前设备不支持应用市场按需分发'));
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) {
+      return;
+    }
+    this.extModelsBusy = true;
+    this.extModelsProgress = 0;
+    try {
+      const ok = await OnDemandModelsService.fetch(ctx, EXT_MODELS_MODULE, (pct: number, _status: string) => {
+        this.extModelsProgress = pct;
+      });
+      this.extModelsInstalled = ok || OnDemandModelsService.isInstalled();
+      this.showToast(this.extModelsInstalled
+        ? this.t('ext_models_success', '离线扩展模型包已就绪')
+        : this.t('ext_models_failed', '扩展模型包获取失败，请稍后重试'));
+    } finally {
+      this.extModelsBusy = false;
+    }
   }
 
   private async handlePackClick(pack: AsrPackInfo): Promise<void> {
@@ -630,6 +662,7 @@ struct Index {
   onPageShow(): void {
     this.applyImmersiveSystemBars();
     this.updateScreenRotation();
+    this.extModelsInstalled = OnDemandModelsService.isInstalled();
     if (this.gyroEnabled && this.projectionMode !== '2D') {
       this.startGyro();
     }
@@ -2989,6 +3022,19 @@ struct Index {
                     })
                 })
               }.width('100%')
+              Button(this.extModelsInstalled
+                ? this.t('ext_models_installed', '离线扩展模型包：已安装 ✓')
+                : (this.extModelsBusy
+                  ? `${this.t('ext_models_downloading', '正从应用市场按需下载…')} ${this.extModelsProgress}%`
+                  : this.t('ext_models_label', '离线扩展模型包（按需下载）')))
+                .width('100%')
+                .height(30)
+                .padding(0)
+                .fontSize(10)
+                .fontColor(this.extModelsInstalled ? ACCENT_ON_COLOR : '#DCE4EF')
+                .backgroundColor(this.extModelsInstalled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                .enabled(!this.extModelsBusy && !this.extModelsInstalled)
+                .onClick(() => { this.fetchExtModelsPack(); })
               if (this.translateEngine === 'openai') {
                 TextInput({ text: this.openaiEndpoint, placeholder: 'OpenAI 兼容接口（如 https://api.openai.com/v1）' })
                   .height(30)
