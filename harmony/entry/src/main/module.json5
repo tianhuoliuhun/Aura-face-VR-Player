@@ -32,6 +32,7 @@
             "actions": ["action.system.home"]
           },
           {
+            "entities": ["entity.system.default"],
             "actions": ["ohos.want.action.viewData"],
             "uris": [
               {
@@ -40,9 +41,22 @@
                 "maxFileSupported": 1
               },
               {
-                "scheme": "content",
-                "utd": "general.video",
+                "scheme": "file",
+                "utd": "general.mpeg-4",
                 "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "general.matroska-video",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "type": "video/*"
+              },
+              {
+                "scheme": "content",
+                "type": "video/*"
               }
             ]
           }
