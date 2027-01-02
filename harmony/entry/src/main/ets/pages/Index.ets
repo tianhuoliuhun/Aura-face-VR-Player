@@ -98,9 +98,6 @@ struct Index {
   @State dlProgress: number = 0;
   @State dlText: string = '';
   @State dlBusy: boolean = false;
-  @State extModelsInstalled: boolean = false;
-  @State extModelsBusy: boolean = false;
-  @State extModelsProgress: number = 0;
   @State readyPacksKey: number = 0;
   @State currentMediaUri: string = '';
   private modelMgr?: TinyAsrModelManager;
@@ -156,7 +153,6 @@ struct Index {
     } catch {
       this.tinyAsrVersion = 0;
     }
-    this.extModelsInstalled = OnDemandModelsService.isInstalled();
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       if (ctx) {
@@ -318,36 +314,6 @@ struct Index {
       .trim();
   }
 
-  private async fetchExtModelsPack(): Promise<void> {
-    if (this.extModelsBusy || this.extModelsInstalled) {
-      return;
-    }
-    if (!OnDemandModelsService.isSupported()) {
-      this.showToast(this.t('ext_models_unsupported', '当前设备不支持应用市场按需分发'));
-      return;
-    }
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    if (!ctx) {
-      return;
-    }
-    this.extModelsBusy = true;
-    this.extModelsProgress = 0;
-    try {
-      const ok = await OnDemandModelsService.fetch(ctx, EXT_MODELS_MODULE, (pct: number, status: string) => {
-        this.extModelsProgress = pct;
-        if (status === 'done' || status === 'installed') {
-          this.extModelsInstalled = true;
-        }
-      });
-      this.extModelsInstalled = ok || OnDemandModelsService.isInstalled();
-      this.showToast(this.extModelsInstalled
-        ? this.t('ext_models_success', '离线语音模型包已就绪')
-        : this.t('ext_models_failed', '语音模型包获取失败，请稍后重试'));
-    } finally {
-      this.extModelsBusy = false;
-    }
-  }
-
   private refreshLlmState(ctx: common.UIAbilityContext): void {
     this.llmHspInstalled = OnDemandModelsService.isInstalled(EXT_LLM_MODULE);
     this.llmModelReady = LocalLlmService.isModelFileReady(ctx.filesDir);
@@ -493,19 +459,13 @@ struct Index {
           return false;
         }
         this.dlText = this.t('ext_models_downloading', '正从应用市场按需下载语音模型包…');
-        const fetched = await OnDemandModelsService.fetch(ctx, EXT_MODELS_MODULE, (pct: number, status: string) => {
-          this.extModelsProgress = pct;
+        const fetched = await OnDemandModelsService.fetch(ctx, EXT_MODELS_MODULE, (pct: number, _status: string) => {
           this.dlProgress = Math.min(85, pct);
-          if (status === 'done' || status === 'installed') {
-            this.extModelsInstalled = true;
-          }
         });
-        this.extModelsInstalled = fetched || OnDemandModelsService.isInstalled();
-        if (!this.extModelsInstalled) {
+        if (!fetched && !OnDemandModelsService.isInstalled()) {
           this.showToast(this.t('ext_models_failed', '语音模型包获取失败，请稍后重试'));
           return false;
         }
-        this.extModelsProgress = 100;
       }
       this.dlProgress = 85;
       this.dlText = `正在从模型包解压 ${pack.label}…`;
@@ -846,7 +806,6 @@ struct Index {
   onPageShow(): void {
     this.applyImmersiveSystemBars();
     this.updateScreenRotation();
-    this.extModelsInstalled = OnDemandModelsService.isInstalled();
     this.readyPacksKey++;
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -3243,19 +3202,6 @@ struct Index {
                     })
                 })
               }
-              Button(this.extModelsInstalled
-                ? this.t('ext_models_installed', '离线扩展模型包：已安装 ✓')
-                : (this.extModelsBusy
-                  ? `${this.t('ext_models_downloading', '正从应用市场按需下载…')} ${this.extModelsProgress}%`
-                  : this.t('ext_models_label', '离线扩展模型包（按需下载）')))
-                .width('100%')
-                .height(30)
-                .padding(0)
-                .fontSize(10)
-                .fontColor(this.extModelsInstalled ? ACCENT_ON_COLOR : '#DCE4EF')
-                .backgroundColor(this.extModelsInstalled ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
-                .enabled(!this.extModelsBusy && !this.extModelsInstalled)
-                .onClick(() => { this.fetchExtModelsPack(); })
               Text(`字幕样式（字号 ${this.subFontSize}）`).fontSize(10).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 4 }) {
                 Button('A-')
