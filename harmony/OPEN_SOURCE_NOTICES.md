@@ -10,12 +10,12 @@
 
 | 组件 | 用途 | 许可协议 | 版权 / 上游源码 |
 |---|---|---|---|
-| **TinyASR**（`libtinyasr_napi.so` + 内置 `zh`/`ja`/`tinylid`） | 离线多语种语音转字幕（端侧推理） | **GPL-3.0-or-later** | Copyright (c) dkaraush / TelegramMessenger TinyASR contributors<br>https://github.com/dkaraush/tinyasr |
-| **Silero VAD**（内置 `silero_vad.onnx`） | 语音活动检测（端侧离线） | **MIT License** | Copyright (c) Silero Team<br>https://github.com/snakers4/silero-vad |
+| **TinyASR**（`libtinyasr_napi.so` + 按需分发 `zh`/`ja`/`ko`/`yue`/`en-es-it-pt`/`en-ru-uk`/`fr-de`/`vi`/`tinylid`） | 离线多语种语音转字幕（端侧推理） | **GPL-3.0-or-later** | Copyright (c) dkaraush / TelegramMessenger TinyASR contributors<br>https://github.com/dkaraush/tinyasr |
+| **Silero VAD**（按需分发 `silero_vad.onnx`） | 语音活动检测（端侧离线） | **MIT License** | Copyright (c) Silero Team<br>https://github.com/snakers4/silero-vad |
 
 ### GPL-3.0-or-later 合规说明（TinyASR）
 - `TinyASR` 以独立原生静态/N-API 桥接库（`libtinyasr_napi.so`）参与本地离线语音识别；本项目自有源码与构建脚本均已在 GitHub 公开。
-- 安装包内置默认中文（`zh`）、日语（`ja`）与自动语种（`tinylid`）及 `silero_vad` 模型权重，其余语种 `.tzf.gz` 由用户按需下载至设备本地私有目录。
+- 全部语音模型权重（含中文 `zh`、日语 `ja`、其他语种 `.tzf.gz`、自动语种 `tinylid` 及 `silero_vad.onnx`）均打包在华为应用市场动态共享包 `models_ext` 中，按需分发后解压至设备本地私有目录，不随入口 HAP 首装下发。
 - 如您基于本项目进行闭源或商业再分发，请务必自行评估 **GPL-3.0-or-later** 合规要求（或替换为非 GPL 语音识别后端）。
 
 ## 第三方商标与服务声明

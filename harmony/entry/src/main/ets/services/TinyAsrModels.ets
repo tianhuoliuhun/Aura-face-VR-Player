@@ -1,7 +1,7 @@
-import { http } from '@kit.NetworkKit';
+import { common, application } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
-import { resourceManager } from '@kit.LocalizationKit';
 import tinyAsr from 'libtinyasr_napi.so';
+import { EXT_MODELS_MODULE } from './OnDemandModels';
 
 export interface AsrPackInfo {
   id: string;
@@ -21,10 +21,13 @@ export const ASR_PACKS: AsrPackInfo[] = [
   { id: 'vi', label: '越南', gzName: 'vi.tzf.gz', sizeLabel: '35M' }
 ];
 
-// Primary: project GitHub Release (verified 200 OK). Fallback: hf-mirror (currently returns 401 on upstream).
-const PRIMARY_BASE = 'https://github.com/tianhuoliuhun/Aura-face-VR-Player/releases/download/tinyasr-models-v1/';
-const MIRROR_BASE = 'https://hf-mirror.com/dkaraush/tinyasr/resolve/main/';
-
+/**
+ * Manages TinyASR language packs.
+ * All model weights (zh, ja, ... plus silero_vad and tinylid) are packaged in the
+ * `models_ext` on-demand HSP and delivered via Huawei AppGallery. On first use of a
+ * pack, the HSP is fetched through AppGalleryKit and required rawfiles are extracted
+ * into app filesDir; no third-party download server is used.
+ */
 export class TinyAsrModelManager {
   readonly modelsDir: string;
 
@@ -58,7 +61,7 @@ export class TinyAsrModelManager {
       if (st.size < 1000000) {
         return false;
       }
-      // Validate ONNX protobuf magic byte (0x08) to reject corrupted/redirect downloads
+      // Validate ONNX protobuf magic byte (0x08) to reject corrupted files
       const f = fs.openSync(vadPath, fs.OpenMode.READ_ONLY);
       const buf = new ArrayBuffer(1);
       fs.readSync(f.fd, buf);
@@ -77,204 +80,95 @@ export class TinyAsrModelManager {
     }
   }
 
+  isAsrPackUsable(packId: string): boolean {
+    return this.isPackReady(packId) && this.isVadReady() && this.isLidReady();
+  }
+
+  private static async delay(ms: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      setTimeout(() => resolve(), ms);
+    });
+  }
+
   /**
-   * Extracts bundled rawfile/tinyasr/*.gz models (silero_vad, tinylid, zh, ja)
-   * into filesDir/tinyasr_models/ on first launch so offline ASR works out of the box.
+   * Extracts silero_vad, tinylid and the requested language pack from the installed
+   * `models_ext` HSP rawfile into filesDir. Caller must ensure the HSP is installed first.
    */
-  async installBundledModels(rm: resourceManager.ResourceManager): Promise<boolean> {
-    let anyInstalled = false;
-    const entries: Array<[string, string, () => boolean]> = [
-      ['tinyasr/silero_vad.onnx.gz', 'silero_vad.onnx', () => this.isVadReady()],
-      ['tinyasr/tinylid.bin.gz', 'tinylid.bin', () => this.isLidReady()],
-      ['tinyasr/zh.tzf.gz', 'zh.tzf', () => this.isPackReady('zh')],
-      ['tinyasr/ja.tzf.gz', 'ja.tzf', () => this.isPackReady('ja')]
+  async installPackFromModule(
+    context: common.UIAbilityContext,
+    pack: AsrPackInfo,
+    onProgress: (pct: number, text: string) => void
+  ): Promise<boolean> {
+    let moduleCtx: common.Context | undefined;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        moduleCtx = await application.createModuleContext(context, EXT_MODELS_MODULE);
+        break;
+      } catch {
+        if (attempt < 2) {
+          await TinyAsrModelManager.delay(300);
+        }
+      }
+    }
+    if (!moduleCtx) {
+      onProgress(0, '扩展模型包尚未就绪');
+      return false;
+    }
+    const rm = moduleCtx.resourceManager;
+    const tasks: Array<[string, string, () => boolean, string]> = [
+      ['silero_vad.onnx.gz', 'silero_vad.onnx', () => this.isVadReady(), '正在准备语音活动检测模型…'],
+      ['tinylid.bin.gz', 'tinylid.bin', () => this.isLidReady(), '正在准备自动语种模型…'],
+      [pack.gzName, `${pack.id}.tzf`, () => this.isPackReady(pack.id), `正在解压 ${pack.label} 模型…`]
     ];
-    for (let i = 0; i < entries.length; i++) {
-      const rawPath = entries[i][0];
-      const outName = entries[i][1];
-      const checkReady = entries[i][2];
+    const total = tasks.length;
+    for (let i = 0; i < total; i++) {
+      const srcName = tasks[i][0];
+      const outName = tasks[i][1];
+      const checkReady = tasks[i][2];
+      const label = tasks[i][3];
       if (checkReady()) {
+        onProgress(Math.floor(((i + 1) * 100) / total), label);
         continue;
       }
+      onProgress(Math.floor((i * 100) / total), label);
       const gzDst = `${this.modelsDir}/${outName}.gz`;
       const finalDst = `${this.modelsDir}/${outName}`;
       try {
-        const rawBytes = await rm.getRawFileContent(rawPath);
-        const f = fs.openSync(gzDst, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
-        fs.writeSync(f.fd, rawBytes.buffer as ArrayBuffer);
-        fs.closeSync(f);
+        const rawBytes = await rm.getRawFileContent(`tinyasr/${srcName}`);
+        const tmpFile = fs.openSync(gzDst, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+        fs.writeSync(tmpFile.fd, rawBytes.buffer as ArrayBuffer);
+        fs.closeSync(tmpFile);
         const ok = tinyAsr.gunzipFile(gzDst, finalDst);
-        try { fs.unlinkSync(gzDst); } catch {}
-        if (ok) {
-          anyInstalled = true;
-        }
-      } catch {
-        try { fs.unlinkSync(gzDst); } catch {}
-      }
-    }
-    return anyInstalled;
-  }
-
-  async downloadPack(pack: AsrPackInfo, onProgress: (pct: number, text: string) => void): Promise<boolean> {
-    if (!this.isVadReady()) {
-      const vadGz = `${this.modelsDir}/silero_vad.onnx.gz`;
-      const vadDst = `${this.modelsDir}/silero_vad.onnx`;
-      onProgress(5, '正在下载 silero_vad.onnx.gz…');
-      const vadOk = await this.downloadWithFallback('silero_vad.onnx.gz', vadGz, (p) => {
-        onProgress(Math.floor(p * 0.15), `silero_vad ${p}%`);
-      });
-      if (!vadOk) {
-        onProgress(0, 'silero_vad.onnx.gz 下载失败');
-        return false;
-      }
-      onProgress(15, '正在解压 silero_vad.onnx…');
-      let unzVad = false;
-      try {
-        unzVad = tinyAsr.gunzipFile(vadGz, vadDst);
-      } catch {
-        unzVad = false;
-      }
-      try { fs.unlinkSync(vadGz); } catch {}
-      if (!unzVad || !this.isVadReady()) {
-        onProgress(0, 'silero_vad.onnx 解压或校验失败');
-        return false;
-      }
-    }
-
-    if (!this.isLidReady()) {
-      const lidGz = `${this.modelsDir}/tinylid.bin.gz`;
-      const lidDst = `${this.modelsDir}/tinylid.bin`;
-      onProgress(16, '正在下载 tinylid 自动语种模型…');
-      if (await this.downloadWithFallback('tinylid.bin.gz', lidGz, (p) => {
-        onProgress(16 + Math.floor(p * 0.1), `tinylid ${p}%`);
-      })) {
         try {
-          tinyAsr.gunzipFile(lidGz, lidDst);
+          fs.unlinkSync(gzDst);
         } catch {
-          // Optional
+          // Ignore cleanup error
         }
+        if (!ok) {
+          try {
+            fs.unlinkSync(finalDst);
+          } catch {
+            // Ignore
+          }
+          onProgress(0, `${pack.label} 模型解压失败`);
+          return false;
+        }
+        if (outName === 'silero_vad.onnx' && !this.isVadReady()) {
+          onProgress(0, 'silero_vad.onnx 校验失败');
+          return false;
+        }
+      } catch {
         try {
-          fs.unlinkSync(lidGz);
+          fs.unlinkSync(gzDst);
         } catch {
           // Ignore
         }
+        onProgress(0, `${pack.label} 模型解压失败`);
+        return false;
       }
     }
-
-    if (this.isPackReady(pack.id)) {
-      onProgress(100, `${pack.label} 已就绪`);
-      return true;
-    }
-
-    const gzPath = `${this.modelsDir}/${pack.gzName}`;
-    const dstPath = `${this.modelsDir}/${pack.id}.tzf`;
-    onProgress(20, `正在下载 ${pack.label} 语言包…`);
-    const dlOk = await this.downloadWithFallback(pack.gzName, gzPath, (p) => {
-      onProgress(20 + Math.floor(p * 0.7), `${pack.label} ${p}%`);
-    });
-    if (!dlOk) {
-      onProgress(0, `${pack.label} 下载失败`);
-      return false;
-    }
-
-    onProgress(92, `正在解压 ${pack.label}…`);
-    let unzOk = false;
-    try {
-      unzOk = tinyAsr.gunzipFile(gzPath, dstPath);
-    } catch {
-      unzOk = false;
-    }
-    try {
-      fs.unlinkSync(gzPath);
-    } catch {
-      // Ignore cleanup
-    }
-    if (unzOk) {
-      onProgress(100, `${pack.label} 已就绪`);
-    } else {
-      onProgress(0, `${pack.label} 解压失败`);
-    }
-    return unzOk;
-  }
-
-  private async downloadWithFallback(fileName: string, destPath: string, onPct: (pct: number) => void): Promise<boolean> {
-    if (await this.downloadSingle(`${PRIMARY_BASE}${fileName}`, destPath, onPct)) {
-      return true;
-    }
-    return await this.downloadSingle(`${MIRROR_BASE}${fileName}`, destPath, onPct);
-  }
-
-  private async downloadSingle(url: string, destPath: string, onPct: (pct: number) => void): Promise<boolean> {
-    const req = http.createHttp();
-    let file: fs.File | undefined;
-    try {
-      const tmpPath = `${destPath}.tmp`;
-      file = fs.openSync(tmpPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
-      let written = 0;
-      let total = 0;
-      let httpStatus = 200;
-      req.on('headersReceive', (headers: Object) => {
-        const map = headers as Record<string, string>;
-        const cl = map['content-length'] || map['Content-Length'];
-        if (cl) {
-          total = parseInt(cl, 10) || 0;
-        }
-        const st = map[':status'] || map['status'];
-        if (st) {
-          httpStatus = parseInt(st, 10) || 200;
-        }
-      });
-      req.on('dataReceive', (chunk: ArrayBuffer) => {
-        // Ignore intermediate 3xx redirect bodies (prevents corrupting binary model headers)
-        if (httpStatus >= 300 && httpStatus < 400) {
-          return;
-        }
-        if (file && chunk.byteLength > 0) {
-          fs.writeSync(file.fd, chunk);
-          written += chunk.byteLength;
-          if (total > 0) {
-            onPct(Math.min(100, Math.floor((written * 100) / total)));
-          }
-        }
-      });
-      const code = await req.requestInStream(url, {
-        method: http.RequestMethod.GET,
-        connectTimeout: 10000,
-        readTimeout: 60000,
-        header: { 'User-Agent': 'AuraLens-HarmonyOS/0.1' }
-      });
-      fs.closeSync(file);
-      file = undefined;
-      if (code >= 200 && code < 300 && written > 1024) {
-        if (destPath.endsWith('.onnx')) {
-          const check = fs.openSync(tmpPath, fs.OpenMode.READ_ONLY);
-          const magic = new ArrayBuffer(1);
-          fs.readSync(check.fd, magic);
-          fs.closeSync(check);
-          if (new Uint8Array(magic)[0] !== 0x08) {
-            try { fs.unlinkSync(tmpPath); } catch {}
-            return false;
-          }
-        }
-        try { fs.renameSync(tmpPath, destPath); } catch {
-          try { fs.unlinkSync(destPath); } catch {}
-          fs.renameSync(tmpPath, destPath);
-        }
-        return true;
-      }
-      try { fs.unlinkSync(tmpPath); } catch {}
-      return false;
-    } catch {
-      return false;
-    } finally {
-      if (file) {
-        try {
-          fs.closeSync(file);
-        } catch {
-          // Ignore
-        }
-      }
-      req.destroy();
-    }
+    const ready = this.isPackReady(pack.id) && this.isVadReady() && this.isLidReady();
+    onProgress(100, ready ? `${pack.label} 已就绪` : `${pack.label} 模型校验失败`);
+    return ready;
   }
 }

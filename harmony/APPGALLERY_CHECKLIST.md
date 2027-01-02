@@ -8,7 +8,7 @@
 - **常驻隐私与数据清除入口**：
   - 「控制台 → 传输」内置 **「隐私与许可」** 与 **「清除缓存记录」**（一键清除最近播放、翻译缓存与可选 API Key）。
 - **最小权限原则**：
-  - 仅声明 `ohos.permission.INTERNET`（网络流 / 按需模型下载 / 在线翻译）和 `ohos.permission.GYROSCOPE`（可选 VR 陀螺仪）；
+  - 仅声明 `ohos.permission.INTERNET`（可选在线翻译）和 `ohos.permission.GYROSCOPE`（可选 VR 陀螺仪）；
   - 本地视频与外挂字幕均使用系统 `PhotoViewPicker` / `DocumentViewPicker`，无全局存储权限。
 - **后台功耗与生命周期合规**：
   - `onPageHide()` 自动注销陀螺仪监听、保存播放进度并暂停播放；
@@ -21,8 +21,8 @@
   - `deviceTypes` 已收敛为 `phone`、`tablet`，仅保留 `arm64-v8a` ABI。
 - **按需分发（HSP）**：
   - 新增独立动态共享包模块 `models_ext`（`type: "shared"`、`deliveryWithInstall: false`），随 `.app` 一并上传 AGC，安装时不占用主包体积；
-  - 在 `控制台 → 字幕` 中点击「离线扩展模型包（按需下载）」时，通过 `@kit.AppGalleryKit` 的 `moduleInstallManager.fetchModules()` 从华为应用市场官方通道按需拉取并监听进度；
-  - 后续可将离线翻译模型权重放入 `harmony/models_ext/src/main/resources/rawfile/`（需同步更新 `ext_models_manifest.json`）。
+  - **全部语音语言模型**（`zh` / `ja` / `ko` / `yue` / `en-es-it-pt` / `en-ru-uk` / `fr-de` / `vi`、`silero_vad`、`tinylid`）均放入 `harmony/models_ext/src/main/resources/rawfile/tinyasr/`（已 gitignore），入口 HAP 不再内置模型且不再从 GitHub/hf-mirror 下载；
+  - 用户首次点击任一语言包或「离线语音模型包（按需下载）」时，通过 `@kit.AppGalleryKit` 的 `moduleInstallManager.fetchModules()` 从华为应用市场官方通道拉取 HSP，随后通过 `application.createModuleContext('models_ext')` 从 HSP rawfile 解压所需模型到本地目录。
 
 ---
 
@@ -47,8 +47,8 @@
    - 必须提供可公网访问的 HTTPS 隐私政策页面链接，并与应用内弹窗表述一致。
 3. **App 备案与联网场景提示（中国大陆区）**：
    - 若在 AGC 备案信息中选择「您的APP为单机APP」，审核识别到联网行为将无法通过；
-   - 当前版本仍包含 `ohos.permission.INTERNET`、在线翻译（B站 Index / MyMemory / 自定义 API）与 GitHub/hf-mirror 语音包下载：需完成 ICP 备案（选择服务器所在地）或移除联网能力后再按单机 APP 提交；
-   - AppGallery 原生按需分发（`models_ext` HSP）由系统应用市场服务完成下载，不依赖应用自建服务器。
+   - 当前版本仍包含 `ohos.permission.INTERNET` 与在线翻译（B站 Index / MyMemory / 自定义 API）：需完成 ICP 备案（选择服务器所在地）或移除联网翻译能力后再按单机 APP 提交；
+   - 语音模型已全部改走 AppGallery 原生按需分发（`models_ext` HSP），不再依赖应用自身的 GitHub/hf-mirror 下载。
 4. **商店截图**：
    - 准备真机截图（建议竖屏 + 横屏各数张），不要包含第三方版权视频画面（`app_icon.png` 已升级为 `1024×1024` PNG）。
 5. **合规说明建议**：

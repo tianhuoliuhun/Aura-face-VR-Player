@@ -2,5 +2,19 @@
   "module": "models_ext",
   "schema": 1,
   "version": "1.0.0",
-  "packs": []
+  "delivery": "AppGallery HSP on-demand",
+  "common": [
+    { "id": "silero_vad", "file": "tinyasr/silero_vad.onnx.gz" },
+    { "id": "tinylid", "file": "tinyasr/tinylid.bin.gz" }
+  ],
+  "packs": [
+    { "id": "zh", "label": "中文", "file": "tinyasr/zh.tzf.gz" },
+    { "id": "ja", "label": "日语", "file": "tinyasr/ja.tzf.gz" },
+    { "id": "ko", "label": "韩语", "file": "tinyasr/ko.tzf.gz" },
+    { "id": "yue", "label": "粤语", "file": "tinyasr/yue.tzf.gz" },
+    { "id": "en-es-it-pt", "label": "英/西", "file": "tinyasr/en-es-it-pt.tzf.gz" },
+    { "id": "en-ru-uk", "label": "俄/乌", "file": "tinyasr/en-ru-uk.tzf.gz" },
+    { "id": "fr-de", "label": "法/德", "file": "tinyasr/fr-de.tzf.gz" },
+    { "id": "vi", "label": "越南", "file": "tinyasr/vi.tzf.gz" }
+  ]
 }

@@ -159,13 +159,6 @@ struct Index {
       }
       if (ctx && ctx.filesDir) {
         this.modelMgr = new TinyAsrModelManager(ctx.filesDir);
-        if (this.resMgr) {
-          this.modelMgr.installBundledModels(this.resMgr).then((changed) => {
-            if (changed) {
-              this.readyPacksKey++;
-            }
-          }).catch(() => {});
-        }
       }
       if (ctx) {
         preferences.getPreferences(ctx, 'aura_lens_prefs').then((p) => {
@@ -339,15 +332,76 @@ struct Index {
     this.extModelsBusy = true;
     this.extModelsProgress = 0;
     try {
-      const ok = await OnDemandModelsService.fetch(ctx, EXT_MODELS_MODULE, (pct: number, _status: string) => {
+      const ok = await OnDemandModelsService.fetch(ctx, EXT_MODELS_MODULE, (pct: number, status: string) => {
         this.extModelsProgress = pct;
+        if (status === 'done' || status === 'installed') {
+          this.extModelsInstalled = true;
+        }
       });
       this.extModelsInstalled = ok || OnDemandModelsService.isInstalled();
       this.showToast(this.extModelsInstalled
-        ? this.t('ext_models_success', '离线扩展模型包已就绪')
-        : this.t('ext_models_failed', '扩展模型包获取失败，请稍后重试'));
+        ? this.t('ext_models_success', '离线语音模型包已就绪')
+        : this.t('ext_models_failed', '语音模型包获取失败，请稍后重试'));
     } finally {
       this.extModelsBusy = false;
+    }
+  }
+
+  private async ensurePackReady(pack: AsrPackInfo): Promise<boolean> {
+    if (!this.modelMgr) {
+      return false;
+    }
+    if (this.modelMgr.isAsrPackUsable(pack.id)) {
+      return true;
+    }
+    if (this.dlBusy) {
+      return false;
+    }
+    this.dlBusy = true;
+    this.dlProgress = 0;
+    this.dlText = `准备获取 ${pack.label} 模型…`;
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (!ctx) {
+        this.showToast(this.t('ext_models_failed', '语音模型包获取失败，请稍后重试'));
+        return false;
+      }
+      if (!OnDemandModelsService.isInstalled()) {
+        if (!OnDemandModelsService.isSupported()) {
+          this.showToast(this.t('ext_models_unsupported', '当前设备不支持应用市场按需分发'));
+          return false;
+        }
+        this.dlText = this.t('ext_models_downloading', '正从应用市场按需下载语音模型包…');
+        const fetched = await OnDemandModelsService.fetch(ctx, EXT_MODELS_MODULE, (pct: number, status: string) => {
+          this.extModelsProgress = pct;
+          this.dlProgress = Math.min(85, pct);
+          if (status === 'done' || status === 'installed') {
+            this.extModelsInstalled = true;
+          }
+        });
+        this.extModelsInstalled = fetched || OnDemandModelsService.isInstalled();
+        if (!this.extModelsInstalled) {
+          this.showToast(this.t('ext_models_failed', '语音模型包获取失败，请稍后重试'));
+          return false;
+        }
+        this.extModelsProgress = 100;
+      }
+      this.dlProgress = 85;
+      this.dlText = `正在从模型包解压 ${pack.label}…`;
+      const extracted = await this.modelMgr.installPackFromModule(ctx, pack, (pct: number, text: string) => {
+        this.dlProgress = 85 + Math.floor(pct * 0.15);
+        this.dlText = text;
+      });
+      if (extracted) {
+        this.dlProgress = 100;
+        this.dlText = `${pack.label} 模型已就绪`;
+        this.readyPacksKey++;
+        return true;
+      }
+      this.showToast(this.t('ext_models_failed', '语音模型包获取失败，请稍后重试'));
+      return false;
+    } finally {
+      this.dlBusy = false;
     }
   }
 
@@ -355,30 +409,33 @@ struct Index {
     if (!this.modelMgr || this.dlBusy) {
       return;
     }
-    if (this.modelMgr.isPackReady(pack.id) && this.modelMgr.isVadReady()) {
+    if (this.modelMgr.isAsrPackUsable(pack.id)) {
       this.asrPack = pack.id;
       if (this.hasMedia && this.aiSubEnabled && this.currentMediaUri.length > 0) {
         this.startAsrForCurrent();
       }
       return;
     }
-    this.dlBusy = true;
-    this.dlProgress = 0;
-    this.dlText = `准备下载 ${pack.label}…`;
-    const ok = await this.modelMgr.downloadPack(pack, (pct, text) => {
-      this.dlProgress = pct;
-      this.dlText = text;
-    });
-    this.dlBusy = false;
+    const ok = await this.ensurePackReady(pack);
     if (ok) {
       this.asrPack = pack.id;
-      this.readyPacksKey++;
+      if (this.hasMedia && this.aiSubEnabled && this.currentMediaUri.length > 0) {
+        this.startAsrForCurrent();
+      }
     }
   }
 
-  private startAsrForCurrent(): void {
+  private async startAsrForCurrent(): Promise<void> {
     if (!this.modelMgr || this.currentMediaUri.length === 0) {
       return;
+    }
+    const pack: AsrPackInfo = ASR_PACKS.find((p: AsrPackInfo) => p.id === this.asrPack) || ASR_PACKS[0];
+    if (!this.modelMgr.isAsrPackUsable(pack.id)) {
+      const ready = await this.ensurePackReady(pack);
+      if (!ready) {
+        this.asrStatus = '模型未就绪';
+        return;
+      }
     }
     try {
       const asrUri = this.openFile ? `fd://${this.openFile.fd}` : this.currentMediaUri;
@@ -663,6 +720,7 @@ struct Index {
     this.applyImmersiveSystemBars();
     this.updateScreenRotation();
     this.extModelsInstalled = OnDemandModelsService.isInstalled();
+    this.readyPacksKey++;
     if (this.gyroEnabled && this.projectionMode !== '2D') {
       this.startGyro();
     }
@@ -2955,7 +3013,7 @@ struct Index {
                     this.autoLangDetect = !this.autoLangDetect;
                     this.savePref('autoLangDetect', this.autoLangDetect);
                     this.showToast(this.autoLangDetect
-                      ? ((this.modelMgr && this.modelMgr.isLidReady()) ? '已开启自动识别语言 (tinylid 就绪)' : '已开启自动识别语言（下载任意语言包时自动拉取 tinylid）')
+                      ? ((this.modelMgr && this.modelMgr.isLidReady()) ? '已开启自动识别语言 (tinylid 就绪)' : '已开启自动识别语言（解压模型包时自动准备 tinylid）')
                       : '已关闭自动识别语言，将直接使用当前选中语种');
                   })
               }.width('100%')

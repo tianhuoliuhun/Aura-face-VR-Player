@@ -434,7 +434,7 @@
     },
     {
       "name": "privacy_modal_body",
-      "value": "Aura Lens 仅作为本地媒体播放工具，不提供、存储或托管任何视听内容，请遵守当地法律法规。\n\n• 权限说明：仅申请「网络访问 (INTERNET)」用于按需下载语音模型/可选在线翻译，以及「陀螺仪 (GYROSCOPE)」用于可选的 VR 视角联动。本地视频与字幕均通过系统安全选择器访问，不申请全局存储权限。\n• 隐私保护：我们不收集任何个人身份信息或使用轨迹；字幕样式、播放进度与可选自定义 API Key 仅保存在设备本地，可在「控制台 → 传输 → 清除缓存记录」一键清空。\n• 开源声明：Aura Lens 自有代码采用 Apache-2.0 许可（github.com/tianhuoliuhun/Aura-face-VR-Player）；TinyASR 采用 GPL-3.0-or-later（github.com/dkaraush/tinyasr）；Silero VAD（按需下载）采用 MIT（github.com/snakers4/silero-vad）。\n• 商标声明：B站、MyMemory、OpenAI 等商标归各自所有者所有，仅用于描述可选兼容服务。\n• 版本：Aura Lens v1.0.0 (com.liuhun.vrfacegoodplayer)"
+      "value": "Aura Lens 仅作为本地媒体播放工具，不提供、存储或托管任何视听内容，请遵守当地法律法规。\n\n• 权限说明：仅申请「网络访问 (INTERNET)」用于可选在线翻译，以及「陀螺仪 (GYROSCOPE)」用于可选的 VR 视角联动；所有语音模型包均通过华为应用市场按需分发获取。本地视频与字幕均通过系统安全选择器访问，不申请全局存储权限。\n• 隐私保护：我们不收集任何个人身份信息或使用轨迹；字幕样式、播放进度与可选自定义 API Key 仅保存在设备本地，可在「控制台 → 传输 → 清除缓存记录」一键清空。\n• 开源声明：Aura Lens 自有代码采用 Apache-2.0 许可（github.com/tianhuoliuhun/Aura-face-VR-Player）；TinyASR 采用 GPL-3.0-or-later（github.com/dkaraush/tinyasr）；Silero VAD（按需下载）采用 MIT（github.com/snakers4/silero-vad）。\n• 商标声明：B站、MyMemory、OpenAI 等商标归各自所有者所有，仅用于描述可选兼容服务。\n• 版本：Aura Lens v1.0.0 (com.liuhun.vrfacegoodplayer)"
     },
     {
       "name": "privacy_disagree_exit",
@@ -462,15 +462,15 @@
     },
     {
       "name": "ext_models_label",
-      "value": "离线扩展模型包（按需下载）"
+      "value": "离线语音模型包（按需下载）"
     },
     {
       "name": "ext_models_installed",
-      "value": "离线扩展模型包：已安装 ✓"
+      "value": "离线语音模型包：已就绪 ✓"
     },
     {
       "name": "ext_models_downloading",
-      "value": "正从应用市场按需下载…"
+      "value": "正从应用市场按需下载语音模型包…"
     },
     {
       "name": "ext_models_unsupported",
@@ -478,11 +478,11 @@
     },
     {
       "name": "ext_models_failed",
-      "value": "扩展模型包获取失败，请稍后重试"
+      "value": "语音模型包获取失败，请稍后重试"
     },
     {
       "name": "ext_models_success",
-      "value": "离线扩展模型包已就绪"
+      "value": "离线语音模型包已就绪"
     }
   ]
 }
