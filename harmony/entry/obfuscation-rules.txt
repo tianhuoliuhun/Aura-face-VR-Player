@@ -1,0 +1,9 @@
+# HarmonyOS Release obfuscation rules for Aura Lens
+# Obfuscation is currently disabled in entry/build-profile.json5.
+# Keep native N-API bridges and serialized preference models safe if enabled later.
+
+-keep
+./src/main/ets/entryability/EntryAbility.ets
+-keep-global-name
+vrRender
+tinyAsr
