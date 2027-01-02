@@ -596,7 +596,7 @@ struct Index {
             const radToDeg = 57.2957795;
             const sign = this.gyroInverted ? -1 : 1;
             const dYaw = data.y * dt * radToDeg * sign;
-            const dPitch = -data.x * dt * radToDeg * sign;
+            const dPitch = data.x * dt * radToDeg * sign;
             if (Math.abs(dYaw) > 0.02 || Math.abs(dPitch) > 0.02) {
               try {
                 vrRender.pan(dYaw, dPitch);
