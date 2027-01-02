@@ -56,6 +56,7 @@ struct Index {
   @State fov: number = 90;
   @State fisheyeFovDeg: number = 180;
   @State mirrorH: boolean = false;
+  @State audioMirror: boolean = false;
   @State splitScreenVr: boolean = false;
   @State ipdOffset: number = 0.0;
   @State lensDistortion: boolean = false;
@@ -183,6 +184,7 @@ struct Index {
           this.beautySharpen = Number(p.getSync('beautySharpen', 0));
           this.fisheyeFovDeg = Number(p.getSync('fisheyeFovDeg', 180));
           this.mirrorH = p.getSync('mirrorH', false) as boolean;
+          this.audioMirror = p.getSync('audioMirror', false) as boolean;
           this.splitScreenVr = p.getSync('splitScreenVr', false) as boolean;
           this.ipdOffset = Number(p.getSync('ipdOffset', 0));
           this.lensDistortion = p.getSync('lensDistortion', false) as boolean;
@@ -370,6 +372,26 @@ struct Index {
 
   private shouldUseVrSurface(): boolean {
     return !this.hasMedia || this.projectionMode !== '2D' || this.hasActiveBeauty() || this.mirrorH;
+  }
+
+  private syncAudioMirror(): void {
+    try {
+      if (this.audioMirror && this.hasMedia && this.currentMediaUri.length > 0) {
+        const uri = this.openFile ? `fd://${this.openFile.fd}` : this.currentMediaUri;
+        if (this.avPlayer) {
+          this.avPlayer.setVolume(0);
+        }
+        vrRender.audioMirrorStart(uri, this.positionMs, this.volume);
+        vrRender.audioMirrorSetPaused(!this.isPlaying);
+      } else {
+        vrRender.audioMirrorStop();
+        if (this.avPlayer) {
+          this.avPlayer.setVolume(this.volume);
+        }
+      }
+    } catch {
+      // Ignore if native audio mirror unavailable
+    }
   }
 
   private syncSurfaceRouting(): void {
@@ -933,6 +955,7 @@ struct Index {
   }
 
   private async releasePlayer(): Promise<void> {
+    try { vrRender.audioMirrorStop(); } catch {}
     this.saveResumePosition(true);
     if (this.avPlayer) {
       try {
@@ -1012,7 +1035,7 @@ struct Index {
           if (player.width > 0 && player.height > 0) {
             this.videoAspect = player.width / player.height;
           }
-          player.setVolume(this.volume);
+          player.setVolume(this.audioMirror ? 0 : this.volume);
           if (!this.resumeSeekDone) {
             this.resumeSeekDone = true;
             const saved = this.getSavedResumePosition(clean);
@@ -1028,10 +1051,19 @@ struct Index {
           }
           await player.play();
           this.isPlaying = true;
+          if (this.audioMirror) {
+            this.syncAudioMirror();
+          }
         } else if (state === 'playing') {
           this.isPlaying = true;
+          if (this.audioMirror) {
+            try { vrRender.audioMirrorSetPaused(false); } catch {}
+          }
         } else if (state === 'paused' || state === 'stopped') {
           this.isPlaying = false;
+          if (this.audioMirror) {
+            try { vrRender.audioMirrorSetPaused(true); } catch {}
+          }
           this.saveResumePosition(true);
         } else if (state === 'completed') {
           this.isPlaying = false;
@@ -1876,9 +1908,9 @@ struct Index {
                   })
                 }.width('100%')
               }
-              Text('画面镜像 / 双眼分屏').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Text('画面镜像 / 音频镜像 / 双眼分屏').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
               Row({ space: 6 }) {
-                Button(this.mirrorH ? '水平镜像：开 ✓' : '水平镜像：关')
+                Button(this.mirrorH ? '画面镜像：开 ✓' : '画面镜像：关')
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)
@@ -1890,7 +1922,20 @@ struct Index {
                     this.savePref('mirrorH', this.mirrorH);
                     this.syncLensOptions();
                   })
-                Button(this.splitScreenVr ? 'VR 分屏：开 ✓' : 'VR 分屏：关')
+                Button(this.audioMirror ? '音频镜像：开 ✓' : '音频镜像：关')
+                  .layoutWeight(1)
+                  .height(28)
+                  .padding(0)
+                  .fontSize(10)
+                  .fontColor(this.audioMirror ? ACCENT_ON_COLOR : '#DCE4EF')
+                  .backgroundColor(this.audioMirror ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                  .onClick(() => {
+                    this.audioMirror = !this.audioMirror;
+                    this.savePref('audioMirror', this.audioMirror);
+                    this.syncAudioMirror();
+                    this.showToast(this.audioMirror ? '已开启音频镜像（OH_AudioRenderer 左右声道互换）' : '已恢复系统正常声道');
+                  })
+                Button(this.splitScreenVr ? 'VR 分屏：开' : 'VR 分屏：关')
                   .layoutWeight(1)
                   .height(28)
                   .padding(0)

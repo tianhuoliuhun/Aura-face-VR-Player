@@ -1,4 +1,5 @@
 #include "vr_renderer.h"
+#include "audio_mirror_player.h"
 
 #include <ace/xcomponent/native_interface_xcomponent.h>
 #include <hilog/log.h>
@@ -165,6 +166,58 @@ napi_value RenderFrame(napi_env, napi_callback_info) {
     return nullptr;
 }
 
+napi_value AudioMirrorStart(napi_env env, napi_callback_info info) {
+    size_t argc = 3;
+    napi_value args[3]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    char uriBuf[1024] = {0};
+    size_t uriLen = 0;
+    if (argc >= 1) napi_get_value_string_utf8(env, args[0], uriBuf, sizeof(uriBuf) - 1, &uriLen);
+    int64_t posMs = 0;
+    if (argc >= 2) napi_get_value_int64(env, args[1], &posMs);
+    double vol = 0.85;
+    if (argc >= 3) napi_get_value_double(env, args[2], &vol);
+    const bool ok = AudioMirrorPlayer::Instance().Start(std::string(uriBuf, uriLen), posMs, static_cast<float>(vol));
+    napi_value out = nullptr;
+    napi_get_boolean(env, ok, &out);
+    return out;
+}
+
+napi_value AudioMirrorStop(napi_env, napi_callback_info) {
+    AudioMirrorPlayer::Instance().Stop();
+    return nullptr;
+}
+
+napi_value AudioMirrorSetPaused(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    bool paused = false;
+    if (argc >= 1) napi_get_value_bool(env, args[0], &paused);
+    AudioMirrorPlayer::Instance().SetPaused(paused);
+    return nullptr;
+}
+
+napi_value AudioMirrorSetVolume(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    double vol = 0.85;
+    if (argc >= 1) napi_get_value_double(env, args[0], &vol);
+    AudioMirrorPlayer::Instance().SetVolume(static_cast<float>(vol));
+    return nullptr;
+}
+
+napi_value AudioMirrorSeek(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1]{};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    int64_t posMs = 0;
+    if (argc >= 1) napi_get_value_int64(env, args[0], &posMs);
+    AudioMirrorPlayer::Instance().Seek(posMs);
+    return nullptr;
+}
+
 static OH_NativeXComponent_Callback g_xcCallback = {
     .OnSurfaceCreated = OnSurfaceCreatedCB,
     .OnSurfaceChanged = OnSurfaceChangedCB,
@@ -189,6 +242,11 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "setBeauty", nullptr, SetBeauty, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "setLensOptions", nullptr, SetLensOptions, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "renderFrame", nullptr, RenderFrame, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "audioMirrorStart", nullptr, AudioMirrorStart, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "audioMirrorStop", nullptr, AudioMirrorStop, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "audioMirrorSetPaused", nullptr, AudioMirrorSetPaused, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "audioMirrorSetVolume", nullptr, AudioMirrorSetVolume, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "audioMirrorSeek", nullptr, AudioMirrorSeek, nullptr, nullptr, nullptr, napi_default, nullptr },
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
 

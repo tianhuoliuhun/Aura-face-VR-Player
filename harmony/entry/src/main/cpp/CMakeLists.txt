@@ -6,6 +6,7 @@ include_directories(${NATIVERENDER_ROOT_PATH})
 
 add_library(vr_render SHARED
     vr_renderer.cpp
+    audio_mirror_player.cpp
     napi_init.cpp
 )
 
@@ -17,6 +18,12 @@ target_link_libraries(vr_render PUBLIC
     hilog_ndk.z
     native_window
     native_image
+    ohaudio
+    native_media_avsource
+    native_media_avdemuxer
+    native_media_codecbase
+    native_media_acodec
+    native_media_core
 )
 
 # TinyASR + tinylid Rust NAPI module (arm64-v8a links static libtinyasr.a; x86_64 builds stub)
