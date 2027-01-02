@@ -434,7 +434,7 @@
     },
     {
       "name": "privacy_modal_body",
-      "value": "Aura Lens はローカルメディアプレーヤーであり、映像・音声コンテンツの提供・保存・配信は行いません。お住まいの地域の法令を遵守してご利用ください。\n\n• 権限：音声モデルの任意ダウンロード／オンライン翻訳に「INTERNET」、VR 視点連動に「GYROSCOPE」のみを使用します。ローカル動画・字幕はシステムピッカー経由で読み込み、広範なストレージ権限は要求しません。\n• プライバシー：個人情報や行動履歴は一切収集しません。字幕設定、再生位置、任意の API キーは端末内にのみ保存され、「コントロール → 転送 → キャッシュ削除」で一括消去できます。\n• オープンソース表記：Aura Lens 本体は Apache-2.0（github.com/tianhuoliuhun/Aura-face-VR-Player）、TinyASR は GPL-3.0-or-later（github.com/dkaraush/tinyasr）、Silero VAD（任意ダウンロード）は MIT（github.com/snakers4/silero-vad）です。\n• 商標：Bilibili、MyMemory、OpenAI 等は各所有者の商標であり、互換性の説明目的でのみ記載しています。\n• バージョン：Aura Lens v0.1.0 (com.liuhun.vrfacegoodplayer)"
+      "value": "Aura Lens はローカルメディアプレーヤーであり、映像・音声コンテンツの提供・保存・配信は行いません。お住まいの地域の法令を遵守してご利用ください。\n\n• 権限：音声モデルの任意ダウンロード／オンライン翻訳に「INTERNET」、VR 視点連動に「GYROSCOPE」のみを使用します。ローカル動画・字幕はシステムピッカー経由で読み込み、広範なストレージ権限は要求しません。\n• プライバシー：個人情報や行動履歴は一切収集しません。字幕設定、再生位置、任意の API キーは端末内にのみ保存され、「コントロール → 転送 → キャッシュ削除」で一括消去できます。\n• オープンソース表記：Aura Lens 本体は Apache-2.0（github.com/tianhuoliuhun/Aura-face-VR-Player）、TinyASR は GPL-3.0-or-later（github.com/dkaraush/tinyasr）、Silero VAD（任意ダウンロード）は MIT（github.com/snakers4/silero-vad）です。\n• 商標：Bilibili、MyMemory、OpenAI 等は各所有者の商標であり、互換性の説明目的でのみ記載しています。\n• バージョン：Aura Lens v1.0.0 (com.liuhun.vrfacegoodplayer)"
     },
     {
       "name": "privacy_disagree_exit",
