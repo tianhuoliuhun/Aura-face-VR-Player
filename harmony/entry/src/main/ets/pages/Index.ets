@@ -60,6 +60,7 @@ struct Index {
   @State ipdOffset: number = 0.0;
   @State lensDistortion: boolean = false;
   @State gyroInverted: boolean = false;
+  @State glassLevel: number = 0; // 0=跟随系统, 1=超薄, 2=常规, 3=加厚, 4=关闭
   @State aiSubEnabled: boolean = false;
   @State autoAsrEnabled: boolean = false;
   @State autoLangDetect: boolean = true;
@@ -186,6 +187,8 @@ struct Index {
           this.ipdOffset = Number(p.getSync('ipdOffset', 0));
           this.lensDistortion = p.getSync('lensDistortion', false) as boolean;
           this.gyroInverted = p.getSync('gyroInverted', false) as boolean;
+          const gl = Number(p.getSync('glassLevel', 0));
+          if (gl >= 0 && gl <= 4) { this.glassLevel = Math.floor(gl); }
           this.syncBeauty();
           this.syncLensOptions();
           const accepted = p.getSync('privacyAccepted', false) as boolean;
@@ -319,6 +322,31 @@ struct Index {
     } catch {
       // Ignore
     }
+  }
+
+  private getGlassBlurStyle(tier: string): BlurStyle {
+    if (this.glassLevel === 4) { return BlurStyle.NONE; }
+    if (this.glassLevel === 1) { return BlurStyle.COMPONENT_ULTRA_THIN; }
+    if (this.glassLevel === 2) { return BlurStyle.COMPONENT_REGULAR; }
+    if (this.glassLevel === 3) { return BlurStyle.COMPONENT_THICK; }
+    // 0 = Follow system default
+    if (tier === 'ball') { return BlurStyle.COMPONENT_ULTRA_THIN; }
+    if (tier === 'bar') { return BlurStyle.COMPONENT_REGULAR; }
+    return BlurStyle.COMPONENT_THICK;
+  }
+
+  private getGlassOptions(): BackgroundBlurStyleOptions {
+    return {
+      colorMode: ThemeColorMode.DARK,
+      adaptiveColor: AdaptiveColor.DEFAULT,
+      policy: this.glassLevel === 0
+        ? BlurStyleActivePolicy.FOLLOWS_WINDOW_ACTIVE_STATE
+        : BlurStyleActivePolicy.ALWAYS_ACTIVE
+    };
+  }
+
+  private getGlassFallbackBg(): string {
+    return this.glassLevel === 4 ? GLASS_BG : '#00000000';
   }
 
   private syncLensOptions(): void {
@@ -1310,7 +1338,8 @@ struct Index {
           .width('86%')
           .constraintSize({ maxWidth: 460 })
           .padding(28)
-          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+          .backgroundBlurStyle(this.getGlassBlurStyle('panel'), this.getGlassOptions())
+          .backgroundColor(this.getGlassFallbackBg())
           .shadow(ShadowStyle.OUTER_FLOATING_SM)
           .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(22)
@@ -1341,7 +1370,8 @@ struct Index {
               .width(40)
               .height(40)
               .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
               .shadow(ShadowStyle.OUTER_FLOATING_SM)
               .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => this.pickLocalVideo())
@@ -1354,7 +1384,8 @@ struct Index {
               .width(40)
               .height(40)
               .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+              .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
               .shadow(ShadowStyle.OUTER_FLOATING_SM)
               .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => { this.drawerOpen = !this.drawerOpen; })
@@ -1378,7 +1409,8 @@ struct Index {
             .width(54)
             .height(54)
             .padding(0)
-            .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+            .backgroundBlurStyle(this.getGlassBlurStyle('bar'), this.getGlassOptions())
+            .backgroundColor(this.getGlassFallbackBg())
             .shadow(ShadowStyle.OUTER_FLOATING_SM)
             .border({ width: 0.5, color: GLASS_BORDER })
             .position({ x: 16, y: '44%' })
@@ -1409,7 +1441,8 @@ struct Index {
                 .height(44)
                 .padding(0)
                 .translate({ x: this.ballDx[0], y: this.ballDy[0] })
-                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
                 .onClick(() => {
@@ -1436,7 +1469,8 @@ struct Index {
                 .height(44)
                 .padding(0)
                 .translate({ x: this.ballDx[1], y: this.ballDy[1] })
-                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
                 .onClick(() => {
@@ -1464,7 +1498,8 @@ struct Index {
                 .height(44)
                 .padding(0)
                 .translate({ x: this.ballDx[2], y: this.ballDy[2] })
-                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
                 .onClick(() => {
@@ -1508,7 +1543,8 @@ struct Index {
                 .fontSize(11)
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#FFFFFF')
-                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
                 .onClick(() => {
@@ -1536,7 +1572,8 @@ struct Index {
                 .height(44)
                 .padding(0)
                 .translate({ x: this.ballDx[4], y: this.ballDy[4] })
-                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
                 .onClick(() => this.togglePlayPause())
@@ -1559,7 +1596,8 @@ struct Index {
                 .height(44)
                 .padding(0)
                 .translate({ x: this.ballDx[5], y: this.ballDy[5] })
-                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
                 .onClick(() => {
@@ -1597,7 +1635,8 @@ struct Index {
                 .height(44)
                 .padding(0)
                 .translate({ x: this.ballDx[6], y: this.ballDy[6] })
-                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
                 .onClick(() => {
@@ -1635,7 +1674,8 @@ struct Index {
                 .height(44)
                 .padding(0)
                 .translate({ x: this.ballDx[7], y: this.ballDy[7] })
-                .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+                .backgroundBlurStyle(this.getGlassBlurStyle('ball'), this.getGlassOptions())
+              .backgroundColor(this.getGlassFallbackBg())
                 .shadow(ShadowStyle.OUTER_FLOATING_SM)
                 .border({ width: 0.5, color: GLASS_BORDER })
                 .onClick(() => {
@@ -2371,6 +2411,23 @@ struct Index {
                   .backgroundColor('rgba(255,110,110,0.10)')
                   .onClick(() => { this.clearLocalData(); })
               }.width('100%')
+              Text('玻璃材质等级（原生 BlurStyle）').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              Row({ space: 4 }) {
+                ForEach(['系统', '超薄', '常规', '加厚', '关闭'], (label: string, idx: number) => {
+                  Button(label)
+                    .layoutWeight(1)
+                    .height(28)
+                    .padding(0)
+                    .fontSize(10)
+                    .fontColor(this.glassLevel === idx ? ACCENT_ON_COLOR : '#DCE4EF')
+                    .backgroundColor(this.glassLevel === idx ? ACCENT_COLOR : 'rgba(255,255,255,0.08)')
+                    .onClick(() => {
+                      this.glassLevel = idx;
+                      this.savePref('glassLevel', idx);
+                      this.showToast(`玻璃特效：${label}`);
+                    })
+                })
+              }.width('100%')
             }
               }
               .width('100%')
@@ -2380,7 +2437,8 @@ struct Index {
           }
           .width(296)
           .padding(16)
-          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+          .backgroundBlurStyle(this.getGlassBlurStyle('panel'), this.getGlassOptions())
+          .backgroundColor(this.getGlassFallbackBg())
           .shadow(ShadowStyle.OUTER_FLOATING_SM)
           .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(16)
@@ -2529,7 +2587,8 @@ struct Index {
           }
           .width(this.isLandscape() ? '74%' : '94%')
           .padding({ left: 16, right: 16, top: this.isLandscape() ? 10 : 14, bottom: this.isLandscape() ? 10 : 14 })
-          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+          .backgroundBlurStyle(this.getGlassBlurStyle('panel'), this.getGlassOptions())
+          .backgroundColor(this.getGlassFallbackBg())
           .shadow(ShadowStyle.OUTER_FLOATING_SM)
           .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(24)
@@ -2582,7 +2641,8 @@ struct Index {
           .width('86%')
           .constraintSize({ maxWidth: 420 })
           .padding(20)
-          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+          .backgroundBlurStyle(this.getGlassBlurStyle('panel'), this.getGlassOptions())
+          .backgroundColor(this.getGlassFallbackBg())
           .shadow(ShadowStyle.OUTER_FLOATING_SM)
           .border({ width: 0.5, color: GLASS_BORDER })
           .borderRadius(16)
