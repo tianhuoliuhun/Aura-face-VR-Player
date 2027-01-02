@@ -7,6 +7,7 @@ include_directories(${NATIVERENDER_ROOT_PATH})
 add_library(vr_render SHARED
     vr_renderer.cpp
     audio_mirror_player.cpp
+    ffmpeg_fallback_player.cpp
     napi_init.cpp
 )
 
