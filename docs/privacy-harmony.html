@@ -38,7 +38,7 @@
     <h2>2. 权限使用说明</h2>
     <table>
       <tr><th>权限</th><th>用途</th><th>是否必需</th></tr>
-      <tr><td><code>ohos.permission.INTERNET</code></td><td>播放您主动输入的网络视频直链、内置浏览器浏览网页、按需下载开源语音模型包、以及在开启在线翻译时请求翻译服务</td><td>仅网络功能</td></tr>
+      <tr><td><code>ohos.permission.INTERNET</code></td><td>播放您主动输入的网络视频直链、按需下载开源语音模型包、以及在开启在线翻译时请求翻译服务</td><td>仅网络功能</td></tr>
       <tr><td><code>ohos.permission.GYROSCOPE</code></td><td>在 VR360 / VR180 模式下提供可选的陀螺仪视角联动（可随时在「控制台 → 投影」关闭）</td><td>否（可选）</td></tr>
     </table>
     <p>本地视频与外挂字幕（<code>.srt / .vtt / .ass / .ssa</code>）均通过系统安全选择器（<code>PhotoViewPicker</code> / <code>DocumentViewPicker</code>）访问，不申请全局存储或相册读写权限。</p>
@@ -54,7 +54,6 @@
     <ul>
       <li><strong>在线翻译（可选）</strong>：仅在开启字幕翻译时，将当前字幕文本发送至您选择的翻译服务（B站翻译 / Bing 翻译 / MyMemory / 您自定义的 OpenAI 兼容 API），不会上传视频或音频。</li>
       <li><strong>离线语音识别（可选）</strong>：音频解码与语音识别均在设备本地通过 <code>TinyASR</code> 完成，音频不上传至任何服务器。</li>
-      <li><strong>内置浏览器</strong>：直接与您访问的目标站点连接，Cookies 仅保存在系统 <code>ArkWeb</code> 容器内。</li>
     </ul>
 
     <h2>5. 开源组件许可</h2>

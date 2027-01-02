@@ -14,7 +14,7 @@
   - `onPageHide()` 自动注销陀螺仪监听、保存播放进度并暂停播放；
   - `onBackPress()` 优先关闭抽屉或弹窗，避免误退出。
 - **安全加固**：
-  - 内置 `ArkWeb` 使用 `MixedMode.Compatible`（不再使用 `MixedMode.All`）；
+  - 已彻底移除网页嗅探与内置浏览器页面（`BrowserPage.ets`），仅保留本地文件与用户主动输入的视频直链播放；
   - 无硬编码密钥或私人 API Key。
 - **多设备兼容**：
   - `EntryAbility` 状态栏 API 已按设备类型保护，避免在 `2in1` 上出现不支持调用。

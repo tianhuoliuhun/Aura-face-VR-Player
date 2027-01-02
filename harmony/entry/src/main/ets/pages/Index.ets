@@ -10,7 +10,6 @@ import {
   GLASS_BG,
   GLASS_BORDER,
   InspectorTab,
-  PlaybackPayload,
   ProjectionMode,
   RecentMediaItem,
   StereoMode,
@@ -22,7 +21,6 @@ import {
 import { SubtitleTranslator, TranslateEngine } from '../services/SubtitleTranslator';
 import { ASR_PACKS, AsrPackInfo, TinyAsrModelManager } from '../services/TinyAsrModels';
 import { SubtitleCue, findCueAt, findUpcomingCues, parseExternalSubtitle } from '../services/ExternalSubtitle';
-import { BrowserPageView } from './BrowserPage';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { sensor } from '@kit.SensorServiceKit';
@@ -95,8 +93,6 @@ struct Index {
   @State streamInput: string = '';
   @State toastText: string = '';
   @State recentItems: RecentMediaItem[] = [];
-
-  @StorageLink('pendingWebPlayback') @Watch('onPendingWebPlayback') pendingWebPlayback: string = '';
 
   aboutToAppear(): void {
     try {
@@ -519,34 +515,6 @@ struct Index {
       this.avPlayer.setSpeed(mode);
     } catch {
       // Ignore
-    }
-  }
-
-  private openBrowser(): void {
-    this.pathStack.pushPath({ name: 'BrowserPage', param: this.streamInput });
-  }
-
-  @Builder
-  PageMap(name: string, param: Object) {
-    if (name === 'BrowserPage') {
-      BrowserPageView({
-        pathStack: this.pathStack,
-        initialUrl: typeof param === 'string' && param.trim().length > 0 ? param : 'https://www.bilibili.com'
-      })
-    }
-  }
-
-  private onPendingWebPlayback(): void {
-    if (this.pendingWebPlayback.length === 0) {
-      return;
-    }
-    const raw = this.pendingWebPlayback;
-    this.pendingWebPlayback = '';
-    try {
-      const payload = JSON.parse(raw) as PlaybackPayload;
-      this.openMediaUrl(payload.url, payload.title, payload.referer, payload.cookie, payload.userAgent);
-    } catch {
-      this.showToast('解析浏览器播放参数失败');
     }
   }
 
@@ -973,7 +941,7 @@ struct Index {
               .letterSpacing(4)
               .fontColor(ACCENT_COLOR)
 
-            Text('打开本地 VR 视频，或使用内置 ArkWeb 浏览器嗅探播放')
+            Text('打开本地 VR 视频，或输入网络视频直链播放')
               .fontSize(13)
               .fontColor('#B4C0D0')
 
@@ -1000,14 +968,14 @@ struct Index {
               }.width('100%')
 
               Row({ space: 8 }) {
-                Button($r('app.string.builtin_browser'))
+                Button('隐私与许可')
                   .layoutWeight(1)
                   .height(38)
                   .fontSize(12)
                   .fontColor('#E8EFF7')
                   .backgroundColor('rgba(255,255,255,0.10)')
                   .borderRadius(10)
-                  .onClick(() => this.openBrowser())
+                  .onClick(() => { this.disclaimerOpen = true; })
 
                 Button('3D 环绕演示')
                   .layoutWeight(1)
@@ -1089,19 +1057,6 @@ struct Index {
               .shadow(ShadowStyle.OUTER_FLOATING_SM)
               .border({ width: 0.5, color: GLASS_BORDER })
               .onClick(() => this.pickLocalVideo())
-
-            Button({ type: ButtonType.Circle }) {
-              SymbolGlyph($r('sys.symbol.compass'))
-                .fontSize(20)
-                .fontColor(['#FFFFFF'])
-            }
-              .width(40)
-              .height(40)
-              .padding(0)
-              .backgroundBlurStyle(BlurStyle.COMPONENT_ULTRA_THIN, { colorMode: ThemeColorMode.DARK, adaptiveColor: AdaptiveColor.DEFAULT, policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowStyle.OUTER_FLOATING_SM)
-              .border({ width: 0.5, color: GLASS_BORDER })
-              .onClick(() => this.openBrowser())
 
             Button({ type: ButtonType.Circle }) {
               SymbolGlyph($r('sys.symbol.gearshape'))
@@ -1702,8 +1657,8 @@ struct Index {
                 .fontSize(11)
                 .fontColor('#8A99B0')
             } else {
-              Text('网络流 / 网页嗅探').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
-              TextInput({ text: this.streamInput, placeholder: '输入视频直链或网页地址…' })
+              Text('网络视频直链').fontSize(11).fontColor('#9AA7BA').alignSelf(ItemAlign.Start)
+              TextInput({ text: this.streamInput, placeholder: '输入视频直链（.mp4 / .m3u8）…' })
                 .height(36)
                 .fontSize(12)
                 .fontColor('#E8EFF7')
@@ -1711,22 +1666,13 @@ struct Index {
                 .backgroundColor('#151C28')
                 .borderRadius(8)
                 .onChange((v) => { this.streamInput = v; })
-              Row({ space: 6 }) {
-                Button('直接播放')
-                  .layoutWeight(1)
-                  .height(34)
-                  .fontSize(12)
-                  .fontColor('#081016')
-                  .backgroundColor(ACCENT_COLOR)
-                  .onClick(() => this.openMediaUrl(this.streamInput))
-                Button('内置浏览器')
-                  .layoutWeight(1)
-                  .height(34)
-                  .fontSize(12)
-                  .fontColor('#E8EFF7')
-                  .backgroundColor('rgba(255,255,255,0.10)')
-                  .onClick(() => this.openBrowser())
-              }.width('100%')
+              Button('直接播放')
+                .width('100%')
+                .height(34)
+                .fontSize(12)
+                .fontColor('#081016')
+                .backgroundColor(ACCENT_COLOR)
+                .onClick(() => this.openMediaUrl(this.streamInput))
               Row({ space: 6 }) {
                 Button($r('app.string.open_local_video'))
                   .layoutWeight(1)
@@ -1971,7 +1917,6 @@ struct Index {
         this.stageH = Number(newArea.height);
       })
     }
-    .navDestination(this.PageMap)
     .mode(NavigationMode.Stack)
     .hideTitleBar(true)
     .width('100%')
