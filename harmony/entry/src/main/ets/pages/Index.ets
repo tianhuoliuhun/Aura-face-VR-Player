@@ -361,6 +361,7 @@ struct Index {
     } catch {
       // Ignore in previewer
     }
+    this.syncSurfaceRouting();
   }
 
   private hasActiveBeauty(): boolean {
@@ -368,7 +369,20 @@ struct Index {
   }
 
   private shouldUseVrSurface(): boolean {
-    return !this.hasMedia || this.projectionMode !== '2D' || this.hasActiveBeauty();
+    return !this.hasMedia || this.projectionMode !== '2D' || this.hasActiveBeauty() || this.mirrorH;
+  }
+
+  private syncSurfaceRouting(): void {
+    if (this.avPlayer && this.hasMedia && this.projectionMode === '2D') {
+      const sid = this.getActiveVideoSurfaceId();
+      if (sid.length > 0) {
+        try {
+          this.avPlayer.surfaceId = sid;
+        } catch {
+          // Ignore
+        }
+      }
+    }
   }
 
   private syncBeauty(): void {
@@ -1159,7 +1173,7 @@ struct Index {
         // Solid black cinema backdrop & native 2D direct XComponent Surface
         // Conditionally mounted because HarmonyOS XComponent hardware overlay ignores ArkUI opacity(0).
         // When beauty is active in 2D mode, routes through vrSurface GPU shader automatically.
-        if (this.hasMedia && this.projectionMode === '2D' && !this.hasActiveBeauty()) {
+        if (this.hasMedia && this.projectionMode === '2D' && !this.hasActiveBeauty() && !this.mirrorH) {
           Column()
             .width('100%')
             .height('100%')
