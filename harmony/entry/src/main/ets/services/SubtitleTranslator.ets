@@ -157,24 +157,36 @@ export class SubtitleTranslator {
   private async translateBilibili(text: string): Promise<string> {
     const req = http.createHttp();
     try {
-      const resp = await req.request('https://index-translate.bilibili.com/api/v1/translate', {
+      const targetName = this.targetLang === 'zh-CN' ? '简体中文' : this.targetLang;
+      const payload: ChatRequest = {
+        model: 'Index-Translate-35B-A3B',
+        temperature: 0,
+        messages: [
+          {
+            role: 'user',
+            content: `请将以下文本翻译为${targetName}，直接输出翻译结果，不要进行任何解释。\n${text}`
+          }
+        ]
+      };
+      const resp = await req.request('https://index-translate.bilibili.com/v1/chat/completions', {
         method: http.RequestMethod.POST,
         header: {
           'Content-Type': 'application/json',
           'User-Agent': 'Index-Translate-Client/1.0'
         },
-        extraData: JSON.stringify({
-          text: text,
-          target_lang: this.targetLang === 'zh-CN' ? 'zh' : this.targetLang
-        }),
-        readTimeout: 8000,
+        extraData: JSON.stringify(payload),
+        readTimeout: 10000,
         connectTimeout: 5000
       });
       if (resp.responseCode === 200 && typeof resp.result === 'string') {
         const obj = JSON.parse(resp.result) as Record<string, Object>;
-        const data = obj['data'] as Record<string, Object> | undefined;
-        const translated = data ? data['translated_text'] : obj['translated_text'];
-        return typeof translated === 'string' ? translated.trim() : '';
+        const choices = obj['choices'] as Array<Record<string, Object>> | undefined;
+        if (choices && choices.length > 0) {
+          const msg = choices[0]['message'] as Record<string, Object> | undefined;
+          if (msg && typeof msg['content'] === 'string') {
+            return (msg['content'] as string).trim();
+          }
+        }
       }
       return '';
     } catch {
