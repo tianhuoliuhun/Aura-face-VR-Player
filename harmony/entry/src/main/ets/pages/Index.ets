@@ -162,6 +162,7 @@ struct Index {
       }
       if (ctx && ctx.filesDir) {
         this.modelMgr = new TinyAsrModelManager(ctx.filesDir);
+        this.translator.initCache(ctx.filesDir);
       }
       if (ctx) {
         this.refreshLlmState(ctx);

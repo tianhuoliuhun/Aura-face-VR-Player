@@ -1,3 +1,4 @@
+import { fileIo as fs } from '@kit.CoreFileKit';
 import { LocalLlmService } from './LocalLlmService';
 
 interface TranslateTask {
@@ -22,9 +23,86 @@ export class SubtitleTranslator {
   private queue: TranslateTask[] = [];
   private seq: number = 0;
   private draining: boolean = false;
+  private cacheFilePath: string = '';
+  private saveTimer: number = -1;
+  private static readonly MAX_CACHE_ENTRIES: number = 2000;
+
+  initCache(filesDir: string): void {
+    if (filesDir.length === 0) {
+      return;
+    }
+    this.cacheFilePath = `${filesDir}/trans_cache.json`;
+    try {
+      if (!fs.accessSync(this.cacheFilePath)) {
+        return;
+      }
+      const raw = fs.readTextSync(this.cacheFilePath);
+      if (raw.length === 0) {
+        return;
+      }
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      const keys = Object.keys(parsed);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const v = parsed[k];
+        if (typeof v === 'string' && v.length > 0) {
+          this.cache.set(k, v);
+        }
+      }
+    } catch {
+      // Ignore corrupt cache file
+    }
+  }
+
+  private scheduleSaveCache(): void {
+    if (this.cacheFilePath.length === 0 || this.saveTimer >= 0) {
+      return;
+    }
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = -1;
+      this.flushCacheToDisk();
+    }, 1500);
+  }
+
+  private flushCacheToDisk(): void {
+    if (this.cacheFilePath.length === 0) {
+      return;
+    }
+    try {
+      while (this.cache.size > SubtitleTranslator.MAX_CACHE_ENTRIES) {
+        const first = this.cache.keys().next();
+        if (first.done) {
+          break;
+        }
+        this.cache.delete(first.value);
+      }
+      const obj: Record<string, string> = {};
+      this.cache.forEach((v: string, k: string) => {
+        obj[k] = v;
+      });
+      const f = fs.openSync(this.cacheFilePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      fs.writeSync(f.fd, JSON.stringify(obj));
+      fs.closeSync(f);
+    } catch {
+      // Ignore disk write error
+    }
+  }
 
   clearCache(): void {
     this.cache.clear();
+    if (this.saveTimer >= 0) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = -1;
+    }
+    if (this.cacheFilePath.length > 0) {
+      try {
+        if (fs.accessSync(this.cacheFilePath)) {
+          fs.unlinkSync(this.cacheFilePath);
+        }
+      } catch {
+        // Ignore
+      }
+    }
   }
 
   private targetLanguageName(): string {
@@ -157,6 +235,7 @@ export class SubtitleTranslator {
         }
         if (result.length > 0) {
           this.cache.set(task.key, result);
+          this.scheduleSaveCache();
         }
         this.inflight.delete(task.key);
         task.resolve(result);
